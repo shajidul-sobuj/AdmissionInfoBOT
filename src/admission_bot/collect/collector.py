@@ -1,0 +1,342 @@
+"""Collector worker: sources -> candidate links -> `Document` rows (status new -> fetched | error)."""
+
+import hashlib
+import logging
+import time
+from collections.abc import Callable
+from datetime import datetime
+from io import BytesIO
+from typing import Any
+from urllib.parse import urljoin, urlsplit
+
+import httpx
+from pypdf import PdfReader
+from selectolax.lexbor import LexborHTMLParser
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from admission_bot.collect.http import make_http_client
+from admission_bot.collect.parsers import (
+    FoundLink,
+    html_has_links,
+    page_watch_diff,
+    parse_html_links,
+    parse_rss,
+    rss_has_entries,
+)
+from admission_bot.config import Settings
+from admission_bot.db.models import AppSetting, Document, Post, Source
+from admission_bot.storage import Storage
+from admission_bot.text import content_hash, html_escape, normalize, strip_nul
+
+log = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 3
+PDF_PAGES = 5
+MAX_TEXT_CHARS = 50_000
+MAX_TITLE_CHARS = 300
+COLLECT_DEADLINE_SECONDS = 8 * 60.0
+PAGE_WATCH_BURST_LIMIT = 15
+
+
+class NoLinksError(Exception):
+    pass
+
+
+def extract_pdf_text(data: bytes) -> str:
+    """Text of the first pages, capped at MAX_TEXT_CHARS; "" for scanned / unreadable PDFs."""
+    parts: list[str] = []
+    total = 0
+    try:
+        for page in PdfReader(BytesIO(data)).pages[:PDF_PAGES]:
+            text = (page.extract_text() or "").strip()
+            if text:
+                parts.append(text)
+                total += len(text)
+            if total >= MAX_TEXT_CHARS:
+                break
+    except Exception:
+        log.warning("pdf text extraction failed", exc_info=True)
+        return ""
+    return "\n".join(parts)[:MAX_TEXT_CHARS]
+
+
+def extract_html_text(html: str) -> str:
+    tree = LexborHTMLParser(html)
+    tree.strip_tags(["script", "style", "noscript", "template", "svg"])
+    root = tree.css_first("article") or tree.css_first("main") or tree.body or tree.root
+    if root is None:
+        return ""
+    return root.text(separator="\n", strip=True)[:MAX_TEXT_CHARS]
+
+
+class DownloadTooLarge(Exception):
+    pass
+
+
+class RedirectBlocked(Exception):
+    pass
+
+
+MAX_REDIRECTS = 5
+
+
+def _get_capped(
+    client: httpx.Client, url: str, settings: Settings, source_url: str, cfg: dict[str, Any]
+) -> tuple[bytes, httpx.Response]:
+    """GET with streaming; aborts once the decompressed body exceeds settings.max_download_bytes.
+
+    Redirects are followed manually (max 5 hops); every hop must pass host_allowed, so an offsite
+    host is never requested.
+    """
+    limit = settings.max_download_bytes
+    for _ in range(MAX_REDIRECTS + 1):
+        with client.stream("GET", url, follow_redirects=False) as resp:
+            if resp.is_redirect and resp.headers.get("location"):
+                url = urljoin(str(resp.url), resp.headers["location"])
+                if not host_allowed(url, source_url, cfg):
+                    raise RedirectBlocked(f"redirect to disallowed host: {urlsplit(url).hostname}")
+                continue
+            resp.raise_for_status()
+            buf = bytearray()
+            for chunk in resp.iter_bytes():
+                buf += chunk
+                if len(buf) > limit:
+                    raise DownloadTooLarge(f"download exceeds {limit} bytes: {url}")
+            return bytes(buf), resp
+    raise RedirectBlocked(f"too many redirects (> {MAX_REDIRECTS})")
+
+
+def _decode(content: bytes, resp: httpx.Response) -> str:
+    return content.decode(resp.charset_encoding or "utf-8", errors="replace")
+
+
+def _is_pdf(url: str, resp: httpx.Response, content: bytes) -> bool:
+    ctype = resp.headers.get("content-type", "").lower()
+    return "pdf" in ctype or urlsplit(url).path.lower().endswith(".pdf") or content[:5] == b"%PDF-"
+
+
+def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings: Settings) -> None:
+    content, resp = _get_capped(client, doc.url, settings, doc.source.url, doc.source.parser_config or {})
+    if _is_pdf(doc.url, resp, content):
+        doc.storage_path = storage.put(f"{doc.source_id}/{doc.content_hash}.pdf", content, "application/pdf")
+        doc.text = strip_nul(extract_pdf_text(content))
+    else:
+        doc.text = strip_nul(extract_html_text(_decode(content, resp)))
+
+
+def _registrable(host: str) -> str:
+    labels = host.lower().rstrip(".").split(".")
+    second_level = {"ac", "gov", "com", "edu", "org", "net", "co", "mil"}
+    n = 3 if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in second_level else 2
+    return ".".join(labels[-n:])
+
+
+def host_allowed(url: str, source_url: str, cfg: dict[str, Any]) -> bool:
+    """http(s) only; host must be the source's host, share its registrable domain, or be allow-listed."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return False
+    host, source_host = parts.hostname.lower(), (urlsplit(source_url).hostname or "").lower()
+    if host == source_host or host in {h.lower() for h in cfg.get("allowed_hosts") or []}:
+        return True
+    return bool(source_host) and _registrable(host) == _registrable(source_host)
+
+
+def _attempt_body(
+    session: Session, doc: Document, client: httpx.Client, storage: Storage, settings: Settings, now: datetime
+) -> None:
+    """One body-fetch attempt in its own savepoint: status becomes fetched, or error (retried later).
+
+    The attempt is counted and flushed first, so it survives a failure (including a DB error) that
+    rolls back only this document's savepoint.
+    """
+    doc.attempts = (doc.attempts or 0) + 1
+    session.flush()
+    try:
+        with session.begin_nested():
+            _fetch_body(doc, client, storage, settings)
+            doc.status, doc.error, doc.fetched_at = "fetched", None, now
+            session.flush()
+    except Exception as e:  # one bad document must not fail the source
+        doc.status, doc.error = "error", strip_nul(_describe(e))
+
+
+def _discover(
+    source: Source, client: httpx.Client, session: Session, settings: Settings
+) -> tuple[list[FoundLink], list[str] | None]:
+    """Candidate links of a source; for page_watch also the full current lines to persist after success."""
+    cfg = source.parser_config or {}
+    content, resp = _get_capped(client, source.url, settings, source.url, {})
+    if source.kind == "rss":
+        if not rss_has_entries(content):
+            raise NoLinksError("feed has no entries")
+        return parse_rss(content, cfg), None
+    html = _decode(content, resp)
+    if source.kind == "page_watch":
+        state = session.get(AppSetting, f"page_watch:{source.id}")
+        new, current = page_watch_diff(html, list(state.value) if state else [])
+        if not current:
+            raise NoLinksError("page has no text")
+        links = [
+            FoundLink(
+                f"{source.url}#{hashlib.sha256(line.encode()).hexdigest()[:12]}", line[:MAX_TITLE_CHARS], None
+            )
+            for line in new
+        ]
+        return links, current
+    if not html_has_links(html):
+        raise NoLinksError("page has no links (layout may have changed)")
+    # Links all filtered out by keywords is a healthy run, not a failure.
+    return parse_html_links(html, source.url, cfg), None
+
+
+def _collect_source(
+    session: Session,
+    source: Source,
+    client: httpx.Client,
+    storage: Storage,
+    settings: Settings,
+    now: datetime,
+) -> tuple[int, int]:
+    links, watch_lines = _discover(source, client, session, settings)
+    if source.kind != "page_watch":  # off-site / non-http links are skipped, never fetched
+        links = [x for x in links if host_allowed(x.url, source.url, source.parser_config or {})]
+    baseline = not source.baseline_done
+    alerts = 0
+    overflow_norm: set[str] = set()
+    if source.kind == "page_watch":
+        if source.baseline_done and len(links) > PAGE_WATCH_BURST_LIMIT:
+            baseline = True
+            session.add(
+                Post(
+                    kind="alert",
+                    status="scheduled",
+                    scheduled_for=now,
+                    priority_level="urgent",
+                    reason="page_watch_layout_change",
+                    text=(
+                        f"layout change? <b>{html_escape(source.name)}</b> ({html_escape(source.url)}) - "
+                        f"{len(links)} new lines in one run; stored as baseline (no posts)."
+                    ),
+                )
+            )
+            alerts += 1
+        if not baseline and len(links) > settings.max_items_per_source:
+            overflow_norm = {normalize(x.title) for x in links[settings.max_items_per_source :]}
+    links = links[: settings.max_items_per_source]
+    new_docs = 0
+    retry = session.scalars(
+        select(Document)
+        .where(Document.source_id == source.id, Document.status == "error", Document.attempts < MAX_ATTEMPTS)
+        .order_by(Document.id)
+        .limit(settings.max_items_per_source)
+    ).all()
+    for doc in retry:
+        _attempt_body(session, doc, client, storage, settings, now)
+    for link in links:
+        chash = content_hash(link.url, link.title)
+        if session.scalar(select(Document.id).where(Document.content_hash == chash)):
+            continue
+        doc = Document(
+            source_id=source.id, institution_id=source.institution_id, url=strip_nul(link.url),
+            title=strip_nul(link.title), published_at=link.published_at, content_hash=chash,
+            tier=source.tier, status="new", baseline=baseline,
+        )  # fmt: skip
+        session.add(doc)
+        session.flush()
+        new_docs += 1
+        if source.kind == "page_watch":
+            doc.text = doc.title
+            doc.status, doc.fetched_at = "fetched", now
+        else:
+            _attempt_body(session, doc, client, storage, settings, now)
+    if watch_lines is not None:
+        # Leave overflow admission lines unseen so the next run picks them up.
+        seen_lines = (
+            [line for line in watch_lines if normalize(line[:MAX_TITLE_CHARS]) not in overflow_norm]
+            if overflow_norm
+            else watch_lines
+        )
+        state = session.get(AppSetting, f"page_watch:{source.id}")
+        if state:
+            state.value = seen_lines
+        else:
+            session.add(AppSetting(key=f"page_watch:{source.id}", value=seen_lines))
+    source.fail_count, source.last_error = 0, None
+    source.last_checked_at = source.last_success_at = now
+    source.baseline_done = True
+    session.commit()
+    return new_docs, alerts
+
+
+def _describe(e: Exception) -> str:
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"HTTP {e.response.status_code} for {e.request.url}"[:500]
+    return f"{type(e).__name__}: {e}"[:500]
+
+
+def _record_failure(session: Session, source_id: int, error: str, settings: Settings, now: datetime) -> bool:
+    """Count the failure; queue an admin alert exactly when the threshold is reached."""
+    clean_error = strip_nul(error)
+    source = session.get(Source, source_id)
+    source.fail_count += 1
+    source.last_error, source.last_checked_at = clean_error, now
+    alerted = source.fail_count == settings.source_fail_alert_threshold
+    if alerted:
+        session.add(
+            Post(
+                kind="alert", status="scheduled", scheduled_for=now, reason="source_failure",
+                text=(
+                    f"Source failing: <b>{html_escape(source.name)}</b> ({html_escape(source.url)}) - "
+                    f"{source.fail_count} consecutive failures. Last error: {html_escape(clean_error)}"
+                ),
+            )
+        )  # fmt: skip
+    session.commit()
+    return alerted
+
+
+def collect(
+    session: Session,
+    client: httpx.Client,
+    storage: Storage,
+    settings: Settings,
+    now: datetime,
+    *,
+    deadline_seconds: float = COLLECT_DEADLINE_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, Any]:
+    stats: dict[str, Any] = {"sources_ok": 0, "sources_failed": 0, "new_documents": 0, "alerts": 0}
+    started = clock()
+    insecure_client: httpx.Client | None = None
+    try:
+        for source_id in session.scalars(select(Source.id).where(Source.enabled).order_by(Source.id)).all():
+            if clock() - started >= deadline_seconds:
+                stats["deadline_hit"] = True
+                log.warning(
+                    "collector hit %ss deadline; stopping before source %s", deadline_seconds, source_id
+                )
+                break
+            source = session.get(Source, source_id)
+            use = client
+            if (source.parser_config or {}).get("insecure_tls"):
+                insecure_client = insecure_client or make_http_client(
+                    settings, verify=False, resolver=getattr(client, "resolver", None)
+                )
+                use = insecure_client
+            try:
+                docs_added, src_alerts = _collect_source(session, source, use, storage, settings, now)
+                stats["new_documents"] += docs_added
+                stats["alerts"] += src_alerts
+                stats["sources_ok"] += 1
+            except Exception as e:
+                session.rollback()
+                err = strip_nul(_describe(e))
+                log.warning("collector source %s failed: %s", source_id, err)
+                stats["sources_failed"] += 1
+                stats["alerts"] += _record_failure(session, source_id, err, settings, now)
+    finally:
+        if insecure_client:
+            insecure_client.close()
+    return stats

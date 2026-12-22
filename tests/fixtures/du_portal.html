@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html translate="no">
+<head>
+    <meta charset="UTF-8">
+    <meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
+    <meta http-equiv="Content-Type" content="text/css">
+    <title>ঢাকা বিশ্ববিদ্যালয়: আন্ডারগ্র্যাজুয়েট প্রোগ্রামে ভর্তি</title>
+    <!-- Favicon-->
+    <link rel="icon" href=""https://web-st.eis.du.ac.bd/favicon.ico" type="image/x-icon">
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" type="text/css">
+    <!-- Bootstrap Core Css -->
+	    <link href="https://web-st.eis.du.ac.bd/plugins/bootstrap/css/bootstrap.css" rel="stylesheet">
+	    <link href="https://web-st.eis.du.ac.bd/plugins/bootstrap-select/css/bootstrap-select.css" rel="stylesheet"><link href="https://web-st.eis.du.ac.bd/plugins/font-bangla/css/solaimanLipi.css" rel="stylesheet">
+	        <!-- Waves Effect Css -->
+	        <link href="https://web-st.eis.du.ac.bd/plugins/node-waves/waves.css" rel="stylesheet" />
+	            
+	            <!-- Animation Css -->
+	            <link href="https://web-st.eis.du.ac.bd/plugins/animate-css/animate.css" rel="stylesheet" />
+	                
+	                <link href="https://web-st.eis.du.ac.bd/css/flag-icon.css" rel="stylesheet">
+	                    
+	                    <!-- Morris Chart Css-->
+	                    <link href="https://web-st.eis.du.ac.bd/plugins/morrisjs/morris.css" rel="stylesheet" />
+	                    
+	                    <!-- Custom Css -->
+	                    <link href="https://web-st.eis.du.ac.bd/css/style.css" rel="stylesheet">
+	                    
+	                    <!-- AdminBSB Themes. You can choose a theme from css/themes instead of get all themes -->
+	                    <link href="https://web-st.eis.du.ac.bd/css/themes/theme-indigo.css" rel="stylesheet" />
+	             
+<!-- Use Case CSS Links -->
+
+	<link type="text/css" rel="stylesheet" href="https://admission.eis.du.ac.bd/css/nicepage.css"/>
+	<link type="text/css" rel="stylesheet" href="https://admission.eis.du.ac.bd/css/applicationSteps.css"/>
+	<link type="text/css" rel="stylesheet" href="https://admission.eis.du.ac.bd/css/customizedTable1.css"/>
+	<link type="text/css" rel="stylesheet" href="https://admission.eis.du.ac.bd/css/faq.css"/>
+</head>
+
+<body class="theme-indigo">
+    <!-- Page Loader -->
+    <div class="page-loader-wrapper">
+        <div class="loader">
+            <div class="preloader">
+                <div class="spinner-layer pl-red">
+                    <div class="circle-clipper left">
+                        <div class="circle"></div>
+                    </div>
+                    <div class="circle-clipper right">
+                        <div class="circle"></div>
+                    </div>
+                </div>
+            </div>
+            <p>Please wait...</p>
+        </div>
+    </div>
+    <!-- #END# Page Loader -->
+    <!-- Overlay For Sidebars -->
+    <div class="overlay"></div>
+    <!-- #END# Overlay For Sidebars -->
+    <!-- Search Bar -->
+    <div class="search-bar">
+        <!-- <div class="search-icon">
+            <i class="material-icons">search</i>
+        </div> -->
+        <input type="text" placeholder="START TYPING...">
+        <div class="close-search">
+            <i class="material-icons">close</i>
+        </div>
+    </div>
+    <!-- #END# Search Bar -->
+    <!-- Top Bar -->
+		
+	    <div class="modal fade" id="contactmodal" tabindex="-1">
+	        <div class="modal-dialog" role="document">
+	            <div class="modal-content" style="border-radius: 5px">
+	    		
+	                
+		<div class="modal-header text-center" style="background-color: #ff3355; color: white; border-radius:5px 5px 0 0; padding-left:37px">
+			<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+            <span class="material-icons" style="font-size: 60px;">contact_phone</span>
+        </div>
+	                		
+	               
+					<div style="padding: 20px 0 0 0;">
+					<div class="row">
+						<div class="col-md-12 col-sm-12 col-lg-12 col-xs-12">
+							<div class="card">
+								<div class="body bg-blue-grey">
+									<h4>সাধারণ হেল্প ডেস্ক</h4>
+									<div>
+										<ul style="list-style-type:square">
+											<li>আসন ব্যবস্থা </li>
+											<li>লগইন ও  রেজিস্ট্রেশন সমস্যা</li>
+											<li>ছবি ও কোটা সংক্রান্ত</li>
+											<li>যে কোন কারিগরি সমস্যায় (পেমেন্ট, এস এম এস, ওয়েব পেজ ইত্যাদি) </li>
+										</ul>
+									</div>
+									<h6>যোগাযোগ</h6>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ফোনঃ ০৯৬৬৬৩৬১৯৯১, ০৯৬৬৬৩৬১০৭০</li>
+											<li>ঠিকানাঃ কেন্দ্রীয় ভর্তি অফিস, কক্ষ নং - ২১৪, প্রশাসনিক ভবন, ঢাকা বিশ্ববিদ্যালয়</li>
+											<li>ই-মেইলঃ helpline@eis.du.ac.bd</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class="row">
+						<div class="col-md-6 col-sm-6 col-lg-6 col-xs-12">
+							<div class="card">
+								<div class="body bg-blue-grey">
+									<h4>বিজ্ঞান ইউনিট</h4>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ভর্তি  যোগ্যতা</li>
+											<li>সমতা নিরুপন</li>
+											<li>পরীক্ষা সংক্রান্ত নিয়মাবলী </li>
+											<li>ফলাফল সংক্রান্ত সমস্যায়</li>
+										</ul>
+									</div>
+									<h6>যোগাযোগ</h6>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ফোনঃ ০৯৬৬৬৯১১৪৬৩ এক্সট. ৪৩৬৩, ৪৩৬৪ </li>
+											<li>মোবাঃ +৮৮০১৮৭০০৩৩৯৪৫</li>
+											<li>ঠিকানাঃ ডিন অফিস, ফার্মেসী অনুষদ মোকাররম হোসেন খন্দকার বিজ্ঞান ভবন (৬ষ্ঠ তলা), ঢাকা বিশ্ববিদ্যালয়</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="col-md-6 col-sm-6 col-lg-6 col-xs-12">
+							<div class="card">
+								<div class="body bg-blue-grey">
+									<h4>কলা, আইন ও সামাজিক বিজ্ঞান ইউনিট</h4>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ভর্তি  যোগ্যতা</li>
+											<li>সমতা নিরুপন</li>
+											<li>পরীক্ষা সংক্রান্ত নিয়মাবলী </li>
+											<li>ফলাফল সংক্রান্ত সমস্যায়</li>
+										</ul>
+									</div>
+									<h6>যোগাযোগ</h6>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ফোনঃ ০৯৬৬৬৯১১৪৬৩ এক্সট. ৪৩৪৩, ৪৩৪২, ৪৩৪১</li>
+											<li>ঠিকানা: ডিন অফিস, কলা অনুষদ, কলা ভবন, ঢাকা বিশ্ববিদ্যালয়।</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class="row">
+						<div class="col-md-6 col-sm-6 col-lg-6 col-xs-12">
+							<div class="card">
+								<div class="body bg-blue-grey">
+									<h4>ব্যবসায় শিক্ষা ইউনিট</h4>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ভর্তি  যোগ্যতা</li>
+											<li>সমতা নিরুপন</li>
+											<li>পরীক্ষা সংক্রান্ত নিয়মাবলী </li>
+											<li>ফলাফল সংক্রান্ত সমস্যায়</li>
+										</ul>
+									</div>
+									<h6>যোগাযোগ</h6>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ফোনঃ ০৯৬৬৬৯১১৪৬৩  এক্সট. ৪৩৬০</li>
+											<li>ঠিকানাঃ ডিন অফিস, বিজনেস স্টাডিজ অনুষদ,ঢাকা বিশ্ববিদ্যালয়</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+                        <div class="col-md-6 col-sm-6 col-lg-6 col-xs-12">
+							<div class="card">
+								<div class="body bg-blue-grey">
+									<h4>চারুকলা ইউনিট</h4>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ভর্তি  যোগ্যতা</li>
+											<li>সমতা নিরুপন</li>
+											<li>পরীক্ষা সংক্রান্ত নিয়মাবলী </li>
+											<li>ফলাফল সংক্রান্ত সমস্যায়</li>
+										</ul>
+									</div>
+									<h6>যোগাযোগ</h6>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ফোনঃ ০৯৬৬৬৯১১৪৬৩ এক্সট. ৮৫৭১, ৮৫৮১</li>
+											<li>ঠিকানাঃ ডিন অফিস, চারুকলা অনুষদ, ঢাকা বিশ্ববিদ্যালয়</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class="row">
+						
+						<div class="col-md-12 col-sm-12 col-lg-12 col-xs-12">
+							<div class="card">
+								<div class="body bg-blue-grey">
+									<h4>আই বি এ</h4>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ভর্তি  যোগ্যতা</li>
+											<li>সমতা নিরুপন</li>
+											<li>পরীক্ষা সংক্রান্ত নিয়মাবলী </li>
+											<li>ফলাফল সংক্রান্ত সমস্যায়</li>
+										</ul>
+									</div>
+									<h6>যোগাযোগ</h6>
+									<div>
+										<ul style="list-style-type:square">
+											<li>ফোনঃ (০২)-৯৬৭৩৩৮৭ এক্সট. ৮৩৩৫, ০১৭৭২৫৬৩৩০৩</li>
+											<li>ঠিকানাঃ ব্যবসায় প্রশাসন ইনস্টিটিউট, ঢাকা বিশ্ববিদ্যালয়</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+	            </div>
+	        </div>
+	    </div>
+                <style>
+                    /* Prevent navbar items from breaking line */
+                    .navbar-nav.navbar-right {
+                        display: flex;
+                        align-items: center;
+                        flex-wrap: nowrap;
+                        gap: 5px;
+                    }
+            		    
+                    .navbar-nav > li {
+                        white-space: nowrap;
+                    }
+            		    
+                   
+                </style>
+            
+    <nav class="navbar">
+        <div class="container-fluid">
+            <div class="navbar-header">
+                <a href="javascript:void(0);" class="navbar-toggle collapsed" data-toggle="collapse" data-target="#navbar-collapse" aria-expanded="false"></a>
+                <a href="javascript:void(0);" class="bars"></a>                
+<div class="navbar-brand" href="https://admission.eis.du.ac.bd">আন্ডারগ্র্যাজুয়েট প্রোগ্রামে ভর্তি আবেদন ২০২৬-২৭, ঢাকা বিশ্ববিদ্যালয়</div>            </div>
+            <div class="collapse navbar-collapse" id="navbar-collapse">
+                <ul class="nav navbar-nav navbar-right">
+                    <!-- Call Search -->
+                    <!-- <li><a href="javascript:void(0);" class="js-search" data-close="true"><i class="material-icons">search</i></a></li> -->
+                    <!-- #END# Call Search -->
+                    <!-- Language -->                    <li class="dropdown" style="margin-bottom:6px">
+                        <a href="javascript:void(0);" class="dropdown-toggle" data-toggle="dropdown" role="button">                            <span class="flag-icon flag-icon-bd"></span><span>&nbsp;বাংলা</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li class="header">Language</li>
+                            <li class="body">
+                                <ul class="menu">
+	        <li>
+	        <a href="https://admission.eis.du.ac.bd/bn/408b7c8ad06e4d9954fa2d948a01f508">
+	        <div>
+	        <span class="flag-icon flag-icon-bd"></span><span>&nbsp;বাংলা</span>
+	        </div>
+	        </a>
+	        </li>
+	        <li>
+	        <a href="https://admission.eis.du.ac.bd/en/408b7c8ad06e4d9954fa2d948a01f508">
+	        <div>
+	        <span class="flag-icon flag-icon-gb"></span><span>&nbsp;English</span>
+	        </div>
+	        </a>
+	        </li>             </ul>
+                            </li>
+                        </ul>
+                    <!-- #END# Language -->
+                    <!-- Notifications -->
+                    <li class="dropdown">
+                        <a href="javascript:void(0);" class="dropdown-toggle" data-toggle="dropdown" role="button">
+                            <span id="contactlist"><i class="material-icons">phone</i></span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+    <!-- #Top Bar -->    <section>
+        <!-- Left Sidebar -->
+        <aside id="leftsidebar" class="sidebar">
+            <!-- User Info -->
+            <div class="user-info">
+                <div class="image" style="display:flex; justify-content:center">            <img src="https://admission.eis.du.ac.bd/images/dulogo/dulogo.png" width="50" height="64" alt="User" />                </div>
+                <div class="info-container">
+	        <script>
+	            function goToLogin() {
+	                location.href = "https://admission.eis.du.ac.bd/bn/b45de047fde9788cadae3cfe8e88dcc2";
+	            }
+	        </script>
+	        <div><button type="button" onclick="goToLogin();" class="btn btn-block bg-blue"><div style="font-size:16px">লগইন</div></button></div>                           </div>
+            </div>
+            <!-- #User Info -->            <div class="menu">
+                <ul class="list">
+                    <li class="header" style="text-align:center">guest</li>
+
+                    <li class="active"><a href="https://admission.eis.du.ac.bd/bn/408b7c8ad06e4d9954fa2d948a01f508"><i class="material-icons">home</i><span>হোম পেজ</span></a></li>
+                    <li><a href="javascript:void(0);" class="menu-toggle"><i class="material-icons">playlist_play</i><span>নোটিশ সমূহ</span></a>
+                    <ul class="ml-menu">
+                        <li><a href="https://admission.eis.du.ac.bd/bn/gf6s7h89rthg463786e4q6a3b679w6jrn46a" target="_blank"><i class="material-icons">assignment</i><span>সাধারণ</span></a></li>
+                        <li><a href="https://admission.eis.du.ac.bd/bn/b45de047fde97gsg488cadae3cfe8e88dc01" target="_blank"><i class="material-icons">assignment</i><span>বিজ্ঞান ইউনিট</span></a></li>
+                        <li><a href="https://admission.eis.du.ac.bd/bn/b45de047fde9788c53fradae3cfe8e88dc02" target="_blank"><i class="material-icons">assignment</i><span>কলা, আইন ও সামাজিক বিজ্ঞান ইউনিট</span></a></li>
+                        <li><a href="https://admission.eis.du.ac.bd/bn/b45de047fde9788cad5h6esae3cfe8e88dc03" target="_blank"><i class="material-icons">assignment</i><span>ব্যবসায় শিক্ষা ইউনিট</span></a></li>
+                        <li><a href="https://admission.eis.du.ac.bd/bn/b45de047fde97fsgfg8cadaghge3cfe8e88dc05" target="_blank"><i class="material-icons">assignment</i><span>চারুকলা ইউনিট</span></a></li>
+                        <li><a href="https://admission.eis.du.ac.bd/bn/b45de047fde973543hj88ae3cfe8e88dc06" target="_blank"><i class="material-icons">assignment</i><span>আই বি এ</span></a></li>
+                        <li><a href="https://admission.eis.du.ac.bd/bn/6df4gn6ds4g9a7eg9as4d16b1d3j4d89f7j98q74as316sd" target="_blank"><i class="material-icons">assignment</i><span>খেলোয়াড়</span></a></li>
+                    </ul>
+                    <li><a href="https://admission.eis.du.ac.bd/bn/48406eb7d790f040103aa4a0b0a3a7e801352ecbfa6af51231f257124e1446d8"><i class="material-icons">app_registration</i><span>সমমান নিবন্ধন </span></a></li>
+                    <li><a href="https://admission.eis.du.ac.bd/bn/372beb769e269152b8f976bf6d23491b333cfcd4f5ea2d35f174d8c33eb38f7d5fbd3201f584aca0ea687eb8a978a9c782c82dee12db758b8113a4ac7e10a2e4"><i class="material-icons">person</i><span>সমমান লগইন</span></a></li>
+                </ul>
+            </div>
+            <!-- #Menu -->
+
+            <!-- Footer -->
+            <div class="legal">
+                <div class="copyright">
+                    &copy; 2010 - 25 <a href="javascript:void(0);">Central Admission Office</a>.
+                </div>
+                <div class="version">
+                    <a href="https://www.du.ac.bd">University of Dhaka</a>
+                </div>
+            </div>
+            <!-- #Footer -->
+        </aside>
+        <!-- #END# Left Sidebar -->
+        <!-- Right Sidebar -->
+        <aside id="rightsidebar" class="right-sidebar">
+            <ul class="nav nav-tabs tab-nav-right" role="tablist">
+                <li role="presentation" class="active"><a href="#skins" data-toggle="tab">SKINS</a></li>
+                <li role="presentation"><a href="#settings" data-toggle="tab">SETTINGS</a></li>
+            </ul>
+            <div class="tab-content">
+                <div role="tabpanel" class="tab-pane fade in active in active" id="skins">
+                    <ul class="demo-choose-skin">
+                        <li data-theme="red" class="active">
+                            <div class="red"></div>
+                            <span>Red</span>
+                        </li>
+                        <li data-theme="pink">
+                            <div class="pink"></div>
+                            <span>Pink</span>
+                        </li>
+                        <li data-theme="purple">
+                            <div class="purple"></div>
+                            <span>Purple</span>
+                        </li>
+                        <li data-theme="deep-purple">
+                            <div class="deep-purple"></div>
+                            <span>Deep Purple</span>
+                        </li>
+                        <li data-theme="indigo">
+                            <div class="indigo"></div>
+                            <span>Indigo</span>
+                        </li>
+                        <li data-theme="blue">
+                            <div class="blue"></div>
+                            <span>Blue</span>
+                        </li>
+                        <li data-theme="light-blue">
+                            <div class="light-blue"></div>
+                            <span>Light Blue</span>
+                        </li>
+                        <li data-theme="cyan">
+                            <div class="cyan"></div>
+                            <span>Cyan</span>
+                        </li>
+                        <li data-theme="teal">
+                            <div class="teal"></div>
+                            <span>Teal</span>
+                        </li>
+                        <li data-theme="green">
+                            <div class="green"></div>
+                            <span>Green</span>
+                        </li>
+                        <li data-theme="light-green">
+                            <div class="light-green"></div>
+                            <span>Light Green</span>
+                        </li>
+                        <li data-theme="lime">
+                            <div class="lime"></div>
+                            <span>Lime</span>
+                        </li>
+                        <li data-theme="yellow">
+                            <div class="yellow"></div>
+                            <span>Yellow</span>
+                        </li>
+                        <li data-theme="amber">
+                            <div class="amber"></div>
+                            <span>Amber</span>
+                        </li>
+                        <li data-theme="orange">
+                            <div class="orange"></div>
+                            <span>Orange</span>
+                        </li>
+                        <li data-theme="deep-orange">
+                            <div class="deep-orange"></div>
+                            <span>Deep Orange</span>
+                        </li>
+                        <li data-theme="brown">
+                            <div class="brown"></div>
+                            <span>Brown</span>
+                        </li>
+                        <li data-theme="grey">
+                            <div class="grey"></div>
+                            <span>Grey</span>
+                        </li>
+                        <li data-theme="blue-grey">
+                            <div class="blue-grey"></div>
+                            <span>Blue Grey</span>
+                        </li>
+                        <li data-theme="black">
+                            <div class="black"></div>
+                            <span>Black</span>
+                        </li>
+                    </ul>
+                </div>
+                <div role="tabpanel" class="tab-pane fade" id="settings">
+                    <div class="demo-settings">
+                        <p>GENERAL SETTINGS</p>
+                        <ul class="setting-list">
+                            <li>
+                                <span>Report Panel Usage</span>
+                                <div class="switch">
+                                    <label><input type="checkbox" checked><span class="lever"></span></label>
+                                </div>
+                            </li>
+                            <li>
+                                <span>Email Redirect</span>
+                                <div class="switch">
+                                    <label><input type="checkbox"><span class="lever"></span></label>
+                                </div>
+                            </li>
+                        </ul>
+                        <p>SYSTEM SETTINGS</p>
+                        <ul class="setting-list">
+                            <li>
+                                <span>Notifications</span>
+                                <div class="switch">
+                                    <label><input type="checkbox" checked><span class="lever"></span></label>
+                                </div>
+                            </li>
+                            <li>
+                                <span>Auto Updates</span>
+                                <div class="switch">
+                                    <label><input type="checkbox" checked><span class="lever"></span></label>
+                                </div>
+                            </li>
+                        </ul>
+                        <p>ACCOUNT SETTINGS</p>
+                        <ul class="setting-list">
+                            <li>
+                                <span>Offline</span>
+                                <div class="switch">
+                                    <label><input type="checkbox"><span class="lever"></span></label>
+                                </div>
+                            </li>
+                            <li>
+                                <span>Location Permission</span>
+                                <div class="switch">
+                                    <label><input type="checkbox" checked><span class="lever"></span></label>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        <!-- #END# Right Sidebar -->
+    </section>
+<section class="content">
+        <div class="container-fluid">
+            <div class="block-header">                <h2></h2>
+            </div><div class="card">
+    						<div class="header bg-deep-orange">
+    			                <h2>গুরুত্বপূর্ণ তথ্য</h2>
+    			            </div>
+    			            <div class="body" style="background-color:#cce5ff">
+    							<ul class="fa-ul" style="font-size:14px; color:black"><li style="line-height:18px; padding-bottom:7px"><span class="fa-li"><i class="fa fa-check-circle"></i></span><!--[CDATA[<p-->
+<ul>
+	<li><strong>ঢাকা বিশ্ববিদ্যালয়ের আইবিএ ইউনিটের ভর্তি পরীক্ষার চূড়ান্ত ফলাফল প্রকাশিত হয়েছে।</strong></li>
+	<li><strong>শিক্ষার্থীরা ভর্তি ওয়েবসাইটে লগইন করে অথবা প্রবেশপত্রের নির্দেশনা অনুযায়ী নির্ধারিত নম্বরে SMS পাঠিয়ে ফলাফল জানতে পারবেন।</strong></li>
+</ul></li><li style="line-height:18px; padding-bottom:7px"><span class="fa-li"><i class="fa fa-check-circle"></i></span><p><strong>ঢাকা বিশ্ববিদ্যালয়ের ২০২৬&ndash;২০২৭ শিক্ষাবর্ষের <span style="color:#008000">কলা, আইন ও সামাজিক বিজ্ঞান ইউনিটের ভর্তি পরীক্ষার আসনবিন্যাস প্রকাশিত হয়েছে।</span></strong></p>
+
+<p>শিক্ষার্থীরা ভর্তি ওয়েবসাইটে লগইন করে নিজ নিজ আসনবিন্যাস দেখতে পারবেন।</p></li><li style="line-height:18px; padding-bottom:7px"><span class="fa-li"><i class="fa fa-check-circle"></i></span><p><strong>ঢাকা বিশ্ববিদ্যালয়ের ২০২৬&ndash;২০২৭ শিক্ষাবর্ষের আন্ডারগ্রাজুয়েট প্রোগ্রামে জাতীয় পর্যায়ের খেলোয়াড়দের জন্য <span style="color:#0000cd">খেলোয়াড় ইউনিটে ভর্তির আবেদন শুরু </span>হয়েছে।</strong> আবেদনের শেষ সময় <strong><span style="color:#008000">৩০ ডিসেম্বর ২০২৬, রাত ১১:৫৯</span> মিনিট</strong>।</p>
+
+<p>বিস্তারিত তথ্য ও নির্দেশিকা জানতে ভর্তি ওয়েবসাইটের নোটিশ সেকশনের <strong>খেলোয়াড় ইউনিট</strong> মেনু থেকে নির্দেশিকা ডাউনলোড করতে পারবেন।</p></li></ul>
+	            </div>
+	        </div><div class="row" style="padding-bottom:30px;">
+					<div class="text-center">
+						<h5 style="font-weight:900">আবেদনের ধাপসমূহ</h5>
+					</div>
+				   <div class="col-md-12 col-sm-12 col-lg-12 col-xs-12">
+				      <div class="u-section-2">
+				         <div class="">
+				            <div class="u-clearfix u-expanded-width-lg u-expanded-width-md u-expanded-width-xl u-layout-wrap u-layout-wrap-1">
+				               <div class="u-layout">
+				                  <div class="u-layout-row">
+				                     <div class="u-container-style u-layout-cell u-left-cell u-palette-2-base u-size-12 u-size-30-md u-layout-cell-1">
+				                        <div class="u-container-layout u-valign-top u-container-layout-1" style="box-shadow:0 0 10px grey;">
+				                           <div><span class="u-text u-text-4">০১ </span><a href="https://admission.eis.du.ac.bd/bn/b45de047fde9788cadae3cfe8e88dcc2"><span style="font-size:25px; padding-left:10px">লগইন</span><span><i class="material-icons" style="font-size:25px;">open_in_new</i></span></a></div>
+				                           <p style="padding:10px 0 0 0; font-size:15px">প্রয়োজনীয় তথ্য</p>
+				                           <ul>
+				                              <li>উচ্চ মাধ্যমিক: রোল, বোর্ড</li>
+				                              <li>মাধ্যমিক: রোল</li>
+				                           </ul>
+				                        </div>
+				                     </div>
+				                     <div class="u-container-style u-layout-cell u-palette-3-base u-size-12 u-size-30-md u-layout-cell-2">
+				                        <div class="u-container-layout u-valign-top u-container-layout-2" style="box-shadow:0 0 10px grey;">
+				                           <div><span class="u-text u-text-4">০২</span><span style="font-size:20px; padding-left:10px">বিস্তারিত </span></div>
+				                           <p style="padding:10px 0 0 0; font-size:15px">প্রয়োজনীয় তথ্য</p>
+				                           <ul>
+											  <li>প্রশ্ন ও উত্তরপত্রের ভাষা (যে ভাষায় পরীক্ষা দিতে ইচ্ছুক)</li>
+				                              <li>বর্তমান ঠিকানা</li>
+				                              <li>মোবাইল নম্বর, ই-মেইল (অবশ্যই ব্যক্তিগত)</li>
+				                              <li>পিতামাতার জাতীয় পরিচয়পত্র নম্বর (ঐচ্ছিক) ও পেশা</li>
+				                              <li>কোটা (বিস্তারিত ভর্তি নির্দেশনায়)</li>
+				                              <li>যে বিভাগে পরীক্ষা দিতে ইচ্ছুক</li>
+				                           </ul>
+				                        </div>
+				                     </div>
+				                     <div class="u-container-style u-layout-cell u-palette-5-dark-3 u-size-12 u-size-30-md u-layout-cell-3">
+				                        <div class="u-container-layout u-valign-top u-container-layout-3" style="box-shadow:0 0 10px grey;">
+				                           <div><span class="u-text u-text-4">০৩</span><span style="font-size:20px; padding-left:10px">ছবি</span></div>
+				                           <p style="padding:10px 0 0 0; font-size:15px">প্রয়োজনীয় তথ্য</p>
+				                           <ul>
+				                              <li>প্রস্থ সর্বনিম্ন ৪৫০ পিক্সেল</li>
+				                              <li>উচ্চতা সর্বনিম্ন ৫৫০ পিক্সেল</li>
+				                              <li>সাইজ সর্বনিম্ন ২০ কেবি</li>
+				                              <li>টাইপঃ .jpg or .jpeg</li>
+                                              <li>ব্যাকগ্রাউন্ড : প্লেইন সাদা</li>
+				                           </ul>
+				                        </div>
+				                     </div>
+				                     <div class="u-container-style u-layout-cell u-palette-4-light-1 u-size-12 u-size-30-md u-layout-cell-4">
+				                        <div class="u-container-layout u-valign-top u-container-layout-4" style="box-shadow:0 0 10px grey;">
+				                           <div><span class="u-text u-text-4">০৪</span><span style="font-size:20px; padding-left:10px">পাসওয়ার্ড</span></div>
+				                           <p style="padding:10px 0 0 0; font-size:15px">যে সকল মোবাইল অপারেটর থেকে SMS করা যাবে</p>
+				                           <ul>
+                                              <li>গ্রামীণফোন</li>
+				                              <li>টেলিটক</li>
+				                              <li>বাংলালিংক</li>
+				                              
+				                           </ul>
+										   <p style="padding:10px 0 0 0; font-size:15px; color:#e6121c">*** অবশ্যই আবেদনকারীর ব্যক্তিগত মোবাইল নম্বর ব্যবহার করতে হবে।</p>
+				                        </div>
+				                     </div>
+				                     <div class="u-container-style u-layout-cell u-palette-1-base u-right-cell u-size-12 u-size-30-md u-layout-cell-5">
+				                        <div class="u-container-layout u-valign-top u-container-layout-5" style="box-shadow:0 0 10px grey;">
+				                           <div><span class="u-text u-text-4">০৫</span><span style="font-size:20px; padding-left:10px">ফি প্রদান</span></div>
+				                           <p style="padding:10px 0 0 0; font-size:15px">যে সকল মাধ্যমে আবেদন ফী প্রদান করা যাবে </p>
+				                           <ul>
+				                              <li>মোবাইল ব্যাংকিং</li>
+				                              <li>ইন্টারনেট ব্যাংকিং</li>
+				                              <li>ডেবিট/ক্রেডিট কার্ড</li>
+				                              <li>ব্যাংক: সোনালী, অগ্রণী, জনতা, রুপালী</li>
+				                           </ul>
+				                        </div>
+				                     </div>
+				                  </div>
+				               </div>
+				            </div>
+				         </div>
+				      </div>
+				   </div>
+				</div><div class="row">
+                    <div class="col-md-8 col-sm-12 col-lg-8 col-xs-12">
+    				<div class="text-center">
+    					<h5 style="font-weight:900">গুরুত্বপূর্ণ তারিখ সমূহ</h5>
+    				</div>
+    				<div class="containerTable1" style="height:530px; overflow:scroll; margin-bottom:40px">
+    					<table>
+    						<thead>
+    							<tr>
+                                    <th>ইউনিট</th>
+    								<th>বিষয়</th>
+    								<th>তারিখ ও সময়</th>
+    								<th>ইভেন্টের অবস্থা</th>
+    							</tr>
+    						</thead>
+    						<tbody>
+    							<tr class="odd-row application">
+                                            <td rowspan="3">বিজ্ঞান ইউনিট</td>
+											<td>আবেদন ও ফী প্রদান </td>
+											<td class="date-time">১১ নভেম্বর ২০২৬, ১২:০০ PM <br />হতে <br />২৮ নভেম্বর ২০২৬, ১১:৫৯ PM</td>
+											<td>সময় শেষ হয়েছে</td>
+										</tr><tr class="odd-row admit-card">
+            								<td>প্রবেশ পত্র ডাউনলোড</td>
+            								<td class="date-time">২ ডিসেম্বর ২০২৬, ৩:০০ PM <br />হতে <br />১২ ডিসেম্বর ২০২৬, ১০:০০ AM</td>
+            								<td>সময় শেষ হয়েছে</td>
+            							</tr><tr class="odd-row exam-date">
+											<td>পরীক্ষার সময়</td>
+											<td class="date-time">১২ ডিসেম্বর ২০২৬, ১১:০০ AM <br />হতে <br />১২ ডিসেম্বর ২০২৬, ১২:৩০ PM</td>
+											<td>সময় শেষ হয়েছে</td>
+										</tr><tr class="even-row application">
+                                            <td rowspan="3">কলা, আইন ও সামাজিক বিজ্ঞান ইউনিট</td>
+											<td>আবেদন ও ফী প্রদান </td>
+											<td class="date-time">১১ নভেম্বর ২০২৬, ১২:০০ PM <br />হতে <br />২৮ নভেম্বর ২০২৬, ১১:৫৯ PM</td>
+											<td>সময় শেষ হয়েছে</td>
+										</tr><tr class="even-row admit-card">
+            								<td>প্রবেশ পত্র ডাউনলোড</td>
+            								<td class="date-time">৭ ডিসেম্বর ২০২৬, ৩:০০ PM <br />হতে <br />১৯ ডিসেম্বর ২০২৬, ১০:০০ AM</td>
+            								<td>সময় শেষ হয়েছে</td>
+            							</tr><tr class="even-row exam-date">
+											<td>পরীক্ষার সময়</td>
+											<td class="date-time">১৯ ডিসেম্বর ২০২৬, ১১:০০ AM <br />হতে <br />১৯ ডিসেম্বর ২০২৬, ১২:৩০ PM</td>
+											<td>সময় শেষ হয়েছে</td>
+										</tr><tr class="odd-row application">
+                                            <td rowspan="3">ব্যবসায় শিক্ষা ইউনিট</td>
+											<td>আবেদন ও ফী প্রদান </td>
+											<td class="date-time">১১ নভেম্বর ২০২৬, ১২:০০ PM <br />হতে <br />২৮ নভেম্বর ২০২৬, ১১:৫৯ PM</td>
+											<td>সময় শেষ হয়েছে</td>
+										</tr><tr class="odd-row admit-card">
+            								<td>প্রবেশ পত্র ডাউনলোড</td>
+            								<td class="date-time">৭ ডিসেম্বর ২০২৬, ৩:০০ PM <br />হতে <br />২৬ ডিসেম্বর ২০২৬, ১০:০০ AM</td>
+            								<td>সময় শুরু হয়েছে</td>
+            							</tr><tr class="odd-row exam-date">
+											<td>পরীক্ষার সময়</td>
+											<td class="date-time">২৬ ডিসেম্বর ২০২৬, ১১:০০ AM <br />হতে <br />২৬ ডিসেম্বর ২০২৬, ১২:৩০ PM</td>
+											<td>---</td>
+										</tr><tr class="even-row application">
+                                            <td rowspan="3">চারুকলা ইউনিট</td>
+											<td>আবেদন ও ফী প্রদান </td>
+											<td class="date-time">১১ নভেম্বর ২০২৬, ১২:০০ PM <br />হতে <br />২৮ নভেম্বর ২০২৬, ১১:৫৯ PM</td>
+											<td>সময় শেষ হয়েছে</td>
+										</tr><tr class="even-row admit-card">
+            								<td>প্রবেশ পত্র ডাউনলোড</td>
+            								<td class="date-time">৭ ডিসেম্বর ২০২৬, ৩:০০ PM <br />হতে <br />২২ ডিসেম্বর ২০২৬, ১০:০০ AM</td>
+            								<td>সময় শেষ হয়েছে</td>
+            							</tr><tr class="even-row exam-date">
+											<td>পরীক্ষার সময়</td>
+											<td class="date-time">২২ ডিসেম্বর ২০২৬, ১১:০০ AM <br />হতে <br />২২ ডিসেম্বর ২০২৬, ১২:৩০ PM</td>
+											<td>সময় শেষ হয়েছে</td>
+										</tr><tr class="odd-row application">
+                                            <td rowspan="3">আইবিএ</td>
+											<td>আবেদন ও ফী প্রদান </td>
+											<td class="date-time">১১ নভেম্বর ২০২৬, ১২:০০ PM <br />হতে <br />২৮ নভেম্বর ২০২৬, ১১:৫৯ PM</td>
+											<td>সময় শেষ হয়েছে</td>
+										</tr><tr class="odd-row admit-card">
+            								<td>প্রবেশ পত্র ডাউনলোড</td>
+            								<td class="date-time">২ ডিসেম্বর ২০২৬, ৩:০০ PM <br />হতে <br />৫ ডিসেম্বর ২০২৬, ৯:০০ AM</td>
+            								<td>সময় শেষ হয়েছে</td>
+            							</tr><tr class="odd-row exam-date">
+											<td>পরীক্ষার সময়</td>
+											<td class="date-time">৫ ডিসেম্বর ২০২৬, ১০:০০ AM <br />হতে <br />৫ ডিসেম্বর ২০২৬, ১২:০০ PM</td>
+											<td>সময় শেষ হয়েছে</td>
+										</tr><tr class="even-row application">
+                                            <td rowspan="1">খেলোয়াড় ইউনিট</td>
+											<td>আবেদন ও ফী প্রদান </td>
+											<td class="date-time">১৫ ডিসেম্বর ২০২৬, ১২:০০ PM <br />হতে <br />৩০ ডিসেম্বর ২০২৬, ১১:৫৯ PM</td>
+											<td>সময় শুরু হয়েছে</td>
+										</tr><tr class="even-row admit-card">
+            								<td>প্রবেশ পত্র ডাউনলোড</td>
+            								<td class="date-time">৬ জানুয়ারি ২০২৭, ৪:০০ PM <br />হতে <br />৫ এপ্রিল ২০২৭, ১০:০০ AM</td>
+            								<td>---</td>
+            							</tr>
+                             </tbody>
+    					</table>
+    				</div>
+    			</div><div class="col-md-4 col-sm-12 col-lg-4 col-xs-12">
+    				<div class="text-center">
+    					<h5 style="font-weight:900">অন্যান্য তথ্য</h5>
+    				</div>
+    				<div class="containerTable2">
+    					<table>
+    						<thead>
+    							<tr>
+    								<th>পরীক্ষার অঞ্চল সমূহ</th>
+    							</tr>
+    						</thead>
+    						<tbody >
+    							<tr>
+    								<td>ঢাকা বিভাগ</td>
+    							</tr>
+    							<tr>
+    								<td>চট্টগ্রাম বিভাগ</td>
+    							</tr>
+    							<tr>
+    								<td>রাজশাহী বিভাগ </td>
+    							</tr>
+    							<tr>
+    								<td>খুলনা বিভাগ</td>
+    							</tr>
+    							<tr>
+    								<td>সিলেট বিভাগ</td>
+    							</tr>
+                                <tr>
+    								<td>রংপুর বিভাগ</td>
+    							</tr>
+                                <tr>
+    								<td>বরিশাল বিভাগ</td>
+    							</tr>
+                                <tr>
+    								<td>ময়মনসিংহ</td>
+    							</tr>
+    						</tbody>
+    					</table>
+    				</div>
+    			</div>
+                 </div>        </div>
+    </section>
+<!-- Script Links -->
+	<script src="https://web-st.eis.du.ac.bd/plugins/jquery/jquery.min.js"></script>
+	<script src="https://web-st.eis.du.ac.bd/plugins/bootstrap/js/bootstrap.js"></script>
+	<script src="https://web-st.eis.du.ac.bd/plugins/bootstrap-select/js/bootstrap-select.js"></script>
+	<script src="https://web-st.eis.du.ac.bd/plugins/jquery-steps/jquery.steps.js"></script>
+	<script src="https://web-st.eis.du.ac.bd/plugins/node-waves/waves.js"></script>
+	<script src="https://admission.eis.du.ac.bd/js/form-wizard.js"></script>
+	<script src="https://web-st.eis.du.ac.bd/js/admin.js"></script>
+	<script src="https://web-st.eis.du.ac.bd/js/csedu_basic.js"></script>
+	<script src="https://admission.eis.du.ac.bd/js/modalForContacts.js"></script>
+<!-- Use Case Script Links -->
+
+	<script type="text/javascript" src="https://admission.eis.du.ac.bd/js/fontawesomeIcon.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+from functools import lru_cache
+from zoneinfo import ZoneInfo
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """All configuration comes from environment variables (or a local .env file).
+
+    Secrets are SecretStr so they never show up in logs or reprs.
+    """
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    database_url: str = "sqlite:///./local.db"
+
+    telegram_bot_token: SecretStr | None = None
+    telegram_channel_id: str | None = None  # e.g. "@my_channel" or "-100123..."
+    telegram_admin_user_id: int | None = None
+
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-flash-latest"
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-120b"
+
+    supabase_url: str | None = None
+    supabase_service_key: SecretStr | None = None
+    storage_bucket: str = "documents"
+
+    posts_per_hour: int = Field(default=8, ge=1)
+    approval_realert_hours: int = Field(default=2, ge=1)
+    approval_expire_days: int = Field(default=7, ge=1)
+
+    llm_max_calls_per_run: int = Field(default=15, ge=0)
+    auto_post_min_confidence: float = Field(default=0.8, ge=0, le=1)
+    max_items_per_source: int = Field(default=30, ge=1)
+    digest_hour: int = Field(default=20, ge=0, le=23)
+    source_fail_alert_threshold: int = 3
+    timezone: str = "Asia/Dhaka"
+    http_timeout_seconds: float = 25.0
+    max_download_bytes: int = Field(default=20_000_000, ge=1)
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
+
+    @property
+    def telegram_enabled(self) -> bool:
+        return bool(self.telegram_bot_token and self.telegram_channel_id and self.telegram_admin_user_id)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

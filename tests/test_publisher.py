@@ -1,0 +1,457 @@
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from telegram import InlineKeyboardMarkup, LinkPreviewOptions
+from telegram.constants import ParseMode
+from telegram.error import BadRequest
+
+from admission_bot.config import Settings
+from admission_bot.db.models import Post
+from admission_bot.publish.publisher import publish
+from admission_bot.publish.telegram import FakeTelegram, TelegramClient
+
+NOW = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return Settings(_env_file=None, posts_per_hour=8)
+
+
+def add_post(
+    db: Session,
+    *,
+    kind: str = "new_notice",
+    text: str = "ভর্তি বিজ্ঞপ্তি",
+    status: str = "scheduled",
+    priority_level: str = "normal",
+    scheduled_for: datetime | None = NOW,
+    posted_at: datetime | None = None,
+    telegram_message_id: int | None = None,
+    admin_message_id: int | None = None,
+    reason: str | None = None,
+    decided_by: str | None = None,
+) -> Post:
+    post = Post(
+        kind=kind,
+        text=text,
+        status=status,
+        priority_level=priority_level,
+        scheduled_for=scheduled_for,
+        posted_at=posted_at,
+        telegram_message_id=telegram_message_id,
+        admin_message_id=admin_message_id,
+        reason=reason,
+        decided_by=decided_by,
+    )
+    db.add(post)
+    db.commit()
+    return post
+
+
+def test_due_posts_sent_and_marked(db: Session, settings: Settings):
+    # Normal older post, urgent newer post, future post, and null scheduled_for (digest) post.
+    p_normal = add_post(
+        db, text="normal-old", priority_level="normal", scheduled_for=NOW - timedelta(minutes=10)
+    )
+    p_urgent = add_post(
+        db, text="urgent-new", priority_level="urgent", scheduled_for=NOW - timedelta(minutes=1)
+    )
+    p_future = add_post(db, text="future", priority_level="urgent", scheduled_for=NOW + timedelta(minutes=5))
+    p_digest_item = add_post(db, text="low-digest", priority_level="low", scheduled_for=None)
+
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+
+    for p in (p_normal, p_urgent, p_future, p_digest_item):
+        db.refresh(p)
+
+    # Urgent sent first, then normal; future and null scheduled_for untouched.
+    assert tg.channel_messages == ["urgent-new", "normal-old"]
+    assert stats["channel_sent"] == 2 and stats["failed"] == 0
+    assert p_urgent.status == "posted" and p_urgent.telegram_message_id == 1
+    assert p_urgent.posted_at is not None
+    assert p_normal.status == "posted" and p_normal.telegram_message_id == 2
+    assert p_normal.posted_at is not None
+    assert p_future.status == "scheduled" and p_future.telegram_message_id is None
+    assert p_digest_item.status == "scheduled" and p_digest_item.telegram_message_id is None
+
+
+def test_hourly_cap_8(db: Session, settings: Settings):
+    posts = [add_post(db, text=f"post-{i}", scheduled_for=NOW - timedelta(minutes=10 - i)) for i in range(10)]
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+
+    for p in posts:
+        db.refresh(p)
+    sent = [p for p in posts if p.status == "posted"]
+    remaining = [p for p in posts if p.status == "scheduled"]
+    assert len(sent) == 8 and len(remaining) == 2
+    assert len(tg.channel_messages) == 8
+    assert stats["channel_sent"] == 8
+
+    # Calling publish again within the same hour sends 0 more.
+    stats2 = publish(db, tg, settings, NOW + timedelta(minutes=30), dry_run=False)
+    assert stats2["channel_sent"] == 0
+    assert len(tg.channel_messages) == 8
+
+    # Once the hour rolls over, the remaining 2 are sent.
+    stats3 = publish(db, tg, settings, NOW + timedelta(hours=1, minutes=1), dry_run=False)
+    assert stats3["channel_sent"] == 2
+    assert len(tg.channel_messages) == 10
+
+
+def test_digest_subposts_and_old_posts_do_not_consume_hourly_cap(db: Session, settings: Settings):
+    # 5 absorbed digest sub-posts (no telegram_message_id) + 2 old posts (>1h ago) + 1 recent channel post.
+    for i in range(5):
+        add_post(
+            db, text=f"sub-{i}", status="posted", priority_level="low", scheduled_for=None,
+            posted_at=NOW - timedelta(minutes=10), telegram_message_id=None, decided_by="digest",
+        )  # fmt: skip
+    for i in range(2):
+        add_post(
+            db, text=f"old-{i}", status="posted", scheduled_for=NOW - timedelta(hours=2),
+            posted_at=NOW - timedelta(hours=2), telegram_message_id=100 + i,
+        )  # fmt: skip
+    add_post(
+        db,
+        text="recent-digest",
+        kind="digest",
+        status="posted",
+        scheduled_for=NOW - timedelta(minutes=10),
+        posted_at=NOW - timedelta(minutes=10),
+        telegram_message_id=200,
+    )
+    due = [add_post(db, text=f"due-{i}", scheduled_for=NOW) for i in range(9)]
+
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+    assert stats["channel_sent"] == 7  # 8 - 1 = 7 slots left
+    assert sum(1 for p in due if (db.refresh(p) or True) and p.status == "scheduled") == 2
+
+
+def test_pending_sent_to_admin_once(db: Session, settings: Settings):
+    p = add_post(
+        db,
+        text="<b>ঢাবি ভর্তি</b>",
+        status="pending_approval",
+        scheduled_for=None,
+        reason="unconfirmed_t2, <bad>",
+    )
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+    db.refresh(p)
+
+    assert tg.channel_messages == []
+    assert len(tg.admin_messages) == 1
+    body, buttons = tg.admin_messages[0]
+    assert "<b>ঢাবি ভর্তি</b>" in body
+    assert "unconfirmed_t2" in body and "&lt;bad&gt;" in body
+    assert buttons == [
+        ("✅ Approve", f"ap:{p.id}"),
+        ("✏️ Edit", f"ed:{p.id}"),
+        ("❌ Reject", f"rj:{p.id}"),
+    ]
+    assert p.status == "pending_approval"  # never auto-published
+    assert p.admin_message_id == 1
+    assert stats["pending_notified"] == 1
+
+    # Second run does not notify admin again.
+    stats2 = publish(db, tg, settings, NOW + timedelta(minutes=5), dry_run=False)
+    assert len(tg.admin_messages) == 1
+    assert stats2["pending_notified"] == 0
+
+
+def test_alert_goes_to_admin_not_channel(db: Session, settings: Settings):
+    alert = add_post(
+        db,
+        kind="alert",
+        text="⚠️ Source failed 3 times",
+        status="scheduled",
+        priority_level="urgent",
+        scheduled_for=NOW,
+        reason="source_failure",
+    )
+    due = add_post(db, text="channel-post", scheduled_for=NOW)
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+    db.refresh(alert), db.refresh(due)
+
+    assert tg.channel_messages == ["channel-post"]
+    assert len(tg.admin_messages) == 1
+    assert tg.admin_messages[0] == ("⚠️ Source failed 3 times", None)
+    assert alert.status == "posted" and alert.admin_message_id is not None
+    assert alert.telegram_message_id is None
+    assert stats["alerts_sent"] == 1 and stats["channel_sent"] == 1
+
+
+def test_send_error_marks_failed(db: Session, settings: Settings):
+    p1 = add_post(db, text="boom-post", scheduled_for=NOW - timedelta(minutes=2))
+    p2 = add_post(db, text="ok-post", scheduled_for=NOW - timedelta(minutes=1))
+
+    class FlakyTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            if text == "boom-post":
+                raise BadRequest("Telegram 400 Bad Request")
+            return super().send_channel(text)
+
+    tg = FlakyTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+    db.refresh(p1), db.refresh(p2)
+
+    assert p1.status == "failed" and "Bad Request" in (p1.error or "") and p1.posted_at is None
+    assert p2.status == "posted" and p2.telegram_message_id == 1
+    assert stats["failed"] == 1 and stats["channel_sent"] == 1
+
+
+def test_dry_run_changes_nothing(db: Session, settings: Settings, capsys):
+    p_due = add_post(db, text="due-post", scheduled_for=NOW)
+    p_alert = add_post(db, kind="alert", text="alert-text", status="scheduled", scheduled_for=NOW)
+    p_pending = add_post(
+        db, text="pending-text", status="pending_approval", scheduled_for=None, reason="paused"
+    )
+
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=True)
+
+    for p in (p_due, p_alert, p_pending):
+        db.refresh(p)
+
+    assert tg.channel_messages == [] and tg.admin_messages == []
+    assert p_due.status == "scheduled" and p_due.telegram_message_id is None and p_due.posted_at is None
+    assert p_alert.status == "scheduled" and p_alert.admin_message_id is None
+    assert p_pending.status == "pending_approval" and p_pending.admin_message_id is None
+    assert stats["channel_sent"] == 0 and stats["alerts_sent"] == 0 and stats["pending_notified"] == 0
+    captured = capsys.readouterr().out
+    assert "due-post" in captured and "alert-text" in captured and "pending-text" in captured
+
+
+def test_non_utc_now_respects_schedule(db: Session, settings: Settings):
+    # Post scheduled at 10:00 UTC; now is 15:59 Asia/Dhaka (= 09:59 UTC) -> not due yet!
+    p = add_post(db, text="scheduled-10utc", scheduled_for=NOW)
+    dhaka = ZoneInfo("Asia/Dhaka")
+    before_dhaka = (NOW - timedelta(minutes=1)).astimezone(dhaka)
+
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, before_dhaka, dry_run=False)
+    db.refresh(p)
+    assert stats["channel_sent"] == 0 and p.status == "scheduled"
+
+    # At 16:00 Asia/Dhaka (= 10:00 UTC) -> now due!
+    stats2 = publish(db, tg, settings, NOW.astimezone(dhaka), dry_run=False)
+    db.refresh(p)
+    assert stats2["channel_sent"] == 1 and p.status == "posted"
+
+
+def test_telegram_client_uses_html_and_disabled_link_preview():
+    sent: list[dict] = []
+
+    class StubBot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+            return SimpleNamespace(message_id=len(sent) + 10)
+
+    cfg = Settings(
+        _env_file=None,
+        telegram_bot_token=SecretStr("123:fake-token"),
+        telegram_channel_id="@test_channel",
+        telegram_admin_user_id=99999,
+    )
+    client = TelegramClient(cfg, bot=StubBot())
+    mid1 = client.send_channel("<b>hello</b>")
+    mid2 = client.send_admin("review", buttons=[("✅ Approve", "ap:7"), ("❌ Reject", "rj:7")])
+
+    assert (mid1, mid2) == (11, 12)
+    assert sent[0]["chat_id"] == "@test_channel"
+    assert sent[0]["parse_mode"] == ParseMode.HTML
+    assert sent[0]["link_preview_options"] == LinkPreviewOptions(is_disabled=True)
+    assert sent[0]["reply_markup"] is None
+
+    assert sent[1]["chat_id"] == 99999
+    assert sent[1]["parse_mode"] == ParseMode.HTML
+    assert sent[1]["link_preview_options"] == LinkPreviewOptions(is_disabled=True)
+    markup = sent[1]["reply_markup"]
+    assert isinstance(markup, InlineKeyboardMarkup)
+    assert [(b.text, b.callback_data) for b in markup.inline_keyboard[0]] == [
+        ("✅ Approve", "ap:7"),
+        ("❌ Reject", "rj:7"),
+    ]
+    assert len(select(Post).selected_columns) > 0  # sanity
+
+
+def test_long_pending_post_trimmed_for_admin_within_4096(db: Session, settings: Settings):
+    add_post(
+        db,
+        text="<b>" + ("ক" * 4080) + "</b>",
+        status="pending_approval",
+        scheduled_for=None,
+        reason="summary_unsafe",
+    )
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW, dry_run=False)
+    assert len(tg.admin_messages) == 1
+    body, _ = tg.admin_messages[0]
+    assert len(body) <= 4096
+    assert "summary_unsafe" in body
+
+
+def test_send_error_redacts_bot_token(db: Session):
+    cfg = Settings(_env_file=None, telegram_bot_token=SecretStr("987654:SECRET_TOKEN_ABC"))
+    p = add_post(db, text="x", scheduled_for=NOW)
+
+    class LeakyTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            raise RuntimeError("POST https://api.telegram.org/bot987654:SECRET_TOKEN_ABC/sendMessage failed")
+
+    publish(db, LeakyTelegram(), cfg, NOW, dry_run=False)
+    db.refresh(p)
+    assert p.status == "scheduled"  # transient error: kept for the next run
+    assert "SECRET_TOKEN_ABC" not in (p.error or "")
+    assert "REDACTED" in (p.error or "")
+
+
+def test_transient_send_error_keeps_post_scheduled_and_stops(db: Session, settings: Settings):
+    from telegram.error import NetworkError
+
+    p1 = add_post(db, text="urgent", scheduled_for=NOW - timedelta(minutes=2))
+    p2 = add_post(db, text="next", scheduled_for=NOW - timedelta(minutes=1))
+
+    class DownTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            raise NetworkError("connection reset")
+
+    stats = publish(db, DownTelegram(), settings, NOW, dry_run=False)
+    db.refresh(p1), db.refresh(p2)
+    assert p1.status == "scheduled" and "connection reset" in (p1.error or "")
+    assert p2.status == "scheduled" and stats["channel_sent"] == 0 and stats["retry_later"] == 1
+    stats = publish(db, FakeTelegram(), settings, NOW, dry_run=False)  # next run: channel back
+    db.refresh(p1)
+    assert p1.status == "posted" and stats["channel_sent"] == 2
+
+
+def test_paused_holds_channel_posts_but_sends_alerts(db: Session, settings: Settings):
+    from admission_bot.db.models import AppSetting
+
+    db.add(AppSetting(key="paused", value=True))
+    p = add_post(db, text="channel", scheduled_for=NOW - timedelta(minutes=1))
+    a = add_post(db, kind="alert", text="alert", scheduled_for=NOW - timedelta(minutes=1))
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+    db.refresh(p), db.refresh(a)
+    assert p.status == "scheduled" and tg.channel_messages == [] and stats["paused"] is True
+    assert a.status == "posted"
+
+
+def test_stale_reminder_expires_without_sending(db: Session, settings: Settings):
+    from datetime import date
+
+    from admission_bot.db.models import AdmissionCycle, Institution, TimelineEvent
+
+    inst = Institution(slug="du", name_bn="ঢাবি", name_en="DU", category="public")
+    db.add(inst)
+    db.flush()
+    cycle = AdmissionCycle(institution_id=inst.id, session="2026-27", active=True)
+    db.add(cycle)
+    db.flush()
+    ev_past = TimelineEvent(
+        cycle_id=cycle.id, event_type="exam", date=date(2026, 12, 21), verification="official"
+    )
+    ev_today = TimelineEvent(
+        cycle_id=cycle.id, event_type="result", date=date(2026, 12, 22), verification="official"
+    )
+    db.add_all([ev_past, ev_today])
+    db.flush()
+
+    p_stale = Post(
+        kind="reminder",
+        text="stale-rem",
+        status="scheduled",
+        scheduled_for=NOW,
+        timeline_event_id=ev_past.id,
+    )
+    p_fresh = Post(
+        kind="reminder",
+        text="fresh-rem",
+        status="scheduled",
+        scheduled_for=NOW,
+        timeline_event_id=ev_today.id,
+    )
+    db.add_all([p_stale, p_fresh])
+    db.commit()
+
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+    db.refresh(p_stale), db.refresh(p_fresh)
+    assert p_stale.status == "expired" and p_fresh.status == "posted"
+    assert tg.channel_messages == ["fresh-rem"]
+    assert stats["channel_sent"] == 1
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        "forbidden",
+        "chat_not_found",
+        "missing_config",
+    ],
+)
+def test_chat_level_errors_mark_channel_unavailable(db: Session, settings: Settings, exc: str):
+    from telegram.error import Forbidden
+
+    p1 = add_post(db, text="first", scheduled_for=NOW - timedelta(minutes=2))
+    p2 = add_post(db, text="second", scheduled_for=NOW - timedelta(minutes=1))
+
+    class BrokenChatTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            if exc == "forbidden":
+                raise Forbidden("Forbidden: bot was kicked from the channel chat")
+            if exc == "chat_not_found":
+                raise BadRequest("Chat not found")
+            raise RuntimeError("TELEGRAM_CHANNEL_ID is not configured")
+
+    stats = publish(db, BrokenChatTelegram(), settings, NOW, dry_run=False)
+    db.refresh(p1), db.refresh(p2)
+    assert p1.status == "scheduled" and p2.status == "scheduled"
+    assert stats["channel_unavailable"] == 1 and stats["channel_sent"] == 0 and stats["failed"] == 0
+
+
+def test_at_most_once_sending_state_and_interrupted_recovery(db: Session, settings: Settings):
+    # Pre-existing interrupted 'sending' post becomes 'failed' at start of publish().
+    p_stuck = add_post(db, text="stuck", status="sending", scheduled_for=NOW - timedelta(minutes=5))
+    p_ok = add_post(db, text="fresh", status="scheduled", scheduled_for=NOW)
+    seen_status_during_send: list[str] = []
+
+    class ObservingTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            with Session(db.get_bind()) as s2:
+                seen_status_during_send.append(s2.get(Post, p_ok.id).status)
+            return super().send_channel(text)
+
+    stats = publish(db, ObservingTelegram(), settings, NOW, dry_run=False)
+    db.refresh(p_stuck), db.refresh(p_ok)
+    assert seen_status_during_send == ["sending"]
+    assert p_stuck.status == "failed"
+    assert "interrupted during send" in (p_stuck.error or "")
+    assert p_ok.status == "posted" and stats["channel_sent"] == 1 and stats["failed"] == 1
+
+
+def test_timed_out_send_is_not_resent(db: Session, settings: Settings):
+    from telegram.error import TimedOut
+
+    p = add_post(db, text="t", scheduled_for=NOW - timedelta(minutes=1))
+
+    class SlowTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            raise TimedOut()
+
+    publish(db, SlowTelegram(), settings, NOW, dry_run=False)
+    db.refresh(p)
+    assert p.status == "failed" and "may have been delivered" in (p.error or "")
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW, dry_run=False)
+    assert tg.channel_messages == []
