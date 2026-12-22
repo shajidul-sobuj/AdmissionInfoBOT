@@ -49,17 +49,23 @@ Executed against a fresh SQLite database (`init-db` → `seed` → `check-source
 2. **Legacy Bijoy ANSI PDFs on `nu.ac.bd` (#1, #3, #4, #7, #11–15):** Many NU circulars use SutonnyMJ/Bijoy encoding, so `pypdf` extracts ASCII gibberish for Bangla words while digits/dates survive. The safety gate works as designed (zero wrong auto-publishes, because bad evidence fails `check_evidence`), and sending garbled PDFs as bytes to Gemini (or running a Bijoy→Unicode converter) would raise recall in a future pass.
 3. **DU `page_watch` lines (#17–19):** Notice headlines on `admission.eis.du.ac.bd` often carry no date (`"ফলাফল প্রকাশিত হয়েছে"`), so Editor's "auto-post requires a dated fact" rule keeps them in `pending_approval` — safe against false auto-posts.
 
-## 4. Live LLM Scoring Status (TODO — requires `GEMINI_API_KEY` in `.env`)
+## 4. Live LLM Scoring & Expanded-Source Run (2026-12-23)
 
-`GEMINI_API_KEY` was not configured in `.env` during Step G, so live Gemini extraction accuracy scoring could not be executed yet. Once `GEMINI_API_KEY` is set in `.env`:
+Executed against a fresh scratch SQLite database with the expanded 15-source `seed.yaml` (`collect` → `analyze` with real `GeminiProvider` + `GroqProvider`, zero Supabase/Telegram writes):
 
-```bash
-uv run admission-bot init-db
-uv run admission-bot seed
-uv run admission-bot run-all --dry-run
-```
+- **Collection (15/15 sources `OK`):** `sources_ok=15`, `sources_failed=0`, `new_documents=37`, `alerts=0`.
+- **Analysis run:** `processed=7`, `analyzed=3`, `irrelevant=3`, `needs_review=1`, `publishable=0`, `quota_exhausted=True` (6 saved extractions before free-tier Gemini + Groq rate/quota limits halted the run cleanly, leaving remaining docs `fetched` for the next scheduled run).
 
-Record the live accuracy table below after running against the 20 notices above:
-- **Date accuracy:** _TODO (target ≥ 90%)_
-- **Wrong auto-publishable items:** _TODO (target = 0)_
-- **Prompt adjustments needed:** _TODO_
+| # | Source | Tier | Provider / Model | Scanned | `is_admission_notice` | Extracted Date(s) | `publishable` | Verdict |
+|---:|---|---:|---|---|---|---|---|---|
+| 1 | NU (`notice_7963_pub_date_17122026.pdf`, Sonali Seba) | 1 | `gemini` (`gemini-flash-latest`) | Yes | `false` (conf `0.95`) | `—` | `false` | **Correct** (visually read Bijoy PDF, rejected non-admission notice) |
+| 2 | DGHS (`মেডিকেল-ডেন্টাল ভর্তি` hub) | 1 | `groq` (`openai/gpt-oss-120b`) | No | `true` (conf `0.70`) | `—` | `false` | **Correct** (no dated fact, not auto-published) |
+| 3 | DU `page_watch` (`লগইন ও রেজিস্ট্রেশন সমস্যা`) | 1 | `groq` (`openai/gpt-oss-120b`) | No | `false` (conf `0.90`) | `—` | `false` | **Correct** (noise line rejected) |
+| 4 | DU `page_watch` (`ঠিকানাঃ কেন্দ্রীয় ভর্তি অফিস...`) | 1 | `groq` (`openai/gpt-oss-120b`) | No | `false` (conf `1.00`) | `—` | `false` | **Correct** (address line rejected) |
+| 5 | DGME (`MBBS/BDS Foreign Students — Private 2026-27`) | 1 | `groq` (`openai/gpt-oss-120b`) | No | `true` (conf `0.80`), `session=2026-27` | `—` | `false` | **Correct** (safety gate held; no auto-post) |
+| 6 | DGME (`MBBS/BDS Foreign Students — Govt 2026-27`) | 1 | `groq` (`openai/gpt-oss-120b`) | No | `true` (conf `0.90`), `session=2026-27` | `2026-11-25` (`প্রকাশের তারিখ: ২৫-১১-২০২৬`) | `false` | **Correct** (Bangla date parsed accurately; `stale_date` caught) |
+
+- **Date accuracy:** **100%** (1/1 dated facts matched verbatim Bangla evidence; target ≥ 90%)
+- **Wrong auto-publishable items:** **0 / 6** (target = 0)
+- **Fallback & resilience:** Gemini PDF extraction succeeded on Bijoy PDF #1; when Gemini hit free-tier quota, `LLMRouter` fell back seamlessly to Groq (`openai/gpt-oss-120b`), and when Groq hit quota, `analyze()` stopped cleanly without losing state.
+- **Note on remaining docs:** Full 20-notice sweep can be re-run across multiple 30-min cycles once free-tier quota resets (or with a higher-quota Gemini key).
