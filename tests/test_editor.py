@@ -474,3 +474,364 @@ def test_two_dates_same_event_type_in_same_notice_are_not_date_change(world, set
     assert [e.date for e in events] == [date(2027, 2, 1), date(2027, 2, 8)]
     post = world.scalars(select(Post)).one()
     assert post.kind == "new_notice"
+
+
+def test_bad_extraction_isolated_and_second_doc_still_posted(world, settings):
+    d1, ex1 = add_analyzed(world, make_result())
+    ex1.raw = {"foo": 1}
+    world.commit()
+    d2, ex2 = add_analyzed(world, make_result())
+
+    stats = edit(world, settings, NOW)
+    world.refresh(d1), world.refresh(ex1), world.refresh(d2), world.refresh(ex2)
+
+    assert stats["errors"] == 1
+    assert stats["posts_scheduled"] == 1
+    assert d1.status == "needs_review" and d1.error and "ValidationError" in d1.error
+    assert ex1.edited_at is not None
+    assert ex2.edited_at is not None
+
+    post = world.scalars(select(Post)).one()
+    assert post.document_id == d2.id and post.status == "scheduled"
+
+    # Second run processes nothing new (does not stall on the bad doc).
+    stats2 = edit(world, settings, NOW)
+    assert stats2["processed"] == 0 and stats2["errors"] == 0
+
+
+def test_render_error_rolls_back_only_failing_doc_savepoint(world, settings, monkeypatch):
+    from admission_bot.edit import editor as editor_mod
+
+    d1, ex1 = add_analyzed(world, make_result(title_bn="BOOM"))
+    d2, ex2 = add_analyzed(
+        world,
+        make_result(
+            title_bn="OK",
+            facts=[
+                ExtractedFact(
+                    event_type="exam", unit="Kha", date=date(2027, 2, 5),
+                    evidence="Exam 5 February 2027", display_bn="ভর্তি পরীক্ষা",
+                )
+            ],
+        ),
+    )
+
+    real_render = editor_mod.render_post
+
+    def flaky_render(*args, **kwargs):
+        if kwargs.get("title_bn") == "BOOM":
+            raise RuntimeError("render exploded")
+        return real_render(*args, **kwargs)
+
+    monkeypatch.setattr(editor_mod, "render_post", flaky_render)
+
+    stats = edit(world, settings, NOW)
+    world.refresh(d1), world.refresh(ex1), world.refresh(d2), world.refresh(ex2)
+
+    assert stats["errors"] == 1 and stats["events_created"] == 1 and stats["posts_scheduled"] == 1
+    assert d1.status == "needs_review" and "render exploded" in (d1.error or "")
+    assert ex1.edited_at is not None
+    # Savepoint rolled back doc 1's TimelineEvent/Unit; only doc 2's rows exist.
+    events = world.scalars(select(TimelineEvent)).all()
+    assert len(events) == 1 and events[0].document_id == d2.id
+    assert len(world.scalars(select(Post)).all()) == 1
+
+
+def test_auto_post_requires_at_least_one_fact(world, settings):
+    add_analyzed(world, make_result(facts=[]))
+    stats = edit(world, settings, NOW)
+    assert stats["posts_scheduled"] == 0 and stats["posts_pending"] == 1
+    post = world.scalars(select(Post)).one()
+    assert post.status == "pending_approval" and post.scheduled_for is None
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"summary_bn": "বিস্তারিত দেখুন evil.com সাইটে"},
+        {"summary_bn": "ভিজিট করুন https://phish.example.org/apply"},
+        {"title_bn": "ভর্তি তথ্য @scam_channel"},
+        {"summary_bn": "যোগাযোগ করুন ০১৭১২-৩৪৫৬৭৮ নম্বরে"},
+        {"summary_bn": "হেল্পলাইন +880 1712-345678"},
+        {"summary_bn": "নম্বর 1234567890 কল করুন"},
+        {
+            "facts": [
+                ExtractedFact(
+                    event_type="exam", unit="", date=date(2027, 2, 1),
+                    evidence="Exam 1 February 2027", display_bn="পরীক্ষা t.me/fake",
+                )
+            ]
+        },
+        {
+            "facts": [
+                ExtractedFact(
+                    event_type="exam", unit="", date=date(2027, 2, 1), time_text="কল ০১৮১১২২৩৩৪৪",
+                    evidence="Exam 1 February 2027", display_bn="ভর্তি পরীক্ষা",
+                )
+            ]
+        },
+    ],
+)
+def test_unsafe_text_routes_to_pending_with_summary_unsafe(world, settings, overrides):
+    doc, _ = add_analyzed(world, make_result(**overrides))
+    stats = edit(world, settings, NOW)
+    world.refresh(doc)
+    assert stats["posts_scheduled"] == 0 and stats["posts_pending"] == 1
+    assert doc.public is False
+    post = world.scalars(select(Post)).one()
+    assert post.status == "pending_approval" and "summary_unsafe" in (post.reason or "")
+
+
+def test_t2_confirmed_auto_post_omits_summary_bn(world, settings):
+    secret_summary = "সংবাদমাধ্যমের নিজস্ব বিশ্লেষণ বাক্য"
+    add_analyzed(
+        world,
+        make_result(summary_bn=secret_summary, links=Links()),
+        source_name="News",
+        publishable=True,
+        confirmed_official=True,
+    )
+    stats = edit(world, settings, NOW)
+    assert stats["posts_scheduled"] == 1
+    post = world.scalars(select(Post)).one()
+    assert post.status == "scheduled"
+    assert secret_summary not in post.text
+    assert "২৪ জানুয়ারি ২০২৭" in post.text
+
+
+def test_cycle_link_overwrite_requires_t1_newer_no_conflict_and_not_admin(world, settings):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+
+    # 1. Empty link -> auto-applied even from T2 confirmed.
+    t1_time = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+    add_analyzed(
+        world,
+        make_result(links=Links(apply="https://admission.du.ac.bd/v1")),
+        source_name="News",
+        publishable=True,
+        confirmed_official=True,
+        published_at=t1_time,
+    )
+    edit(world, settings, NOW)
+    world.refresh(cycle)
+    assert cycle.apply_url == "https://admission.du.ac.bd/v1"
+    v1_verified = cycle.verified_at
+
+    # 2. T2 confirmed cannot overwrite existing link -> pending Change, live value & verified_at untouched.
+    t2_time = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+    add_analyzed(
+        world,
+        make_result(links=Links(apply="https://admission.du.ac.bd/v2-t2")),
+        source_name="News",
+        publishable=True,
+        confirmed_official=True,
+        published_at=t2_time,
+    )
+    edit(world, settings, NOW + (t2_time - t1_time))
+    world.refresh(cycle)
+    assert cycle.apply_url == "https://admission.du.ac.bd/v1" and cycle.verified_at == v1_verified
+    assert world.scalar(
+        select(Change).where(
+            Change.field == "apply_url",
+            Change.new_value == "https://admission.du.ac.bd/v2-t2",
+            Change.status == "pending",
+        )
+    )
+
+    # 3. T1 with missing published_at cannot overwrite -> pending Change.
+    add_analyzed(
+        world,
+        make_result(links=Links(apply="https://admission.du.ac.bd/v2-nodate")),
+        published_at=None,
+    )
+    edit(world, settings, NOW)
+    world.refresh(cycle)
+    assert cycle.apply_url == "https://admission.du.ac.bd/v1"
+    assert world.scalar(
+        select(Change).where(
+            Change.field == "apply_url",
+            Change.new_value == "https://admission.du.ac.bd/v2-nodate",
+            Change.status == "pending",
+        )
+    )
+
+    # 4. Newer T1 with no conflicts and non-admin last change -> auto-applied!
+    t3_time = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
+    add_analyzed(
+        world,
+        make_result(links=Links(apply="https://admission.du.ac.bd/v3-t1")),
+        published_at=t3_time,
+    )
+    edit(world, settings, NOW)
+    world.refresh(cycle)
+    assert cycle.apply_url == "https://admission.du.ac.bd/v3-t1"
+
+    # 5. Admin-decided link cannot be overwritten even by newer T1.
+    cycle.apply_url = "https://admission.du.ac.bd/admin-url"
+    world.add(
+        Change(
+            entity="admission_cycle", entity_id=cycle.id, cycle_id=cycle.id, field="apply_url",
+            old_value="https://admission.du.ac.bd/v3-t1", new_value="https://admission.du.ac.bd/admin-url",
+            status="applied", decided_by="telegram",
+        )
+    )  # fmt: skip
+    world.commit()
+    t4_time = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)
+    add_analyzed(
+        world,
+        make_result(links=Links(apply="https://admission.du.ac.bd/v4-after-admin")),
+        published_at=t4_time,
+    )
+    edit(world, settings, NOW)
+    world.refresh(cycle)
+    assert cycle.apply_url == "https://admission.du.ac.bd/admin-url"
+    assert world.scalar(
+        select(Change).where(
+            Change.field == "apply_url",
+            Change.new_value == "https://admission.du.ac.bd/v4-after-admin",
+            Change.status == "pending",
+        )
+    )
+
+
+def test_cycle_link_overwrite_blocked_when_doc_has_conflict_reasons(world, settings):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+    d1, _ = add_analyzed(
+        world,
+        make_result(links=Links(apply="https://admission.du.ac.bd/v1")),
+        published_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
+    )
+    edit(world, settings, NOW)
+    world.add(
+        TimelineEvent(
+            cycle_id=cycle.id, event_type="exam", date=date(2027, 2, 1),
+            display_bn="পরীক্ষা", verification="admin_approved",
+        )
+    )  # fmt: skip
+    world.commit()
+
+    add_analyzed(
+        world,
+        make_result(
+            facts=[
+                ExtractedFact(
+                    event_type="exam", unit="", date=date(2027, 2, 9),
+                    evidence="Exam 9 February 2027", display_bn="পরীক্ষা",
+                )
+            ],
+            links=Links(apply="https://admission.du.ac.bd/v2-conflict"),
+        ),
+        published_at=datetime(2026, 12, 22, 10, 0, tzinfo=UTC),
+    )
+    edit(world, settings, NOW)
+    world.refresh(cycle)
+    assert cycle.apply_url == "https://admission.du.ac.bd/v1"
+    assert world.scalar(
+        select(Change).where(
+            Change.field == "apply_url",
+            Change.new_value == "https://admission.du.ac.bd/v2-conflict",
+            Change.status == "pending",
+        )
+    )
+
+
+def test_admin_approved_lock_blocks_undated_and_supersedes_newer_official(world, settings):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+    admin_ev = TimelineEvent(
+        cycle_id=cycle.id, event_type="exam", date=date(2027, 2, 1),
+        display_bn="ভর্তি পরীক্ষা", verification="admin_approved",
+    )  # fmt: skip
+    # A later official row with higher id must not hide the admin_approved lock.
+    other_ev = TimelineEvent(
+        cycle_id=cycle.id, event_type="exam", date=date(2027, 2, 5),
+        display_bn="ভর্তি পরীক্ষা", verification="official",
+    )  # fmt: skip
+    world.add_all([admin_ev, other_ev])
+    world.commit()
+
+    # Undated fact must also trigger admin_approved_conflict and create NO new event.
+    add_analyzed(
+        world,
+        make_result(
+            facts=[
+                ExtractedFact(
+                    event_type="exam", unit="", date=None,
+                    evidence="Exam date to be announced", display_bn="ভর্তি পরীক্ষা",
+                )
+            ]
+        ),
+        published_at=datetime(2026, 12, 22, 10, 0, tzinfo=UTC),
+    )
+    # Different dated fact must also hit admin_approved_conflict despite higher-id official row.
+    add_analyzed(
+        world,
+        make_result(
+            facts=[
+                ExtractedFact(
+                    event_type="exam", unit="", date=date(2027, 2, 10),
+                    evidence="Exam 10 February 2027", display_bn="ভর্তি পরীক্ষা",
+                )
+            ]
+        ),
+        published_at=datetime(2026, 12, 23, 10, 0, tzinfo=UTC),
+    )
+    edit(world, settings, NOW)
+    assert len(world.scalars(select(TimelineEvent)).all()) == 2
+    posts = world.scalars(select(Post).order_by(Post.id)).all()
+    assert len(posts) == 2
+    assert all(
+        p.status == "pending_approval" and "admin_approved_conflict" in (p.reason or "") for p in posts
+    )
+    pending = world.scalars(select(Change).where(Change.status == "pending", Change.field == "date")).all()
+    assert len(pending) == 2 and all(c.entity_id == admin_ev.id for c in pending)
+
+
+@pytest.mark.parametrize(
+    "t1,t2",
+    [
+        (None, datetime(2026, 12, 22, 10, 0, tzinfo=UTC)),
+        (datetime(2026, 12, 22, 10, 0, tzinfo=UTC), None),
+        (None, None),
+        (datetime(2026, 12, 22, 10, 0, tzinfo=UTC), datetime(2026, 12, 22, 10, 0, tzinfo=UTC)),
+    ],
+)
+def test_recency_unknown_fails_closed(world, settings, t1, t2):
+    add_analyzed(
+        world,
+        make_result(
+            facts=[
+                ExtractedFact(
+                    event_type="exam", unit="", date=date(2027, 2, 1),
+                    evidence="Exam 1 February 2027", display_bn="ভর্তি পরীক্ষা",
+                )
+            ]
+        ),
+        published_at=t1,
+    )
+    edit(world, settings, NOW)
+
+    d2, _ = add_analyzed(
+        world,
+        make_result(
+            facts=[
+                ExtractedFact(
+                    event_type="exam", unit="", date=date(2027, 2, 10),
+                    evidence="Exam 10 February 2027", display_bn="ভর্তি পরীক্ষা",
+                )
+            ]
+        ),
+        published_at=t2,
+    )
+    stats = edit(world, settings, NOW)
+    ev = world.scalars(select(TimelineEvent)).one()
+    assert ev.date == date(2027, 2, 1)  # untouched!
+    assert stats["posts_scheduled"] == 0 and stats["posts_pending"] == 1
+    ch = world.scalars(
+        select(Change).where(Change.status == "pending", Change.field == "date", Change.document_id == d2.id)
+    ).one()
+    assert (ch.old_value, ch.new_value) == ("2027-02-01", "2027-02-10")
+    post = world.scalars(select(Post).where(Post.document_id == d2.id)).one()
+    assert post.status == "pending_approval" and "recency_unknown" in (post.reason or "")

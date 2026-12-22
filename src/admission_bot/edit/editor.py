@@ -1,5 +1,7 @@
 """Editor worker: analyzed extractions -> TimelineEvents/Units/Changes -> scheduled/pending Posts."""
 
+import logging
+import re
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -25,7 +27,9 @@ from admission_bot.db.models import (
 from admission_bot.edit.compose import render_post
 from admission_bot.edit.priority import Priority, priority_for
 from admission_bot.registry.loader import OTHER_SLUG
-from admission_bot.text import bn_date, strip_nul
+from admission_bot.text import bn_date, strip_nul, to_ascii_digits
+
+log = logging.getLogger(__name__)
 
 _PRIORITY_RANK: dict[str, int] = {"urgent": 0, "normal": 1, "low": 2}
 _PROFILE_FIELDS = (
@@ -38,6 +42,37 @@ _LINK_FIELDS = (
     ("admit", "admit_url"),
     ("result", "result_url"),
 )
+_URL_OR_DOMAIN_RE = re.compile(
+    r"(?:https?|ftp|tg)://|mailto:|www\."
+    r"|(?<![A-Za-z0-9._%+-])[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+_HANDLE_RE = re.compile(r"@[A-Za-z0-9_]+")
+_PHONE_TEN_RE = re.compile(r"(?<!\d)\d{10,}(?!\d)")
+_PHONE_BD_RE = re.compile(
+    r"(?:\+\s*880[\s\-().]*0?1[3-9](?:[\s\-().]*\d){8}"
+    r"|(?<!\d)01[3-9](?:[\s\-().]*\d){8}(?!\d)"
+    r"|\+\s*880(?:\D*\d){6,})"
+)
+
+
+def _text_is_unsafe(value: str | None) -> bool:
+    if not value:
+        return False
+    if _URL_OR_DOMAIN_RE.search(value) or _HANDLE_RE.search(value):
+        return True
+    ascii_digits = to_ascii_digits(value)
+    return bool(_PHONE_TEN_RE.search(ascii_digits) or _PHONE_BD_RE.search(ascii_digits))
+
+
+def _has_unsafe_text(result: ExtractionResult) -> bool:
+    """True when any model-authored text field contains a URL/domain, @handle, or phone number."""
+    fields: list[str | None] = [result.title_bn, result.summary_bn]
+    for fact in result.facts:
+        fields.append(fact.display_bn)
+        fields.append(fact.time_text)
+    return any(_text_is_unsafe(v) for v in fields)
 
 
 def _is_paused(session: Session) -> bool:
@@ -58,15 +93,21 @@ def _as_utc_naive(dt: datetime) -> datetime:
 
 
 def _is_newer_than(doc: Document, old_doc: Document | None) -> bool:
-    if old_doc is None:
-        return True
-    if doc.published_at is not None and old_doc.published_at is not None:
-        new_t, old_t = _as_utc_naive(doc.published_at), _as_utc_naive(old_doc.published_at)
-        if new_t < old_t:
-            return False
-        if new_t > old_t:
-            return True
-    return doc.id >= old_doc.id
+    """Fail closed: True only when both published_at values exist and `doc` is strictly later."""
+    if old_doc is None or doc.published_at is None or old_doc.published_at is None:
+        return False
+    return _as_utc_naive(doc.published_at) > _as_utc_naive(old_doc.published_at)
+
+
+def _recency_reason(doc: Document, old_doc: Document | None) -> str:
+    if (
+        old_doc is not None
+        and doc.published_at is not None
+        and old_doc.published_at is not None
+        and _as_utc_naive(doc.published_at) < _as_utc_naive(old_doc.published_at)
+    ):
+        return "older_notice_conflict"
+    return "recency_unknown"
 
 
 def _link_event_doc(session: Session, event_id: int, doc_id: int | None) -> bool:
@@ -168,6 +209,8 @@ def _build_reason(
     *,
     paused: bool,
     profile_only: bool,
+    no_facts: bool,
+    summary_unsafe: bool,
 ) -> str:
     reasons: list[str] = []
 
@@ -187,8 +230,12 @@ def _build_reason(
         add("low_confidence")
     for r in conflict_reasons:
         add(r)
+    if summary_unsafe:
+        add("summary_unsafe")
     if profile_only:
         add("profile_change_pending")
+    if no_facts:
+        add("no_facts")
     if paused:
         add("paused")
     return ", ".join(reasons) or "needs_review"
@@ -300,15 +347,44 @@ def _apply_facts(
                         status="pending",
                     )
                     stats["changes_pending"] += 1
-                    conflict_reasons.append(
-                        "admin_approved_conflict"
-                        if exact.verification == "admin_approved"
-                        else ("t2_date_conflict" if doc.tier != 1 else "date_conflict")
-                    )
+                    if exact.verification == "admin_approved":
+                        conflict_reasons.append("admin_approved_conflict")
+                    elif not trusted_for_profile or doc.tier != 1:
+                        conflict_reasons.append("t2_date_conflict" if doc.tier != 1 else "date_conflict")
+                    else:
+                        conflict_reasons.append(_recency_reason(doc, old_doc))
             else:
                 if exact.document_id != doc.id and _link_event_doc(session, exact.id, doc.id):
                     stats["events_corroborated"] += 1
                 duplicate_count += 1
+            continue
+
+        # Lock check: any admin_approved event for the same (cycle, unit, event_type) blocks changes
+        # or new events (including undated facts) when the date differs.
+        admin_ev = session.scalar(
+            select(TimelineEvent)
+            .where(
+                TimelineEvent.cycle_id == cycle.id,
+                TimelineEvent.unit_key == unit_key,
+                TimelineEvent.event_type == fact.event_type,
+                TimelineEvent.verification == "admin_approved",
+            )
+            .order_by(TimelineEvent.id.desc())
+        )
+        if admin_ev is not None and admin_ev.date != fact.date:
+            _record_change(
+                session,
+                entity="timeline_event",
+                entity_id=admin_ev.id,
+                cycle_id=cycle.id,
+                field="date",
+                old_value=admin_ev.date.isoformat() if admin_ev.date else None,
+                new_value=fact.date.isoformat() if fact.date else None,
+                document_id=doc.id,
+                status="pending",
+            )
+            stats["changes_pending"] += 1
+            conflict_reasons.append("admin_approved_conflict")
             continue
 
         prior = session.scalar(
@@ -323,21 +399,7 @@ def _apply_facts(
         )
         if prior is not None and fact.date is not None and prior.date != fact.date:
             old_doc = session.get(Document, prior.document_id) if prior.document_id else None
-            if prior.verification == "admin_approved":
-                _record_change(
-                    session,
-                    entity="timeline_event",
-                    entity_id=prior.id,
-                    cycle_id=cycle.id,
-                    field="date",
-                    old_value=prior.date.isoformat() if prior.date else None,
-                    new_value=fact.date.isoformat(),
-                    document_id=doc.id,
-                    status="pending",
-                )
-                stats["changes_pending"] += 1
-                conflict_reasons.append("admin_approved_conflict")
-            elif not trusted_for_profile or doc.tier != 1:
+            if not trusted_for_profile or doc.tier != 1:
                 if prior.verification == "official":
                     _record_change(
                         session,
@@ -365,7 +427,7 @@ def _apply_facts(
                     status="pending",
                 )
                 stats["changes_pending"] += 1
-                conflict_reasons.append("older_notice_conflict")
+                conflict_reasons.append(_recency_reason(doc, old_doc))
             else:
                 old_date, old_doc_id = prior.date, prior.document_id
                 prior.date = fact.date
@@ -440,17 +502,47 @@ def _apply_cycle_fields(
     result: ExtractionResult,
     *,
     trusted_for_profile: bool,
+    conflict_reasons: list[str],
     now: datetime,
     stats: dict[str, Any],
 ) -> int:
-    """Apply cycle link updates (when trusted) and queue fee/eligibility/exam-pattern changes as pending."""
+    """Apply cycle link updates (when trusted & gated) and queue fee/eligibility/exam-pattern as pending."""
     if cycle is None:
         return 0
     if trusted_for_profile:
         for link_attr, cycle_attr in _LINK_FIELDS:
             val = getattr(result.links, link_attr)
-            if val and getattr(cycle, cycle_attr) != val:
-                old_val = getattr(cycle, cycle_attr)
+            if not val:
+                continue
+            old_val = getattr(cycle, cycle_attr)
+            if old_val == val:
+                continue
+            if not old_val:
+                can_apply = True
+            else:
+                last_change = session.scalar(
+                    select(Change)
+                    .where(
+                        Change.entity == "admission_cycle",
+                        Change.cycle_id == cycle.id,
+                        Change.field == cycle_attr,
+                        Change.status == "applied",
+                    )
+                    .order_by(Change.id.desc())
+                )
+                old_doc = (
+                    session.get(Document, last_change.document_id)
+                    if (last_change is not None and last_change.document_id)
+                    else None
+                )
+                can_apply = (
+                    doc.tier == 1
+                    and not conflict_reasons
+                    and last_change is not None
+                    and last_change.decided_by == "auto"
+                    and _is_newer_than(doc, old_doc)
+                )
+            if can_apply:
                 setattr(cycle, cycle_attr, val)
                 cycle.verified_at = now
                 _record_change(
@@ -466,6 +558,28 @@ def _apply_cycle_fields(
                     decided_by="auto",
                 )
                 stats["changes_applied"] += 1
+            else:
+                exists = session.scalar(
+                    select(Change.id).where(
+                        Change.cycle_id == cycle.id,
+                        Change.field == cycle_attr,
+                        Change.new_value == val,
+                        Change.status == "pending",
+                    )
+                )
+                if not exists:
+                    _record_change(
+                        session,
+                        entity="admission_cycle",
+                        entity_id=cycle.id,
+                        cycle_id=cycle.id,
+                        field=cycle_attr,
+                        old_value=old_val,
+                        new_value=val,
+                        document_id=doc.id,
+                        status="pending",
+                    )
+                    stats["changes_pending"] += 1
 
     pending_added = 0
     for res_attr, cycle_attr in _PROFILE_FIELDS:
@@ -538,11 +652,21 @@ def _edit_one(
             session, cycle, doc, result, trusted_for_profile=trusted_for_profile, stats=stats
         )
     pending_profile = _apply_cycle_fields(
-        session, cycle, doc, result, trusted_for_profile=trusted_for_profile, now=now, stats=stats
+        session,
+        cycle,
+        doc,
+        result,
+        trusted_for_profile=trusted_for_profile,
+        conflict_reasons=conflict_reasons,
+        now=now,
+        stats=stats,
     )
 
     tier_label = "official" if (doc.tier == 1 or ex.confirmed_official) else "news"
     link = _best_link(result, doc)
+    unsafe_text = _has_unsafe_text(result)
+    has_verified_fact = bool(result.facts) and not (ex.evidence_problems or [])
+    t2_confirmed = doc.tier != 1 and bool(ex.confirmed_official)
 
     if is_baseline:
         if trusted_for_profile and (new_or_upgraded or date_changes):
@@ -552,11 +676,15 @@ def _edit_one(
         pass  # duplicate event: already corroborated, no new post
     elif inst is not None:
         if date_changes and not conflict_reasons and ex.publishable:
+            auto_date_change = has_verified_fact and not unsafe_text and not paused
             for idx, (ev, fact, old_d, new_d) in enumerate(date_changes):
                 facts_for_post = result.facts if len(date_changes) == 1 else [fact]
                 prio = _priority_for_facts(facts_for_post, inst, today)
                 old_str = bn_date(old_d) if old_d else "অনির্ধারিত"
                 new_str = bn_date(new_d) if new_d else "অনির্ধারিত"
+                post_summary = (
+                    None if (auto_date_change and t2_confirmed) else (result.summary_bn if idx == 0 else None)
+                )
                 body = render_post(
                     "date_change",
                     institution=inst,
@@ -567,18 +695,9 @@ def _edit_one(
                     tier_label=tier_label,
                     priority=prio,
                     old_new=(old_str, new_str),
-                    summary_bn=result.summary_bn if idx == 0 else None,
+                    summary_bn=post_summary,
                 )
-                if paused:
-                    session.add(
-                        Post(
-                            kind="date_change", text=body, status="pending_approval",
-                            priority_level=prio, reason="paused", document_id=doc.id,
-                            timeline_event_id=ev.id, scheduled_for=None,
-                        )
-                    )  # fmt: skip
-                    stats["posts_pending"] += 1
-                else:
+                if auto_date_change:
                     session.add(
                         Post(
                             kind="date_change", text=body, status="scheduled",
@@ -588,9 +707,35 @@ def _edit_one(
                     )  # fmt: skip
                     doc.public = True
                     stats["posts_scheduled"] += 1
+                else:
+                    reason = _build_reason(
+                        ex,
+                        doc,
+                        settings,
+                        conflict_reasons,
+                        paused=paused and not unsafe_text,
+                        profile_only=False,
+                        no_facts=not result.facts,
+                        summary_unsafe=unsafe_text,
+                    )
+                    session.add(
+                        Post(
+                            kind="date_change", text=body, status="pending_approval",
+                            priority_level=prio, reason=reason, document_id=doc.id,
+                            timeline_event_id=ev.id, scheduled_for=None,
+                        )
+                    )  # fmt: skip
+                    stats["posts_pending"] += 1
         else:
             profile_only = not result.facts and bool(pending_profile)
-            auto_ok = bool(ex.publishable) and not conflict_reasons and not paused and not profile_only
+            auto_ok = (
+                bool(ex.publishable)
+                and has_verified_fact
+                and not unsafe_text
+                and not conflict_reasons
+                and not paused
+                and not profile_only
+            )
             prio = _priority_for_facts(result.facts, inst, today)
             body = render_post(
                 "new_notice",
@@ -601,7 +746,7 @@ def _edit_one(
                 link=link,
                 tier_label=tier_label,
                 priority=prio,
-                summary_bn=result.summary_bn,
+                summary_bn=None if (auto_ok and t2_confirmed) else result.summary_bn,
             )
             primary_ev = new_or_upgraded[0][0] if new_or_upgraded else None
             if auto_ok:
@@ -620,8 +765,17 @@ def _edit_one(
                     doc,
                     settings,
                     conflict_reasons,
-                    paused=paused and bool(ex.publishable) and not conflict_reasons and not profile_only,
+                    paused=(
+                        paused
+                        and bool(ex.publishable)
+                        and has_verified_fact
+                        and not unsafe_text
+                        and not conflict_reasons
+                        and not profile_only
+                    ),
                     profile_only=profile_only,
+                    no_facts=not result.facts,
+                    summary_unsafe=unsafe_text,
                 )
                 session.add(
                     Post(
@@ -649,6 +803,7 @@ def edit(session: Session, settings: Settings, now: datetime) -> dict[str, Any]:
         "posts_scheduled": 0,
         "posts_pending": 0,
         "baseline_skipped": 0,
+        "errors": 0,
     }
     today = now.astimezone(settings.tz).date() if now.tzinfo else now.date()
     paused = _is_paused(session)
@@ -661,18 +816,36 @@ def edit(session: Session, settings: Settings, now: datetime) -> dict[str, Any]:
 
     baseline_sources_to_mark: set[int] = set()
     for ex_id, doc_id in rows:
-        ex = session.get(Extraction, ex_id)
-        doc = session.get(Document, doc_id)
-        if ex is None or doc is None:
-            continue
-        source = _edit_one(session, ex, doc, settings, now, today, paused, stats)
-        if source is not None and not source.baseline_done:
-            baseline_sources_to_mark.add(source.id)
-        stats["processed"] += 1
+        before = dict(stats)
+        try:
+            with session.begin_nested():  # isolate per-document errors so one bad extraction never stalls
+                ex = session.get(Extraction, ex_id)
+                doc = session.get(Document, doc_id)
+                if ex is None or doc is None:
+                    continue
+                source = _edit_one(session, ex, doc, settings, now, today, paused, stats)
+                if source is not None and not source.baseline_done:
+                    baseline_sources_to_mark.add(source.id)
+            stats["processed"] += 1
+        except Exception as e:  # noqa: BLE001 - park failing document for review and keep going
+            stats.clear()
+            stats.update(before)
+            log.exception("editor failed on extraction %s (document %s)", ex_id, doc_id)
+            ex = session.get(Extraction, ex_id)
+            doc = session.get(Document, doc_id)
+            if ex is not None:
+                ex.edited_at = now
+            if doc is not None:
+                doc.status = "needs_review"
+                doc.error = strip_nul(f"{type(e).__name__}: {e}")[:500]
+            stats["errors"] += 1
+            stats["processed"] += 1
+        session.commit()
 
-    for src_id in baseline_sources_to_mark:
-        src = session.get(Source, src_id)
-        if src is not None:
-            src.baseline_done = True
-    session.commit()
+    if baseline_sources_to_mark:
+        for src_id in baseline_sources_to_mark:
+            src = session.get(Source, src_id)
+            if src is not None:
+                src.baseline_done = True
+        session.commit()
     return stats
