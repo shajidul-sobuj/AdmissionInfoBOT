@@ -164,14 +164,60 @@ def test_success_resets_fail_count(db, client, storage, settings):
 
 
 def test_zero_links_counts_as_failure(db, client, storage, settings):
+    """Page with no anchors at all (layout changed / empty) is a failure."""
     src = add_source(db)
     with respx.mock(assert_all_called=False) as router:
-        router.get(NU_URL).respond(200, text="<html><body><a href='/about'>About</a></body></html>")
+        router.get(NU_URL).respond(200, text="<html><body><p>Maintenance</p></body></html>")
         stats = collect(db, client, storage, settings, NOW)
     assert stats["sources_failed"] == 1 and stats["new_documents"] == 0
     db.refresh(src)
-    assert src.fail_count == 1 and "no matching links" in src.last_error.lower()
+    assert src.fail_count == 1 and "no links" in src.last_error.lower()
     assert src.baseline_done is False
+
+
+def test_filtered_to_zero_is_healthy(db, client, storage, settings):
+    src = add_source(
+        db, name="DGHS", url="https://dghs.test/", parser_config={"require_keywords": ["ভর্তি"]}, fail_count=2
+    )
+    with respx.mock(assert_all_called=False) as router:
+        router.get("https://dghs.test/").respond(
+            200, text='<a href="/hris">HRIS2</a><a href="/tender">ই-টেন্ডারিং</a>'
+        )
+        stats = collect(db, client, storage, settings, NOW)
+    assert stats["sources_ok"] == 1 and stats["sources_failed"] == 0 and stats["alerts"] == 0
+    db.refresh(src)
+    assert src.fail_count == 0 and src.last_success_at is not None and src.baseline_done is True
+    assert db.scalar(select(func.count()).select_from(Post)) == 0
+
+
+def test_error_document_retried_next_run(db, client, storage, settings):
+    add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=(FIX / "nu_notices.html").read_text(encoding="utf-8"))
+        pdf = router.get(url__regex=r".*\.pdf")
+        pdf.side_effect = [httpx.Response(503)] * 5 + [
+            httpx.Response(200, content=make_pdf("Retry ok"), headers={"content-type": "application/pdf"})
+        ] * 5
+        collect(db, client, storage, settings, NOW)
+        assert {d.status for d in db.scalars(select(Document))} == {"error"}
+        assert {d.attempts for d in db.scalars(select(Document))} == {1}
+        stats = collect(db, client, storage, settings, NOW + timedelta(minutes=30))
+    assert stats["new_documents"] == 0
+    docs = db.scalars(select(Document)).all()
+    assert all(d.status == "fetched" and d.attempts == 2 and d.error is None for d in docs)
+    assert all("Retry ok" in d.text and d.fetched_at is not None for d in docs)
+
+
+def test_error_document_gives_up_after_3(db, client, storage, settings):
+    add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=(FIX / "nu_notices.html").read_text(encoding="utf-8"))
+        pdf = router.get(url__regex=r".*\.pdf").respond(500)
+        for i in range(5):
+            collect(db, client, storage, settings, NOW + timedelta(minutes=30 * i))
+        assert pdf.call_count == 5 * 3  # 5 docs x 3 attempts, then no more
+    docs = db.scalars(select(Document)).all()
+    assert all(d.status == "error" and d.attempts == 3 for d in docs)
 
 
 def test_pdf_stored_and_text_extracted(db, client, storage, settings, tmp_path):

@@ -178,6 +178,7 @@ class Document(TimestampMixin, Base):
     # True once the document's information is published/approved; only then is the row publicly readable.
     public: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)  # body-fetch attempts
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     source: Mapped[Source] = relationship()

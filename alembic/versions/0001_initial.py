@@ -161,6 +161,7 @@ def upgrade() -> None:
         sa.Column("baseline", sa.Boolean, nullable=False),
         sa.Column("public", sa.Boolean, nullable=False),
         sa.Column("error", sa.Text),
+        sa.Column("attempts", sa.Integer, nullable=False),
         sa.Column("fetched_at", TS),
         *_stamps(),
         sa.UniqueConstraint("content_hash"),

@@ -43,6 +43,11 @@ def _date_from_url(url: str) -> datetime | None:
         return None
 
 
+def html_has_links(html: str) -> bool:
+    """True if the page has any anchor at all (before any filtering)."""
+    return LexborHTMLParser(html).css_first("a[href]") is not None
+
+
 def parse_html_links(html: str, base_url: str, cfg: dict[str, Any]) -> list[FoundLink]:
     """Links of an HTML listing page. Same URL appearing twice (icon + text anchor) is merged.
 

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from admission_bot.collect.http import make_http_client
 from admission_bot.collect.parsers import (
     FoundLink,
+    html_has_links,
     page_watch_diff,
     parse_html_links,
     parse_rss,
@@ -28,6 +29,7 @@ from admission_bot.text import content_hash, html_escape
 
 log = logging.getLogger(__name__)
 
+MAX_ATTEMPTS = 3
 PDF_PAGES = 5
 MAX_TEXT_CHARS = 20_000
 MAX_TITLE_CHARS = 300
@@ -74,6 +76,19 @@ def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings:
         doc.text = extract_html_text(resp.text)
 
 
+def _attempt_body(
+    doc: Document, client: httpx.Client, storage: Storage, settings: Settings, now: datetime
+) -> None:
+    """One body-fetch attempt: status becomes fetched, or stays/becomes error (retried later)."""
+    doc.attempts = (doc.attempts or 0) + 1
+    try:
+        _fetch_body(doc, client, storage, settings)
+    except Exception as e:  # one bad document must not fail the source
+        doc.status, doc.error = "error", _describe(e)
+        return
+    doc.status, doc.error, doc.fetched_at = "fetched", None, now
+
+
 def _discover(
     source: Source, client: httpx.Client, session: Session
 ) -> tuple[list[FoundLink], list[str] | None]:
@@ -97,10 +112,10 @@ def _discover(
             for line in new
         ]
         return links, current
-    links = parse_html_links(resp.text, source.url, cfg)
-    if not links:
-        raise NoLinksError("no matching links found (page layout may have changed)")
-    return links, None
+    if not html_has_links(resp.text):
+        raise NoLinksError("page has no links (layout may have changed)")
+    # Links all filtered out by keywords is a healthy run, not a failure.
+    return parse_html_links(resp.text, source.url, cfg), None
 
 
 def _collect_source(
@@ -115,6 +130,14 @@ def _collect_source(
     links = links[: settings.max_items_per_source]
     baseline = not source.baseline_done
     new_docs = 0
+    retry = session.scalars(
+        select(Document)
+        .where(Document.source_id == source.id, Document.status == "error", Document.attempts < MAX_ATTEMPTS)
+        .order_by(Document.id)
+        .limit(settings.max_items_per_source)
+    ).all()
+    for doc in retry:
+        _attempt_body(doc, client, storage, settings, now)
     for link in links:
         chash = content_hash(link.url, link.title)
         if session.scalar(select(Document.id).where(Document.content_hash == chash)):
@@ -129,13 +152,9 @@ def _collect_source(
         new_docs += 1
         if source.kind == "page_watch":
             doc.text = link.title
+            doc.status, doc.fetched_at = "fetched", now
         else:
-            try:
-                _fetch_body(doc, client, storage, settings)
-            except Exception as e:  # one bad document must not fail the source
-                doc.status, doc.error = "error", _describe(e)
-                continue
-        doc.status, doc.fetched_at = "fetched", now
+            _attempt_body(doc, client, storage, settings, now)
     if watch_lines is not None:
         state = session.get(AppSetting, f"page_watch:{source.id}")
         if state:
