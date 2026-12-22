@@ -97,3 +97,7 @@ Fix all three in `src/admission_bot/edit/editor.py` and add a test for each.
 
 ## Step H — Final review fixes
 Read `docs/handoff/final-fixes.md` and do H1, H2, H3 in order (one commit each).
+
+
+## Plan 2 — Dashboard (branch `dashboard`)
+Read `docs/handoff/dashboard-plan.md` and do one step per request ("do Dashboard Step N only").
