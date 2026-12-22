@@ -81,7 +81,7 @@ Fix these four issues from a security review in the same Step C-fix commit, each
 3. **admin_approved lock.** Before you choose `prior` (and before creating a new event, undated facts included), look up any `admin_approved` event with the same `cycle_id`, `unit_key` and `event_type`. If one exists with a different date, record a pending Change, add `admin_approved_conflict`, and do not create or update the event.
 4. **Fail closed on recency.** `_is_newer_than` returns True only when both `published_at` values exist and the new one is strictly later. If either is missing, or they are equal, the order is unknown, and the result is a pending Change plus a `pending_approval` post with reason `recency_unknown`. Never use document id as the tiebreak.
 
-## Step C-fix2: small follow-ups (do these together with Step D, as a separate commit first)
+## Step C-fix2: DONE by Claude (01fc29b) — skip
 Fix all three in `src/admission_bot/edit/editor.py` and add a test for each.
 1. In `_has_unsafe_text`, also check `fact.unit`.
 2. Normalise text before the URL and phone checks:
