@@ -1,0 +1,286 @@
+"""Worker runner: isolated execution, WorkerRun recording, 6h-throttled admin alerts, and run_all."""
+
+import logging
+import os
+import re
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+from sqlalchemy.orm import Session, sessionmaker
+
+from admission_bot.analyze.analyst import analyze
+from admission_bot.analyze.llm import FakeProvider, LLMRouter, build_router
+from admission_bot.analyze.schema import ExtractionResult
+from admission_bot.collect.collector import collect
+from admission_bot.collect.http import make_http_client
+from admission_bot.config import Settings
+from admission_bot.db.models import AppSetting, Post, WorkerRun
+from admission_bot.db.session import make_engine
+from admission_bot.edit.editor import edit
+from admission_bot.publish.publisher import publish
+from admission_bot.publish.telegram import FakeTelegram, TelegramClient
+from admission_bot.remind.reminder import remind
+from admission_bot.storage import Storage
+from admission_bot.text import html_escape, strip_nul
+
+log = logging.getLogger(__name__)
+
+WORKER_NAMES = ("collector", "analyst", "editor", "reminder", "publisher")
+ALERT_COOLDOWN = timedelta(hours=6)
+_PARTIAL_COUNT_KEYS = ("sources_failed", "failed", "errors", "needs_review")
+_BOT_TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
+_URL_PASS_RE = re.compile(r"://([^:@/\s]+):([^@/\s]+)@")
+
+
+def _to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _is_fake_mode() -> bool:
+    return os.environ.get("ADMISSION_BOT_FAKE", "").strip().lower() in ("1", "true", "yes")
+
+
+def _safe_error(exc: Exception, settings: Settings | None = None) -> str:
+    msg = f"{type(exc).__name__}: {exc}"
+    if settings is not None:
+        for secret_field in (
+            settings.telegram_bot_token,
+            settings.gemini_api_key,
+            settings.groq_api_key,
+            settings.supabase_service_key,
+        ):
+            if secret_field is not None:
+                val = secret_field.get_secret_value()
+                if val:
+                    msg = msg.replace(val, "<REDACTED>")
+    msg = _BOT_TOKEN_RE.sub("bot<REDACTED>", msg)
+    msg = _URL_PASS_RE.sub(r"://\1:<REDACTED>@", msg)
+    return strip_nul(msg)[:500]
+
+
+def _is_partial(stats: dict[str, Any]) -> bool:
+    if stats.get("quota_exhausted"):
+        return True
+    return any(int(stats.get(k) or 0) > 0 for k in _PARTIAL_COUNT_KEYS)
+
+
+def _maybe_queue_worker_alert(
+    session: Session,
+    *,
+    worker: str,
+    status: str,
+    stats: dict[str, Any],
+    errors: list[str],
+    finished: datetime,
+) -> bool:
+    """Queue one admin alert per worker per 6 hours on failure or quota exhaustion."""
+    is_quota = status == "partial" and bool(stats.get("quota_exhausted"))
+    if status != "failed" and not is_quota:
+        return False
+    key = f"worker_alert:{worker}"
+    row = session.get(AppSetting, key)
+    if row is not None and isinstance(row.value, str):
+        try:
+            last_dt = _to_utc(datetime.fromisoformat(row.value))
+            if finished - last_dt < ALERT_COOLDOWN:
+                return False
+        except ValueError:
+            pass
+    if status == "failed":
+        err_text = html_escape(errors[0]) if errors else "unknown error"
+        text = f"🚨 <b>Worker failed: {html_escape(worker)}</b>\n<code>{err_text}</code>"
+        reason = f"worker_failure:{worker}"
+    else:
+        text = f"⚠️ <b>AI quota exhausted in {html_escape(worker)}</b>\nRemaining items will retry next run."
+        reason = f"worker_quota:{worker}"
+    session.add(
+        Post(
+            kind="alert",
+            text=text,
+            status="scheduled",
+            priority_level="urgent",
+            reason=reason,
+            scheduled_for=finished,
+            decided_by="auto",
+        )
+    )
+    if row is None:
+        session.add(AppSetting(key=key, value=finished.isoformat()))
+    else:
+        row.value = finished.isoformat()
+    return True
+
+
+def run_worker(
+    name: str,
+    fn: Callable[[], dict[str, Any]],
+    session_factory: Callable[[], Session],
+    dry_run: bool = False,
+    *,
+    now: datetime | None = None,
+    settings: Settings | None = None,
+) -> WorkerRun:
+    """Run one worker in isolation, recording start/finish/status/stats/errors in `worker_runs`."""
+    started = _to_utc(now or datetime.now(UTC))
+    with session_factory() as s:
+        run = WorkerRun(worker=name, started_at=started, status="running", stats={}, errors=[])
+        s.add(run)
+        s.commit()
+        run_id = run.id
+
+    status = "success"
+    stats: dict[str, Any] = {}
+    errors: list[str] = []
+    try:
+        stats = fn() or {}
+        if _is_partial(stats):
+            status = "partial"
+    except Exception as e:  # noqa: BLE001 - never re-raise; isolate worker failures
+        err = _safe_error(e, settings)
+        log.error("worker %s failed: %s", name, err)
+        status = "failed"
+        stats = {}
+        errors = [err]
+
+    finished = _to_utc(now or datetime.now(UTC))
+    with session_factory() as s:
+        run = s.get(WorkerRun, run_id)
+        assert run is not None
+        run.finished_at = finished
+        run.status = status
+        run.stats = stats
+        run.errors = errors
+        if not dry_run:
+            _maybe_queue_worker_alert(
+                s, worker=name, status=status, stats=stats, errors=errors, finished=finished
+            )
+        s.commit()
+        # Materialize attributes before closing session regardless of expire_on_commit.
+        _ = (run.id, run.worker, run.started_at, run.finished_at, run.status, run.stats, run.errors)
+        s.expunge(run)
+        return run
+
+
+class _RepeatingFakeProvider(FakeProvider):
+    """FakeProvider that never runs out of items when ADMISSION_BOT_FAKE=1."""
+
+    def __init__(self) -> None:
+        super().__init__([], name="fake")
+
+    def extract(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
+        self.calls += 1
+        return ExtractionResult(
+            is_admission_notice=False,
+            title_bn="পরীক্ষামূলক বিজ্ঞপ্তি",
+            summary_bn="পরীক্ষামূলক সারাংশ",
+            facts=[],
+            confidence=0.5,
+        )
+
+
+def _offline_http_client() -> httpx.Client:
+    transport = httpx.MockTransport(lambda _req: httpx.Response(404, text="offline fake mode"))
+    return httpx.Client(transport=transport)
+
+
+def build_worker_fns(
+    settings: Settings,
+    session_factory: Callable[[], Session],
+    *,
+    now: datetime,
+    dry_run: bool,
+    fake: bool,
+) -> dict[str, Callable[[], dict[str, Any]]]:
+    """Construct the five worker callables wired to DB, HTTP, LLM, storage, and Telegram."""
+    today = now.astimezone(settings.tz).date()
+
+    def _collector() -> dict[str, Any]:
+        if fake:
+            return {"sources_ok": 0, "sources_failed": 0, "new_documents": 0, "alerts": 0, "fake": True}
+        storage = Storage.from_settings(settings)
+        with session_factory() as s, make_http_client(settings) as client:
+            return collect(s, client, storage, settings, now)
+
+    def _analyst() -> dict[str, Any]:
+        storage = Storage.from_settings(settings)
+        router = (
+            LLMRouter([_RepeatingFakeProvider()], settings.llm_max_calls_per_run)
+            if fake
+            else build_router(settings)
+        )
+        client_cm = _offline_http_client() if fake else make_http_client(settings)
+        with session_factory() as s, client_cm as client:
+            return analyze(s, router, storage, client, settings, today)
+
+    def _editor() -> dict[str, Any]:
+        with session_factory() as s:
+            return edit(s, settings, now)
+
+    def _reminder() -> dict[str, Any]:
+        with session_factory() as s:
+            return remind(s, settings, now)
+
+    def _publisher() -> dict[str, Any]:
+        tg = FakeTelegram() if fake else TelegramClient(settings)
+        with session_factory() as s:
+            return publish(s, tg, settings, now, dry_run=dry_run)
+
+    return {
+        "collector": _collector,
+        "analyst": _analyst,
+        "editor": _editor,
+        "reminder": _reminder,
+        "publisher": _publisher,
+    }
+
+
+def run_one(
+    name: str,
+    dry_run: bool = False,
+    *,
+    settings: Settings | None = None,
+    session_factory: Callable[[], Session] | None = None,
+    now: datetime | None = None,
+    worker_fns: dict[str, Callable[[], dict[str, Any]]] | None = None,
+) -> WorkerRun:
+    """Run a single named worker and record its WorkerRun."""
+    if name not in WORKER_NAMES:
+        raise ValueError(f"unknown worker: {name!r} (expected one of {', '.join(WORKER_NAMES)})")
+    cfg = settings or Settings()
+    owned_engine = make_engine(cfg.database_url) if session_factory is None else None
+    factory = session_factory or sessionmaker(bind=owned_engine, expire_on_commit=False)
+    try:
+        run_now = _to_utc(now or datetime.now(UTC))
+        fns = worker_fns or build_worker_fns(cfg, factory, now=run_now, dry_run=dry_run, fake=_is_fake_mode())
+        return run_worker(name, fns[name], factory, dry_run=dry_run, now=now, settings=cfg)
+    finally:
+        if owned_engine is not None:
+            owned_engine.dispose()
+
+
+def run_all(
+    dry_run: bool = False,
+    *,
+    settings: Settings | None = None,
+    session_factory: Callable[[], Session] | None = None,
+    now: datetime | None = None,
+    worker_fns: dict[str, Callable[[], dict[str, Any]]] | None = None,
+) -> list[WorkerRun]:
+    """Run all five workers in pipeline order: collector, analyst, editor, reminder, publisher."""
+    cfg = settings or Settings()
+    owned_engine = make_engine(cfg.database_url) if session_factory is None else None
+    factory = session_factory or sessionmaker(bind=owned_engine, expire_on_commit=False)
+    try:
+        run_now = _to_utc(now or datetime.now(UTC))
+        fns = worker_fns or build_worker_fns(cfg, factory, now=run_now, dry_run=dry_run, fake=_is_fake_mode())
+        return [
+            run_worker(name, fns[name], factory, dry_run=dry_run, now=now, settings=cfg)
+            for name in WORKER_NAMES
+        ]
+    finally:
+        if owned_engine is not None:
+            owned_engine.dispose()

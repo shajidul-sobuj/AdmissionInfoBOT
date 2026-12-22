@@ -1,0 +1,157 @@
+"""Command-line entry point (`admission-bot`) for migrations, seeding, workers, and source checks."""
+
+import json
+import time
+from pathlib import Path
+
+import typer
+from alembic.config import Config
+from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
+
+from admission_bot.collect.collector import _describe, _discover, host_allowed
+from admission_bot.collect.http import Resolver, make_http_client
+from admission_bot.config import Settings, get_settings
+from admission_bot.db.models import Source, WorkerRun
+from admission_bot.db.session import get_engine, make_engine
+from admission_bot.registry.loader import DEFAULT_SEED, seed_registry
+from admission_bot.workers import WORKER_NAMES, run_all, run_one
+from alembic import command
+
+app = typer.Typer(help="Admission Info Bot workers CLI.")
+
+
+def _default_resolver() -> Resolver | None:
+    """Overridden in tests to avoid real DNS lookups."""
+    return None
+
+
+def _alembic_ini_path() -> Path:
+    pkg_root = Path(__file__).resolve().parents[2]
+    candidate = pkg_root / "alembic.ini"
+    if candidate.is_file():
+        return candidate
+    return Path.cwd() / "alembic.ini"
+
+
+def _print_run(run: WorkerRun) -> None:
+    summary = json.dumps(run.stats, ensure_ascii=False, sort_keys=True)
+    line = f"{run.worker}: {run.status} {summary}"
+    if run.errors:
+        line += f" errors={run.errors}"
+    typer.echo(line)
+
+
+@app.command("init-db")
+def init_db() -> None:
+    """Apply Alembic database migrations (`upgrade head`)."""
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    ini_path = _alembic_ini_path()
+    cfg = Config(str(ini_path))
+    cfg.set_main_option("script_location", str(ini_path.parent / "alembic"))
+    command.upgrade(cfg, "head")
+    typer.echo("Database initialized (alembic upgrade head).")
+
+
+@app.command("seed")
+def seed(path: Path | None = None) -> None:
+    """Upsert institutions and sources from the YAML seed file."""
+    cfg = Settings()
+    engine = make_engine(cfg.database_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    seed_path = path or DEFAULT_SEED
+    try:
+        with factory() as session:
+            stats = seed_registry(session, seed_path)
+    finally:
+        engine.dispose()
+    typer.echo(
+        f"Seeded institutions (+{stats.institutions_created}/~{stats.institutions_updated}), "
+        f"sources (+{stats.sources_created}/~{stats.sources_updated})."
+    )
+
+
+@app.command("run-all")
+def cmd_run_all(dry_run: bool = False) -> None:
+    """Run collector -> analyst -> editor -> reminder -> publisher in sequence."""
+    runs = run_all(dry_run=dry_run)
+    for r in runs:
+        _print_run(r)
+
+
+@app.command("run")
+def cmd_run(worker: str, dry_run: bool = False) -> None:
+    """Run a single worker (collector, analyst, editor, reminder, publisher)."""
+    if worker not in WORKER_NAMES:
+        typer.echo(
+            f"Unknown worker {worker!r}. Choose from: {', '.join(WORKER_NAMES)}",
+            err=True,
+        )
+        raise typer.Exit(code=2)
+    r = run_one(worker, dry_run=dry_run)
+    _print_run(r)
+
+
+@app.command("loop")
+def cmd_loop(
+    interval: int = 1800,
+    dry_run: bool = False,
+    max_runs: int | None = None,
+) -> None:
+    """Run all workers repeatedly, sleeping `interval` seconds between cycles."""
+    completed = 0
+    try:
+        while max_runs is None or completed < max_runs:
+            runs = run_all(dry_run=dry_run)
+            for r in runs:
+                _print_run(r)
+            completed += 1
+            if max_runs is not None and completed >= max_runs:
+                break
+            if interval > 0:
+                time.sleep(interval)
+    except KeyboardInterrupt:
+        typer.echo("Loop stopped.")
+
+
+@app.command("check-sources")
+def cmd_check_sources() -> None:
+    """Fetch every enabled source and print link count or error; exit 1 if any fail."""
+    cfg = Settings()
+    engine = make_engine(cfg.database_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    resolver = _default_resolver()
+    had_failure = False
+
+    try:
+        with factory() as session, make_http_client(cfg, resolver=resolver) as client:
+            insecure_client = None
+            try:
+                sources = session.scalars(select(Source).where(Source.enabled).order_by(Source.id)).all()
+                for src in sources:
+                    use_client = client
+                    if (src.parser_config or {}).get("insecure_tls"):
+                        insecure_client = insecure_client or make_http_client(
+                            cfg, verify=False, resolver=resolver
+                        )
+                        use_client = insecure_client
+                    try:
+                        links, _ = _discover(src, use_client, session, cfg)
+                        if src.kind != "page_watch":
+                            links = [
+                                x for x in links if host_allowed(x.url, src.url, src.parser_config or {})
+                            ]
+                        typer.echo(f"OK   {src.name} ({src.url}): {len(links)} links")
+                    except Exception as e:  # noqa: BLE001 - report every source health error
+                        had_failure = True
+                        typer.echo(f"FAIL {src.name} ({src.url}): {_describe(e)}", err=True)
+            finally:
+                if insecure_client is not None:
+                    insecure_client.close()
+            session.rollback()
+    finally:
+        engine.dispose()
+
+    if had_failure:
+        raise typer.Exit(code=1)
