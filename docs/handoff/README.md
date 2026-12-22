@@ -80,3 +80,16 @@ Fix these four issues from a security review in the same Step C-fix commit, each
    In every other case record `Change(status="pending")` and leave the live value and `verified_at` untouched. Pass `conflict_reasons` into `_apply_cycle_fields`.
 3. **admin_approved lock.** Before you choose `prior` (and before creating a new event, undated facts included), look up any `admin_approved` event with the same `cycle_id`, `unit_key` and `event_type`. If one exists with a different date, record a pending Change, add `admin_approved_conflict`, and do not create or update the event.
 4. **Fail closed on recency.** `_is_newer_than` returns True only when both `published_at` values exist and the new one is strictly later. If either is missing, or they are equal, the order is unknown, and the result is a pending Change plus a `pending_approval` post with reason `recency_unknown`. Never use document id as the tiebreak.
+
+## Step C-fix2: small follow-ups (do these together with Step D, as a separate commit first)
+Fix all three in `src/admission_bot/edit/editor.py` and add a test for each.
+1. In `_has_unsafe_text`, also check `fact.unit`.
+2. Normalise text before the URL and phone checks:
+   - apply `unicodedata.normalize("NFKC", s)`;
+   - remove zero-width characters (U+200B–U+200D, U+2060, U+FEFF);
+   - in the phone pattern, accept any run of 0–3 non-digit separators between digits, Unicode dashes included.
+
+   Tests:
+   - `০১৭১২​৩৪৫৬৭৮` (contains a zero-width space) is unsafe.
+   - `example．com` (fullwidth dot) is unsafe.
+3. When a link change is queued as pending in `_apply_cycle_fields`, add `link_conflict` to `conflict_reasons` so the post goes to `pending_approval`. The post must never auto-publish a link the profile rejected.
