@@ -51,7 +51,7 @@ EVENT_TYPES = (
     "other",
 )
 POST_KINDS = ("new_notice", "date_change", "correction", "reminder", "digest", "manual", "alert")
-POST_STATUSES = ("pending_approval", "scheduled", "posted", "rejected", "failed", "expired")
+POST_STATUSES = ("pending_approval", "scheduled", "sending", "posted", "rejected", "failed", "expired")
 POST_PRIORITIES = ("urgent", "normal", "low")
 DOC_STATUSES = ("new", "fetched", "analyzed", "irrelevant", "needs_review", "error")
 VERIFICATION = ("unverified", "official", "admin_approved")

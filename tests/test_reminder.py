@@ -94,8 +94,8 @@ def test_reminder_created_once_for_exam_tomorrow_and_not_unverified(world: Sessi
     assert {p.timeline_event_id for p in posts} == {ev_exam.id, ev_deadline.id}
     assert all(p.status == "scheduled" and p.scheduled_for is not None for p in posts)
     assert any("২৪ জানুয়ারি ২০২৭" in p.text and "সকাল ১০টা" in p.text for p in posts)
-    assert world.get(AppSetting, f"reminded:{ev_exam.id}") is not None
-    assert world.get(AppSetting, f"reminded:{ev_unverified.id}") is None
+    assert world.get(AppSetting, f"reminded:{ev_exam.id}:{ev_exam.date.isoformat()}") is not None
+    assert world.get(AppSetting, f"reminded:{ev_unverified.id}:{ev_unverified.date.isoformat()}") is None
 
     # Running again creates no duplicate reminders.
     stats2 = remind(world, settings, DHAKA_20 + timedelta(minutes=30))
@@ -314,3 +314,22 @@ def test_reminder_skipped_when_event_has_pending_date_change(world: Session, set
     stats = remind(world, settings, DHAKA_20)
     assert stats["reminders_created"] == 0
     assert world.scalars(select(Post).where(Post.kind == "reminder")).all() == []
+
+
+def test_extended_deadline_gets_new_reminder(world: Session, settings: Settings):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+    ev = TimelineEvent(
+        cycle_id=cycle.id, event_type="application_deadline", date=date(2027, 1, 24),
+        display_bn="আবেদনের শেষ তারিখ", verification="official",
+    )  # fmt: skip
+    world.add(ev)
+    world.commit()
+
+    assert remind(world, settings, datetime(2027, 1, 23, 20, 0, tzinfo=DHAKA))["reminders_created"] == 1
+
+    # Deadline extended from 24 Jan to 31 Jan -> gets a second reminder on 30 Jan.
+    ev.date = date(2027, 1, 31)
+    world.commit()
+    assert remind(world, settings, datetime(2027, 1, 30, 20, 0, tzinfo=DHAKA))["reminders_created"] == 1
+    assert len(world.scalars(select(Post).where(Post.kind == "reminder")).all()) == 2

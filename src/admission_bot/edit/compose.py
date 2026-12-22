@@ -7,6 +7,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from admission_bot.analyze.schema import ExtractedFact
 from admission_bot.db.models import Institution, TimelineEvent
+from admission_bot.edit.safety import _text_is_unsafe
 from admission_bot.text import bn_date, html_escape, to_bn_digits
 
 MAX_TELEGRAM_LEN = 4096
@@ -289,9 +290,14 @@ def render_reminder(event: TimelineEvent, institution: Institution) -> str:
     inst_name = html_escape(institution.name_bn.strip())
     header = f"⏰ <b>রিমাইন্ডার | {inst_name}</b>"
 
-    label_raw = (event.display_bn or "").strip() or EVENT_LABELS_BN.get(event.event_type, "ভর্তি কার্যক্রম")
+    raw_display = (event.display_bn or "").strip()
+    if not raw_display or _text_is_unsafe(raw_display):
+        label_raw = EVENT_LABELS_BN.get(event.event_type, "ভর্তি কার্যক্রম")
+    else:
+        label_raw = raw_display
     date_str = _format_date_range(event.date, event.end_date)
-    time_raw = (event.time_text or "").strip()
+    raw_time = (event.time_text or "").strip()
+    time_raw = "" if _text_is_unsafe(raw_time) else raw_time
 
     footer_lines: list[str] = []
     safe_href = _safe_http_href(institution.official_url)

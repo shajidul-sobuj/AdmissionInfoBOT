@@ -204,3 +204,20 @@ def test_render_reminder_formats_event_and_escapes():
     assert "ঢাকা বিশ্ববিদ্যালয়" in out
     assert "#DU" in out
     assert len(out) <= 4096
+
+
+def test_render_reminder_sanitizes_unsafe_display_and_time():
+    inst = make_inst()
+    ev = TimelineEvent(
+        cycle_id=1,
+        event_type="exam",
+        date=date(2027, 1, 24),
+        time_text="কল করুন ০১৭১২-৩৪৫৬৭৮",
+        display_bn="ভর্তি পরীক্ষা evil.com এ দেখুন",
+        verification="official",
+    )
+    out = render_reminder(ev, inst)
+    assert "evil.com" not in out
+    assert "০১৭১২" not in out
+    assert "ভর্তি পরীক্ষা" in out
+    assert "২৪ জানুয়ারি ২০২৭" in out

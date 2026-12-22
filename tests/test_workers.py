@@ -128,3 +128,37 @@ def test_worker_error_redacts_secrets(tmp_path):
         alert = s.scalars(select(Post).where(Post.kind == "alert")).one()
         assert "SUPER_SECRET" not in alert.text
     assert isinstance(s, Session)
+
+
+def test_partial_channel_unavailable_marks_partial_and_alerts_once(tmp_path):
+    from telegram.error import Forbidden
+
+    from admission_bot.publish.publisher import publish
+    from admission_bot.publish.telegram import FakeTelegram
+
+    factory = make_factory(tmp_path)
+    cfg = Settings(_env_file=None)
+    with factory() as s:
+        s.add(Post(kind="new_notice", text="hi", status="scheduled", scheduled_for=T0))
+        s.commit()
+
+    class ForbiddenTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            raise Forbidden("bot kicked")
+
+    def run_pub():
+        with factory() as s:
+            return publish(s, ForbiddenTelegram(), cfg, T0, dry_run=False)
+
+    r1 = run_worker("publisher", run_pub, factory, dry_run=False, now=T0, settings=cfg)
+    assert r1.status == "partial" and r1.stats.get("channel_unavailable") == 1
+    with factory() as s:
+        posts = s.scalars(select(Post).where(Post.kind == "new_notice")).all()
+        assert posts[0].status == "scheduled"
+        alerts = s.scalars(select(Post).where(Post.kind == "alert")).all()
+        assert len(alerts) == 1
+
+    # Second partial run within 6h does not duplicate the alert.
+    run_worker("publisher", run_pub, factory, dry_run=False, now=T0 + timedelta(hours=1), settings=cfg)
+    with factory() as s:
+        assert len(s.scalars(select(Post).where(Post.kind == "alert")).all()) == 1

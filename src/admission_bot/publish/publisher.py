@@ -7,10 +7,10 @@ from typing import Any
 
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
-from telegram.error import BadRequest
+from telegram.error import BadRequest, Forbidden
 
 from admission_bot.config import Settings
-from admission_bot.db.models import Post
+from admission_bot.db.models import Post, TimelineEvent
 from admission_bot.edit.compose import MAX_TELEGRAM_LEN, _fit_escaped
 from admission_bot.edit.editor import _is_paused
 from admission_bot.publish.telegram import ButtonRow, Telegram
@@ -63,6 +63,24 @@ def _format_admin_approval(post: Post) -> str:
     return f"{_fit_escaped(plain_preview, budget)}{suffix}"
 
 
+def _is_chat_unavailable(exc: Exception) -> bool:
+    if isinstance(exc, Forbidden):
+        return True
+    if isinstance(exc, BadRequest) and "chat not found" in str(exc).lower():
+        return True
+    return isinstance(exc, RuntimeError) and "not configured" in str(exc).lower()
+
+
+def _is_stale_reminder(session: Session, post: Post, today) -> bool:
+    if post.kind != "reminder" or post.timeline_event_id is None:
+        return False
+    ev = session.get(TimelineEvent, post.timeline_event_id)
+    if ev is None:
+        return False
+    ev_date = ev.end_date or ev.date
+    return ev_date is not None and ev_date < today
+
+
 def publish(
     session: Session,
     tg: Telegram,
@@ -79,7 +97,18 @@ def publish(
         "skipped_rate_limit": 0,
     }
     now_utc = _to_utc(now)
+    today = now_utc.astimezone(settings.tz).date()
     window_start = now_utc - timedelta(hours=1)
+
+    # 0. Recover posts left in 'sending' by an earlier crash (at-most-once delivery: never resend).
+    if not dry_run:
+        stuck = session.scalars(select(Post).where(Post.status == "sending").order_by(Post.id.asc())).all()
+        for post in stuck:
+            post.status = "failed"
+            post.error = "interrupted during send (may have been delivered)"
+            stats["failed"] += 1
+        if stuck:
+            session.commit()
 
     # 1. Due scheduled channel posts (non-null scheduled_for <= now, hourly rate cap).
     posted_last_hour = (
@@ -110,8 +139,23 @@ def publish(
     if _is_paused(session):  # spec: Publisher respects pause; alerts and approval requests still go out
         stats["paused"] = True
         due_channel_ids = []
-    to_send_ids = due_channel_ids[:remaining_cap]
-    stats["skipped_rate_limit"] = max(0, len(due_channel_ids) - len(to_send_ids))
+
+    # Drop/expire stale reminders before applying the hourly cap so they don't consume slots.
+    live_due_ids: list[int] = []
+    for post_id in due_channel_ids:
+        post = session.get(Post, post_id)
+        if post is None:
+            continue
+        if _is_stale_reminder(session, post, today):
+            if not dry_run:
+                post.status = "expired"
+                session.commit()
+                stats["expired"] = stats.get("expired", 0) + 1
+            continue
+        live_due_ids.append(post_id)
+
+    to_send_ids = live_due_ids[:remaining_cap]
+    stats["skipped_rate_limit"] = max(0, len(live_due_ids) - len(to_send_ids))
 
     for post_id in to_send_ids:
         post = session.get(Post, post_id)
@@ -120,20 +164,29 @@ def publish(
         if dry_run:
             print(f"[DRY-RUN channel] post#{post.id} ({post.kind}, {post.priority_level}):\n{post.text}\n")
             continue
+        post.status = "sending"
+        session.commit()
         try:
             msg_id = tg.send_channel(post.text)
-        except BadRequest as e:  # permanent: Telegram rejected this message (bad HTML, too long, ...)
+        except Exception as e:  # noqa: BLE001 - classify chat-level, permanent, or transient
             err = _safe_error(e, settings)
-            log.error("channel rejected post %s: %s", post.id, err)
-            post.status = "failed"
-            post.error = err
-            session.commit()
-            stats["failed"] += 1
-            continue
-        except Exception as e:  # noqa: BLE001 - transient (network, rate limit, config): retry next run
-            err = _safe_error(e, settings)
+            if _is_chat_unavailable(e):
+                log.error("channel unavailable for post %s: %s", post.id, err)
+                post.status = "scheduled"
+                post.error = err
+                session.commit()
+                stats["channel_unavailable"] = stats.get("channel_unavailable", 0) + 1
+                break
+            if isinstance(e, BadRequest):  # permanent: Telegram rejected this message
+                log.error("channel rejected post %s: %s", post.id, err)
+                post.status = "failed"
+                post.error = err
+                session.commit()
+                stats["failed"] += 1
+                continue
             log.warning("channel send failed for post %s, will retry: %s", post.id, err)
-            post.error = err  # stays "scheduled", so it is not lost
+            post.status = "scheduled"
+            post.error = err
             session.commit()
             stats["retry_later"] = stats.get("retry_later", 0) + 1
             break  # the channel is unreachable now; don't hammer it with the rest

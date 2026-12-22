@@ -345,3 +345,90 @@ def test_paused_holds_channel_posts_but_sends_alerts(db: Session, settings: Sett
     db.refresh(p), db.refresh(a)
     assert p.status == "scheduled" and tg.channel_messages == [] and stats["paused"] is True
     assert a.status == "posted"
+
+
+def test_stale_reminder_expires_without_sending(db: Session, settings: Settings):
+    from datetime import date
+
+    from admission_bot.db.models import AdmissionCycle, Institution, TimelineEvent
+
+    inst = Institution(slug="du", name_bn="ঢাবি", name_en="DU", category="public")
+    db.add(inst)
+    db.flush()
+    cycle = AdmissionCycle(institution_id=inst.id, session="2026-27", active=True)
+    db.add(cycle)
+    db.flush()
+    ev_past = TimelineEvent(
+        cycle_id=cycle.id, event_type="exam", date=date(2026, 12, 21), verification="official"
+    )
+    ev_today = TimelineEvent(
+        cycle_id=cycle.id, event_type="result", date=date(2026, 12, 22), verification="official"
+    )
+    db.add_all([ev_past, ev_today])
+    db.flush()
+
+    p_stale = Post(
+        kind="reminder", text="stale-rem", status="scheduled", scheduled_for=NOW,
+        timeline_event_id=ev_past.id,
+    )
+    p_fresh = Post(
+        kind="reminder", text="fresh-rem", status="scheduled", scheduled_for=NOW,
+        timeline_event_id=ev_today.id,
+    )
+    db.add_all([p_stale, p_fresh])
+    db.commit()
+
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+    db.refresh(p_stale), db.refresh(p_fresh)
+    assert p_stale.status == "expired" and p_fresh.status == "posted"
+    assert tg.channel_messages == ["fresh-rem"]
+    assert stats["channel_sent"] == 1
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        "forbidden",
+        "chat_not_found",
+        "missing_config",
+    ],
+)
+def test_chat_level_errors_mark_channel_unavailable(db: Session, settings: Settings, exc: str):
+    from telegram.error import Forbidden
+
+    p1 = add_post(db, text="first", scheduled_for=NOW - timedelta(minutes=2))
+    p2 = add_post(db, text="second", scheduled_for=NOW - timedelta(minutes=1))
+
+    class BrokenChatTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            if exc == "forbidden":
+                raise Forbidden("Forbidden: bot was kicked from the channel chat")
+            if exc == "chat_not_found":
+                raise BadRequest("Chat not found")
+            raise RuntimeError("TELEGRAM_CHANNEL_ID is not configured")
+
+    stats = publish(db, BrokenChatTelegram(), settings, NOW, dry_run=False)
+    db.refresh(p1), db.refresh(p2)
+    assert p1.status == "scheduled" and p2.status == "scheduled"
+    assert stats["channel_unavailable"] == 1 and stats["channel_sent"] == 0 and stats["failed"] == 0
+
+
+def test_at_most_once_sending_state_and_interrupted_recovery(db: Session, settings: Settings):
+    # Pre-existing interrupted 'sending' post becomes 'failed' at start of publish().
+    p_stuck = add_post(db, text="stuck", status="sending", scheduled_for=NOW - timedelta(minutes=5))
+    p_ok = add_post(db, text="fresh", status="scheduled", scheduled_for=NOW)
+    seen_status_during_send: list[str] = []
+
+    class ObservingTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            with Session(db.get_bind()) as s2:
+                seen_status_during_send.append(s2.get(Post, p_ok.id).status)
+            return super().send_channel(text)
+
+    stats = publish(db, ObservingTelegram(), settings, NOW, dry_run=False)
+    db.refresh(p_stuck), db.refresh(p_ok)
+    assert seen_status_during_send == ["sending"]
+    assert p_stuck.status == "failed"
+    assert "interrupted during send" in (p_stuck.error or "")
+    assert p_ok.status == "posted" and stats["channel_sent"] == 1 and stats["failed"] == 1

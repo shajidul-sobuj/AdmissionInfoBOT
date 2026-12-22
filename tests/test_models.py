@@ -87,6 +87,9 @@ def test_document_hash_unique(db):
 
 
 def test_post_status_check(db):
+    p = Post(kind="manual", text="t", status="sending")
+    db.add(p)
+    db.flush()
     db.add(Post(kind="manual", text="t", status="bogus"))
     with pytest.raises(IntegrityError):
         db.flush()

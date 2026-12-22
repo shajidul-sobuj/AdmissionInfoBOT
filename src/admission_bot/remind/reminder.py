@@ -50,7 +50,8 @@ def _create_reminders(session: Session, now_utc: datetime, today: date) -> int:
 
     created = 0
     for ev in events:
-        key = f"reminded:{ev.id}"
+        assert ev.date is not None
+        key = f"reminded:{ev.id}:{ev.date.isoformat()}"
         if session.get(AppSetting, key) is not None:
             continue
         has_pending_change = (

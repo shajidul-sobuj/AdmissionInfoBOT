@@ -29,7 +29,10 @@ log = logging.getLogger(__name__)
 
 WORKER_NAMES = ("collector", "analyst", "editor", "reminder", "publisher")
 ALERT_COOLDOWN = timedelta(hours=6)
-_PARTIAL_COUNT_KEYS = ("sources_failed", "failed", "errors", "needs_review")
+_PARTIAL_COUNT_KEYS = (
+    "sources_failed", "failed", "errors", "needs_review", "channel_unavailable", "retry_later",
+)  # fmt: skip
+_ALERT_PARTIAL_KEYS = ("channel_unavailable", "failed", "needs_review", "errors")
 _BOT_TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
 _URL_PASS_RE = re.compile(r"://([^:@/\s]+):([^@/\s]+)@")
 
@@ -77,9 +80,12 @@ def _maybe_queue_worker_alert(
     errors: list[str],
     finished: datetime,
 ) -> bool:
-    """Queue one admin alert per worker per 6 hours on failure or quota exhaustion."""
+    """Queue one admin alert per worker per 6 hours on failure, quota exhaustion, or partial errors."""
     is_quota = status == "partial" and bool(stats.get("quota_exhausted"))
-    if status != "failed" and not is_quota:
+    alert_keys = (
+        [k for k in _ALERT_PARTIAL_KEYS if int(stats.get(k) or 0) > 0] if status == "partial" else []
+    )
+    if status != "failed" and not is_quota and not alert_keys:
         return False
     key = f"worker_alert:{worker}"
     row = session.get(AppSetting, key)
@@ -94,9 +100,13 @@ def _maybe_queue_worker_alert(
         err_text = html_escape(errors[0]) if errors else "unknown error"
         text = f"🚨 <b>Worker failed: {html_escape(worker)}</b>\n<code>{err_text}</code>"
         reason = f"worker_failure:{worker}"
-    else:
+    elif is_quota:
         text = f"⚠️ <b>AI quota exhausted in {html_escape(worker)}</b>\nRemaining items will retry next run."
         reason = f"worker_quota:{worker}"
+    else:
+        detail = ", ".join(f"{k}={stats[k]}" for k in alert_keys)
+        text = f"⚠️ <b>Worker partial ({html_escape(worker)})</b>\n<code>{html_escape(detail)}</code>"
+        reason = f"worker_partial:{worker}"
     session.add(
         Post(
             kind="alert",
