@@ -137,4 +137,11 @@ def test_postgres_rls_sql(monkeypatch):
     assert "text" not in docs_grant.replace("storage_path", "") and "content_hash" not in docs_grant
     assert any("public.institutions" in s and "using (active)" in s for s in sql)
     assert any("public.timeline_events" in s and "'official'" in s and "c.active" in s for s in sql)
-    assert any("public.units" in s and "c.active" in s for s in sql)
+    assert any("public.units" in s and "c.active" in s and "i.active" in s for s in sql)
+    assert any("public.timeline_events" in s and "i.active" in s for s in sql)
+    assert any(
+        "public.changes" in s and "status = 'applied'" in s and "c.active" in s and "i.active" in s
+        for s in sql
+    )
+    assert any("public.admission_cycles" in s and "public.institutions" in s and "i.active" in s for s in sql)
+    assert any("changes.cycle_id" in s for s in sql)

@@ -302,14 +302,25 @@ def _postgres_rls() -> None:
             f"create policy admin_all on public.{table} for all "
             f"using (public.is_admin()) with check (public.is_admin())"
         )
-    active_cycle = "exists (select 1 from public.admission_cycles c where c.id = cycle_id and c.active)"
+
+    def active_cycle(table: str) -> str:
+        return (
+            "exists (select 1 from public.admission_cycles c join public.institutions i "
+            f"on i.id = c.institution_id where c.id = {table}.cycle_id and c.active and i.active)"
+        )
+
     public_policies = {
         "institutions": "active",
-        "admission_cycles": "active",
-        "units": active_cycle,
-        "timeline_events": f"verification in ('official', 'admin_approved') and {active_cycle}",
+        "admission_cycles": (
+            "active and exists (select 1 from public.institutions i "
+            "where i.id = admission_cycles.institution_id and i.active)"
+        ),
+        "units": active_cycle("units"),
+        "timeline_events": (
+            f"verification in ('official', 'admin_approved') and {active_cycle('timeline_events')}"
+        ),
         "documents": "public",
-        "changes": "status = 'applied'",
+        "changes": f"status = 'applied' and {active_cycle('changes')}",
     }
     for table, using in public_policies.items():
         op.execute(
