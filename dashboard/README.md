@@ -1,45 +1,53 @@
 # ভর্তি সংবাদ বট — অ্যাডমিন ড্যাশবোর্ড (Admin Dashboard)
 
-বাংলাদেশ বিশ্ববিদ্যালয় ভর্তি সংবাদ টেলিগ্রাম বটের Next.js (App Router) অ্যাডমিন ড্যাশবোর্ড।
+বাংলাদেশ বিশ্ববিদ্যালয় ভর্তি সংবাদ টেলিগ্রাম বটের Next.js (App Router) অ্যাডমিন ড্যাশবোর্ড এবং টেলিগ্রাম অ্যাডমিন ওয়েবহুক।
 
-## লোকাল সেটআপ (Local setup)
+## ১. Vercel-এ ডেপ্লয় করা (Import with Root Directory `dashboard`)
 
-```bash
-cd dashboard
-npm install
-cp .env.example .env.local
-```
+1. [Vercel](https://vercel.com)-এ লগইন করে **Add New → Project** ক্লিক করুন এবং এই GitHub রিপোজিটরিটি ইম্পোর্ট করুন।
+2. **Root Directory** ফিল্ডে `dashboard` সিলেক্ট করুন (খুব গুরুত্বপূর্ণ — মূল রিপোটি Python, আর ড্যাশবোর্ডটি `dashboard/` ফোল্ডারে)।
+3. Framework Preset হিসেবে **Next.js** অটো-ডিটেক্ট হবে।
+4. নিচের **Environment Variables** গুলো বসিয়ে **Deploy** ক্লিক করুন।
 
-`.env.local` ফাইলে আপনার Supabase প্রজেক্টের মানগুলো বসান। ব্রাউজারে শুধুমাত্র `NEXT_PUBLIC_SUPABASE_URL` এবং `NEXT_PUBLIC_SUPABASE_ANON_KEY` ব্যবহৃত হয়; `SUPABASE_SERVICE_KEY` ও `TELEGRAM_BOT_TOKEN` কখনোই `NEXT_PUBLIC_` দিয়ে প্রিফিক্স করবেন না বা ক্লায়েন্ট কোডে ইমপোর্ট করবেন না।
+## ২. পরিবেশ ভেরিয়েবল (Environment Variables)
 
-ডেভ সার্ভার চালাতে:
+সব ভেরিয়েবলের তালিকা [`.env.example`](./.env.example)-এ আছে। কোনো আসল কী কখনোই Git-এ কমিট করবেন না।
 
-```bash
-npm run dev
-```
+| ভেরিয়েবল | কোথায় ব্যবহৃত | বিবরণ |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | ব্রাউজার ও সার্ভার | Supabase প্রজেক্ট URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ব্রাউজার ও সার্ভার | Supabase `anon` (`public`) কী — RLS দিয়ে সুরক্ষিত |
+| `NEXT_PUBLIC_CHANNEL_USERNAME` | ব্রাউজার ও সার্ভার | টেলিগ্রাম চ্যানেল ইউজারনেম (`@` ছাড়া, যেমন `bd_admission_news`) — পোস্ট লিংকের জন্য |
+| `SUPABASE_SERVICE_KEY` | শুধু সার্ভার (`/api/telegram`) | Supabase `service_role` কী — **কখনোই `NEXT_PUBLIC_` দেবেন না** |
+| `TELEGRAM_BOT_TOKEN` | শুধু সার্ভার (`/api/telegram`) | BotFather থেকে পাওয়া বট টোকেন — **কখনোই `NEXT_PUBLIC_` দেবেন না** |
+| `TELEGRAM_ADMIN_USER_ID` | শুধু সার্ভার (`/api/telegram`) | অ্যাডমিনের সাংখ্যিক Telegram User ID |
+| `TELEGRAM_WEBHOOK_SECRET` | শুধু সার্ভার (`/api/telegram`) | শক্ত র‍্যান্ডম সিক্রেট (`[A-Za-z0-9_-]`), যা `setWebhook`-এও দিতে হবে |
+| `DASHBOARD_URL` | শুধু সার্ভার (`/api/telegram`) | Vercel-এ ডেপ্লয় করা ড্যাশবোর্ডের পূর্ণ URL (যেমন `https://your-app.vercel.app`) |
 
-## Supabase Auth Redirect URL সেট করা
+## ৩. নিজেকে অ্যাডমিন হিসেবে যোগ করা (Add owner to `admins`)
 
-Supabase Dashboard → **Authentication → URL Configuration → Redirect URLs**-এ নিচের URL-গুলো যোগ করুন:
-
-- লোকাল ডেভেলপমেন্টের জন্য: `http://localhost:3000/auth/callback`
-- প্রোডাকশনের জন্য: `<DASHBOARD_URL>/auth/callback`
-
-## নিজেকে অ্যাডমিন হিসেবে যোগ করা (Add owner as admin)
-
-লগইন ইমেইল + পাসওয়ার্ড দিয়ে হয় (কোনো ইমেইল পাঠানো হয় না, তাই Supabase-এর ইমেইল লিমিট লাগে না)। Supabase Dashboard → **Authentication → Users → Add user → Create new user**-এ আপনার ইমেইল ও একটি শক্ত পাসওয়ার্ড দিন এবং **Auto Confirm User** চালু রাখুন। Authentication → Sign In / Providers-এ **Allow new users to sign up** বন্ধ করে দিন, যাতে অন্য কেউ অ্যাকাউন্ট খুলতে না পারে।
-
-এরপর Supabase **SQL Editor**-এ নিচের SQL চালিয়ে নিজেকে `public.admins` টেবিলে যোগ করুন:
+1. Supabase Dashboard → **Authentication → Users → Add user → Create new user**-এ আপনার ইমেইল ও একটি শক্ত পাসওয়ার্ড দিন এবং **Auto Confirm User** চালু রাখুন।
+2. **Authentication → Sign In / Providers**-এ **Allow new users to sign up** বন্ধ করে দিন, যাতে বাইরের কেউ অ্যাকাউন্ট খুলতে না পারে।
+3. Supabase **SQL Editor**-এ নিচের SQL চালিয়ে নিজেকে `public.admins` টেবিলে যোগ করুন:
 
 ```sql
 insert into admins(user_id,email) select id,email from auth.users where email='<owner email>';
 ```
 
-অ্যাডমিন তালিকায় না থাকা কোনো ইমেইল দিয়ে লগইন করলে ড্যাশবোর্ড **"অনুমতি নেই"** দেখিয়ে স্বয়ংক্রিয়ভাবে সাইন-আউট করে দেবে।
+অ্যাডমিন তালিকায় না থাকা কোনো অ্যাকাউন্ট দিয়ে লগইন করলে ড্যাশবোর্ড **"অনুমতি নেই"** দেখিয়ে স্বয়ংক্রিয়ভাবে সাইন-আউট করে দেবে।
 
-## টেলিগ্রাম অ্যাডমিন ওয়েবহুক সেট করা (Telegram webhook)
+## ৪. Supabase Auth Redirect URL সেট করা
 
-ড্যাশবোর্ড Vercel-এ ডেপ্লয় হওয়ার পর `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_USER_ID`, `TELEGRAM_WEBHOOK_SECRET`, `SUPABASE_SERVICE_KEY`, এবং `DASHBOARD_URL` পরিবেশ ভেরিয়েবলগুলো Vercel-এ সেট করুন। এরপর নিচের কমান্ড চালিয়ে টেলিগ্রাম ওয়েবহুক রেজিস্টার করুন:
+Supabase Dashboard → **Authentication → URL Configuration**-এ গিয়ে:
+
+- **Site URL**: `<DASHBOARD_URL>` (যেমন `https://your-app.vercel.app`)
+- **Redirect URLs**-এ যোগ করুন:
+  - প্রোডাকশন: `<DASHBOARD_URL>/auth/callback`
+  - লোকাল ডেভেলপমেন্ট: `http://localhost:3000/auth/callback`
+
+## ৫. টেলিগ্রাম অ্যাডমিন ওয়েবহুক সেট করা (Telegram webhook)
+
+Vercel-এ ডেপ্লয় ও সব env var সেট হওয়ার পর নিচের কমান্ড চালিয়ে টেলিগ্রাম ওয়েবহুক রেজিস্টার করুন:
 
 ```bash
 curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
@@ -52,9 +60,20 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 
 সমর্থিত অ্যাডমিন কমান্ড: `/pending`, `/stats`, `/sources`, `/pause`, `/resume` এবং ইনলাইন বাটন `✅ Approve`, `✏️ Edit`, `❌ Reject`।
 
-## যাচাইকরণ (Checks)
+## ৬. লোকাল ডেভেলপমেন্ট ও যাচাইকরণ (Local dev & checks)
+
+```bash
+cd dashboard
+npm install
+cp .env.example .env.local
+# .env.local-এ মানগুলো বসান
+npm run dev
+```
+
+যাচাইকরণ কমান্ডসমূহ:
 
 ```bash
 npm run lint
 npm run build
+npm test
 ```
