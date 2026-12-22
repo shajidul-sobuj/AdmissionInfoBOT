@@ -37,6 +37,21 @@ insert into admins(user_id,email) select id,email from auth.users where email='<
 
 অ্যাডমিন তালিকায় না থাকা কোনো ইমেইল দিয়ে লগইন করলে ড্যাশবোর্ড **"অনুমতি নেই"** দেখিয়ে স্বয়ংক্রিয়ভাবে সাইন-আউট করে দেবে।
 
+## টেলিগ্রাম অ্যাডমিন ওয়েবহুক সেট করা (Telegram webhook)
+
+ড্যাশবোর্ড Vercel-এ ডেপ্লয় হওয়ার পর `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_USER_ID`, `TELEGRAM_WEBHOOK_SECRET`, `SUPABASE_SERVICE_KEY`, এবং `DASHBOARD_URL` পরিবেশ ভেরিয়েবলগুলো Vercel-এ সেট করুন। এরপর নিচের কমান্ড চালিয়ে টেলিগ্রাম ওয়েবহুক রেজিস্টার করুন:
+
+```bash
+curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
+  --data-urlencode "url=<DASHBOARD_URL>/api/telegram" \
+  --data-urlencode "secret_token=<SECRET>" \
+  --data-urlencode 'allowed_updates=["message","callback_query"]'
+```
+
+> **গুরুত্বপূর্ণ:** ওয়েবহুক সেট করা থাকা অবস্থায় অন্য কোনো প্রসেস বা স্ক্রিপ্ট `getUpdates` কল করতে পারবে না (Telegram একসাথে webhook ও polling সমর্থন করে না)।
+
+সমর্থিত অ্যাডমিন কমান্ড: `/pending`, `/stats`, `/sources`, `/pause`, `/resume` এবং ইনলাইন বাটন `✅ Approve`, `✏️ Edit`, `❌ Reject`।
+
 ## যাচাইকরণ (Checks)
 
 ```bash
