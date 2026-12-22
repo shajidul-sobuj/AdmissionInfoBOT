@@ -175,6 +175,8 @@ class Document(TimestampMixin, Base):
     tier: Mapped[int] = mapped_column(SmallInteger)
     status: Mapped[str] = mapped_column(String(16), default="new")
     baseline: Mapped[bool] = mapped_column(Boolean, default=False)
+    # True once the document's information is published/approved; only then is the row publicly readable.
+    public: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(Text)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

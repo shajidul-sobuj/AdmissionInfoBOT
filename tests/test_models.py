@@ -114,3 +114,27 @@ def test_migration_matches_models(tmp_path):
     for name, table in Base.metadata.tables.items():
         cols = {c["name"]: c["nullable"] for c in inspect(engine).get_columns(name)}
         assert cols == {c.name: c.nullable for c in table.columns}, name
+
+
+def test_postgres_rls_sql(monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0001", ROOT / "alembic/versions/0001_initial.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s)), raising=False)
+    mig._postgres_rls()
+    joined = "\n".join(sql).lower()
+    assert "using (true)" not in joined
+    assert "alter table public.alembic_version enable row level security" in joined
+    assert "revoke all on public.alembic_version from anon, authenticated" in joined
+    changes_grant = next(s for s in sql if s.startswith("grant select") and "public.changes" in s)
+    assert "decided_by" not in changes_grant and "new_value" in changes_grant
+    assert "revoke select on public.changes from anon, authenticated" in sql
+    assert any("public.documents" in s and "using (public)" in s for s in sql)
+    docs_grant = next(s for s in sql if s.startswith("grant select") and "public.documents" in s)
+    assert "text" not in docs_grant.replace("storage_path", "") and "content_hash" not in docs_grant
+    assert any("public.institutions" in s and "using (active)" in s for s in sql)
+    assert any("public.timeline_events" in s and "'official'" in s and "c.active" in s for s in sql)
+    assert any("public.units" in s and "c.active" in s for s in sql)

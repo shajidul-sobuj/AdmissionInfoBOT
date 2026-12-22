@@ -63,6 +63,16 @@ TABLES = (
     "timeline_events", "event_documents", "changes", "posts", "worker_runs", "settings", "admins",
 )  # fmt: skip
 
+PUBLIC_COLUMNS = {
+    "changes": (
+        "id", "entity", "entity_id", "cycle_id", "field", "old_value", "new_value",
+        "document_id", "status", "created_at",
+    ),
+    "documents": (
+        "id", "institution_id", "url", "title", "published_at", "tier", "storage_path", "created_at",
+    ),
+}  # fmt: skip
+
 
 def upgrade() -> None:
     op.create_table(
@@ -149,6 +159,7 @@ def upgrade() -> None:
         sa.Column("tier", sa.SmallInteger, nullable=False),
         sa.Column("status", sa.String(16), nullable=False),
         sa.Column("baseline", sa.Boolean, nullable=False),
+        sa.Column("public", sa.Boolean, nullable=False),
         sa.Column("error", sa.Text),
         sa.Column("fetched_at", TS),
         *_stamps(),
@@ -291,18 +302,26 @@ def _postgres_rls() -> None:
             f"create policy admin_all on public.{table} for all "
             f"using (public.is_admin()) with check (public.is_admin())"
         )
-    for table in ("institutions", "admission_cycles", "units", "timeline_events"):
+    active_cycle = "exists (select 1 from public.admission_cycles c where c.id = cycle_id and c.active)"
+    public_policies = {
+        "institutions": "active",
+        "admission_cycles": "active",
+        "units": active_cycle,
+        "timeline_events": f"verification in ('official', 'admin_approved') and {active_cycle}",
+        "documents": "public",
+        "changes": "status = 'applied'",
+    }
+    for table, using in public_policies.items():
         op.execute(
-            f"create policy public_read on public.{table} for select to anon, authenticated using (true)"
+            f"create policy public_read on public.{table} for select to anon, authenticated using ({using})"
         )
-    op.execute(
-        "create policy public_read on public.documents for select to anon, authenticated "
-        "using (status in ('analyzed'))"
-    )
-    op.execute(
-        "create policy public_read on public.changes for select to anon, authenticated "
-        "using (status in ('applied'))"
-    )
+    # Column-level grants: the public never sees internal columns (decided_by, text, error, ...).
+    for table, cols in PUBLIC_COLUMNS.items():
+        op.execute(f"revoke select on public.{table} from anon, authenticated")
+        op.execute(f"grant select ({', '.join(cols)}) on public.{table} to anon, authenticated")
+    # Alembic's own table: RLS on with no policy, and no API-role privileges.
+    op.execute("alter table public.alembic_version enable row level security")
+    op.execute("revoke all on public.alembic_version from anon, authenticated")
 
 
 def downgrade() -> None:
