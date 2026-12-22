@@ -1,3 +1,4 @@
+# 30-minute worker cycle on the default branch (master)
 name: Admission Bot Workers
 
 on:
