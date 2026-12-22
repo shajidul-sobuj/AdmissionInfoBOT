@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import feedparser
 from selectolax.lexbor import LexborHTMLParser
 
-from admission_bot.text import looks_admission_related, matches_any, normalize
+from admission_bot.text import looks_admission_related, matches_any, normalize, strip_nul
 
 _DHAKA = ZoneInfo("Asia/Dhaka")
 _PUB_DATE_RE = re.compile(r"pub_date_(\d{2})(\d{2})(\d{4})")
@@ -74,7 +74,7 @@ def parse_html_links(html: str, base_url: str, cfg: dict[str, Any]) -> list[Foun
             if not found[url].title and title:
                 found[url].title = title
             continue
-        found[url] = FoundLink(url=url, title=title, published_at=_date_from_url(url))
+        found[url] = FoundLink(url=strip_nul(url), title=strip_nul(title), published_at=_date_from_url(url))
     out = []
     for link in found.values():
         if not link.title:
@@ -98,7 +98,8 @@ def rss_has_entries(content: bytes) -> bool:
 def parse_rss(content: bytes, cfg: dict[str, Any]) -> list[FoundLink]:
     out = []
     for e in feedparser.parse(content).entries:
-        url, title = (e.get("link") or "").strip(), " ".join((e.get("title") or "").split())
+        url = strip_nul((e.get("link") or "").strip())
+        title = strip_nul(" ".join((e.get("title") or "").split()))
         if not url or not title:
             continue
         if _passes_keywords(f"{title} {e.get('summary') or ''}", cfg):
@@ -115,7 +116,7 @@ def page_lines(html: str) -> list[str]:
         return []
     seen: dict[str, None] = {}
     for raw in root.text(separator="\n", strip=True).split("\n"):
-        line = " ".join(raw.split())
+        line = strip_nul(" ".join(raw.split()))
         if len(line) >= 8:
             seen.setdefault(line, None)
     return list(seen)[:MAX_WATCH_LINES]

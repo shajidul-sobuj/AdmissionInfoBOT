@@ -14,6 +14,7 @@ from admission_bot.collect.http import make_http_client
 from admission_bot.config import Settings
 from admission_bot.db.models import AppSetting, Document, Institution, Post, Source
 from admission_bot.storage import Storage
+from admission_bot.text import strip_nul
 
 FIX = Path(__file__).parent / "fixtures"
 NU_URL = "https://www.nu.ac.bd/admission-notice.php"
@@ -469,3 +470,54 @@ def test_text_capped(db, client, storage, settings):
         )
         collect(db, client, storage, settings, NOW)
     assert len(db.scalars(select(Document)).one().text) == MAX_TEXT_CHARS
+
+
+def test_nul_bytes_stripped(db, client, storage, settings):
+    add_source(db)
+    url = "https://www.nu.ac.bd/uploads/notices/a.html"
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(
+            200, text=f'<a href="{url}">ভর্তি\x00 বিজ্ঞপ্তি</a>'.replace("\\\x00", "\x00")
+        )
+        router.get(url).respond(
+            200, text="<html><body><article>ভর্তি\x00 পরীক্ষা \x00ফল</article></body></html>"
+        )
+        collect(db, client, storage, settings, NOW)
+    d = db.scalars(select(Document)).one()
+    assert "\x00" not in d.text and "\x00" not in d.title
+    assert "ভর্তি পরীক্ষা ফল" in d.text
+
+
+def test_nul_in_pdf_text_and_rss_title_stripped():
+    from admission_bot.collect.parsers import parse_rss
+
+    assert strip_nul("a\x00b\x00") == "ab"
+    rss = (
+        '<rss version="2.0"><channel><item><title>ভর্তি\x00 খবর</title>'
+        "<link>https://n.test/a</link></item></channel></rss>"
+    ).encode()
+    assert [x.title for x in parse_rss(rss, {})] == ["ভর্তি খবর"]
+
+
+def test_db_error_on_one_document_isolated(db, client, storage, settings, monkeypatch):
+    import admission_bot.collect.collector as mod
+
+    add_source(db)
+    real = mod._fetch_body
+    calls = {"n": 0}
+
+    def flaky(doc, *a, **kw):
+        real(doc, *a, **kw)
+        calls["n"] += 1
+        if calls["n"] == 2:
+            doc.tier = None  # NOT NULL violation -> raised at the savepoint's flush
+
+    monkeypatch.setattr(mod, "_fetch_body", flaky)
+    with respx.mock(assert_all_called=False) as router:
+        mock_nu(router)
+        stats = collect(db, client, storage, settings, NOW)
+    docs = db.scalars(select(Document).order_by(Document.id)).all()
+    assert stats["sources_ok"] == 1 and len(docs) == 5
+    bad = docs[1]
+    assert bad.status == "error" and bad.attempts == 1 and bad.error and bad.tier == 1
+    assert [d.status for i, d in enumerate(docs) if i != 1] == ["fetched"] * 4

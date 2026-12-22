@@ -25,7 +25,7 @@ from admission_bot.collect.parsers import (
 from admission_bot.config import Settings
 from admission_bot.db.models import AppSetting, Document, Post, Source
 from admission_bot.storage import Storage
-from admission_bot.text import content_hash, html_escape
+from admission_bot.text import content_hash, html_escape, strip_nul
 
 log = logging.getLogger(__name__)
 
@@ -96,9 +96,9 @@ def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings:
     content, resp = _get_capped(client, doc.url, settings)
     if _is_pdf(doc.url, resp, content):
         doc.storage_path = storage.put(f"{doc.source_id}/{doc.content_hash}.pdf", content, "application/pdf")
-        doc.text = extract_pdf_text(content)
+        doc.text = strip_nul(extract_pdf_text(content))
     else:
-        doc.text = extract_html_text(_decode(content, resp))
+        doc.text = strip_nul(extract_html_text(_decode(content, resp)))
 
 
 def _registrable(host: str) -> str:
@@ -120,16 +120,22 @@ def host_allowed(url: str, source_url: str, cfg: dict[str, Any]) -> bool:
 
 
 def _attempt_body(
-    doc: Document, client: httpx.Client, storage: Storage, settings: Settings, now: datetime
+    session: Session, doc: Document, client: httpx.Client, storage: Storage, settings: Settings, now: datetime
 ) -> None:
-    """One body-fetch attempt: status becomes fetched, or stays/becomes error (retried later)."""
+    """One body-fetch attempt in its own savepoint: status becomes fetched, or error (retried later).
+
+    The attempt is counted and flushed first, so it survives a failure (including a DB error) that
+    rolls back only this document's savepoint.
+    """
     doc.attempts = (doc.attempts or 0) + 1
+    session.flush()
     try:
-        _fetch_body(doc, client, storage, settings)
+        with session.begin_nested():
+            _fetch_body(doc, client, storage, settings)
+            doc.status, doc.error, doc.fetched_at = "fetched", None, now
+            session.flush()
     except Exception as e:  # one bad document must not fail the source
-        doc.status, doc.error = "error", _describe(e)
-        return
-    doc.status, doc.error, doc.fetched_at = "fetched", None, now
+        doc.status, doc.error = "error", strip_nul(_describe(e))
 
 
 def _discover(
@@ -182,24 +188,24 @@ def _collect_source(
         .limit(settings.max_items_per_source)
     ).all()
     for doc in retry:
-        _attempt_body(doc, client, storage, settings, now)
+        _attempt_body(session, doc, client, storage, settings, now)
     for link in links:
         chash = content_hash(link.url, link.title)
         if session.scalar(select(Document.id).where(Document.content_hash == chash)):
             continue
         doc = Document(
-            source_id=source.id, institution_id=source.institution_id, url=link.url,
-            title=link.title, published_at=link.published_at, content_hash=chash,
+            source_id=source.id, institution_id=source.institution_id, url=strip_nul(link.url),
+            title=strip_nul(link.title), published_at=link.published_at, content_hash=chash,
             tier=source.tier, status="new", baseline=baseline,
         )  # fmt: skip
         session.add(doc)
         session.flush()
         new_docs += 1
         if source.kind == "page_watch":
-            doc.text = link.title
+            doc.text = doc.title
             doc.status, doc.fetched_at = "fetched", now
         else:
-            _attempt_body(doc, client, storage, settings, now)
+            _attempt_body(session, doc, client, storage, settings, now)
     if watch_lines is not None:
         state = session.get(AppSetting, f"page_watch:{source.id}")
         if state:

@@ -121,3 +121,8 @@ def content_hash(url: str, title: str) -> str:
 
 def html_escape(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def strip_nul(s: str) -> str:
+    """PostgreSQL text columns reject NUL characters; strip them from anything scraped."""
+    return s.replace("\x00", "")
