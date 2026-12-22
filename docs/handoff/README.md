@@ -54,3 +54,17 @@ Do steps 1–5 only. Steps 6–7 need the owner's Supabase/Telegram keys; leave 
 - `canonical_url` keeps `utm_*`.
 - `text` stays with no `server_default`.
 - Others are listed in `.superpowers/sdd/2026-12-22-bot-core/progress.md`.
+
+## Step C-fix: Editor isolation (do this before Step D)
+`edit()` commits once at the end, with no per-document isolation. One bad Extraction, for example `ExtractionResult.model_validate` failing or a render error, raises and aborts the whole run. Nothing gets committed, and every later run hits the same document again, so the Editor stalls forever.
+
+Fix in `src/admission_bot/edit/editor.py`:
+- Wrap each `_edit_one` call in `with session.begin_nested():`, then call `session.commit()` after each document.
+- On any exception:
+  - log it with `log.exception`;
+  - roll back only that savepoint;
+  - set `ex.edited_at = now` and `doc.status = "needs_review"`;
+  - store a short error string in `Document.error`;
+  - add `stats["errors"] += 1`;
+  - continue with the next document.
+- Test: two analyzed docs, where the first has invalid `Extraction.raw` (e.g. `{"foo": 1}`). The second still gets its post. The first ends `needs_review` with `edited_at` set. A second `edit()` call processes nothing new.
