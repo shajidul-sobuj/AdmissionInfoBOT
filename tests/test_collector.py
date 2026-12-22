@@ -413,7 +413,8 @@ def test_non_http_scheme_skipped(db, client, storage, settings):
 
 
 def test_redirect_to_private_ip_blocked(db, client, storage, settings):
-    add_source(db)
+    # allow-listed so host_allowed passes and the SSRF hook itself is what blocks the hop
+    add_source(db, parser_config={"link_contains": "uploads/notices/", "allowed_hosts": ["169.254.169.254"]})
     url = "https://www.nu.ac.bd/uploads/notices/a.pdf"
     with respx.mock(assert_all_called=False) as router:
         router.get(NU_URL).respond(200, text=html_with_links(url))
@@ -488,8 +489,20 @@ def test_nul_bytes_stripped(db, client, storage, settings):
     assert "ভর্তি পরীক্ষা ফল" in d.text
 
 
-def test_nul_in_pdf_text_and_rss_title_stripped():
-    from admission_bot.collect.parsers import parse_rss
+def test_nul_in_pdf_text_stripped_end_to_end(db, client, storage, settings, monkeypatch):
+    import admission_bot.collect.collector as mod
+
+    monkeypatch.setattr(mod, "extract_pdf_text", lambda data: "ভর্তি\x00 নোটিশ\x00")
+    add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        mock_nu(router)
+        collect(db, client, storage, settings, NOW)
+    docs = db.scalars(select(Document)).all()
+    assert docs and all(d.text == "ভর্তি নোটিশ" and d.status == "fetched" for d in docs)
+
+
+def test_nul_in_rss_title_and_page_watch_line_stripped():
+    from admission_bot.collect.parsers import page_lines, parse_rss
 
     assert strip_nul("a\x00b\x00") == "ab"
     rss = (
@@ -497,6 +510,49 @@ def test_nul_in_pdf_text_and_rss_title_stripped():
         "<link>https://n.test/a</link></item></channel></rss>"
     ).encode()
     assert [x.title for x in parse_rss(rss, {})] == ["ভর্তি খবর"]
+    assert all("\x00" not in line for line in page_lines("<body><p>ভর্তি বিজ্ঞপ্তি \x00প্রকাশিত</p></body>"))
+
+
+def test_redirect_to_offsite_host_blocked(db, client, storage, settings):
+    add_source(db)
+    url = "https://www.nu.ac.bd/uploads/notices/a.pdf"
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=html_with_links(url))
+        router.get(url).respond(302, headers={"location": "https://evil.example.com/x.pdf"})
+        evil = router.get("https://evil.example.com/x.pdf").respond(200, content=make_pdf("evil"))
+        collect(db, client, storage, settings, NOW)
+    assert evil.call_count == 0
+    d = db.scalars(select(Document)).one()
+    assert d.status == "error" and "redirect to disallowed host" in d.error and d.storage_path is None
+
+
+def test_redirect_within_allowed_host_followed_and_capped(db, client, storage, settings):
+    add_source(db)
+    url = "https://www.nu.ac.bd/uploads/notices/a.pdf"
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=html_with_links(url))
+        router.get(url).respond(301, headers={"location": "/uploads/notices/b.pdf"})
+        router.get("https://www.nu.ac.bd/uploads/notices/b.pdf").respond(200, content=make_pdf("Moved ok"))
+        collect(db, client, storage, settings, NOW)
+        d = db.scalars(select(Document)).one()
+        assert d.status == "fetched" and "Moved ok" in d.text
+        router.get("https://www.nu.ac.bd/loop").respond(302, headers={"location": "/loop"})
+        router.get(NU_URL).respond(200, text=html_with_links("https://www.nu.ac.bd/uploads/notices/c.pdf"))
+        router.get("https://www.nu.ac.bd/uploads/notices/c.pdf").respond(302, headers={"location": "/loop"})
+        collect(db, client, storage, settings, NOW + timedelta(minutes=30))
+    c = db.scalar(select(Document).where(Document.url.endswith("c.pdf")))
+    assert c.status == "error" and "too many redirects" in c.error
+
+
+def test_accept_encoding_identity_sent(db, client, storage, settings):
+    add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        route = router.get(NU_URL).respond(
+            200, text=html_with_links("https://www.nu.ac.bd/uploads/notices/a.pdf")
+        )
+        router.get(url__regex=r".*\.pdf").respond(200, content=make_pdf("x"))
+        collect(db, client, storage, settings, NOW)
+    assert route.calls.last.request.headers["accept-encoding"] == "identity"
 
 
 def test_db_error_on_one_document_isolated(db, client, storage, settings, monkeypatch):

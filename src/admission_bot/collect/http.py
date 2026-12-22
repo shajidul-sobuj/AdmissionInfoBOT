@@ -67,6 +67,7 @@ def make_http_client(
             "User-Agent": USER_AGENT,
             "Accept": "text/html,application/xhtml+xml,application/xml,application/pdf;q=0.9,*/*;q=0.8",
             "Accept-Language": "bn,en;q=0.8",
+            "Accept-Encoding": "identity",  # no compressed bodies: avoids decompression amplification
         },
         timeout=settings.http_timeout_seconds,
         follow_redirects=True,

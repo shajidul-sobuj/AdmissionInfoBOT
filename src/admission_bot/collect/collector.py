@@ -5,7 +5,7 @@ import logging
 from datetime import datetime
 from io import BytesIO
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 from pypdf import PdfReader
@@ -70,17 +70,37 @@ class DownloadTooLarge(Exception):
     pass
 
 
-def _get_capped(client: httpx.Client, url: str, settings: Settings) -> tuple[bytes, httpx.Response]:
-    """GET with streaming; aborts once the decompressed body exceeds settings.max_download_bytes."""
+class RedirectBlocked(Exception):
+    pass
+
+
+MAX_REDIRECTS = 5
+
+
+def _get_capped(
+    client: httpx.Client, url: str, settings: Settings, source_url: str, cfg: dict[str, Any]
+) -> tuple[bytes, httpx.Response]:
+    """GET with streaming; aborts once the decompressed body exceeds settings.max_download_bytes.
+
+    Redirects are followed manually (max 5 hops); every hop must pass host_allowed, so an offsite
+    host is never requested.
+    """
     limit = settings.max_download_bytes
-    with client.stream("GET", url) as resp:
-        resp.raise_for_status()
-        buf = bytearray()
-        for chunk in resp.iter_bytes():
-            buf += chunk
-            if len(buf) > limit:
-                raise DownloadTooLarge(f"download exceeds {limit} bytes: {url}")
-        return bytes(buf), resp
+    for _ in range(MAX_REDIRECTS + 1):
+        with client.stream("GET", url, follow_redirects=False) as resp:
+            if resp.is_redirect and resp.headers.get("location"):
+                url = urljoin(str(resp.url), resp.headers["location"])
+                if not host_allowed(url, source_url, cfg):
+                    raise RedirectBlocked(f"redirect to disallowed host: {urlsplit(url).hostname}")
+                continue
+            resp.raise_for_status()
+            buf = bytearray()
+            for chunk in resp.iter_bytes():
+                buf += chunk
+                if len(buf) > limit:
+                    raise DownloadTooLarge(f"download exceeds {limit} bytes: {url}")
+            return bytes(buf), resp
+    raise RedirectBlocked(f"too many redirects (> {MAX_REDIRECTS})")
 
 
 def _decode(content: bytes, resp: httpx.Response) -> str:
@@ -93,7 +113,7 @@ def _is_pdf(url: str, resp: httpx.Response, content: bytes) -> bool:
 
 
 def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings: Settings) -> None:
-    content, resp = _get_capped(client, doc.url, settings)
+    content, resp = _get_capped(client, doc.url, settings, doc.source.url, doc.source.parser_config or {})
     if _is_pdf(doc.url, resp, content):
         doc.storage_path = storage.put(f"{doc.source_id}/{doc.content_hash}.pdf", content, "application/pdf")
         doc.text = strip_nul(extract_pdf_text(content))
@@ -143,7 +163,7 @@ def _discover(
 ) -> tuple[list[FoundLink], list[str] | None]:
     """Candidate links of a source; for page_watch also the full current lines to persist after success."""
     cfg = source.parser_config or {}
-    content, resp = _get_capped(client, source.url, settings)
+    content, resp = _get_capped(client, source.url, settings, source.url, {})
     if source.kind == "rss":
         if not rss_has_entries(content):
             raise NoLinksError("feed has no entries")
