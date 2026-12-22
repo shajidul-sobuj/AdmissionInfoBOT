@@ -83,10 +83,8 @@ def result(**kw) -> ExtractionResult:
 
 def add_doc(db: Session, source_name="DU", title="Admission notice", text=BODY, **kw) -> Document:
     src = db.scalar(select(Source).where(Source.name == source_name))
-    kw.setdefault(
-        "url",
-        f"{src.url}{title.replace(' ', '-')}-{db.scalar(select(Document.id).order_by(Document.id.desc())) or 0}",
-    )
+    last_id = db.scalar(select(Document.id).order_by(Document.id.desc())) or 0
+    kw.setdefault("url", f"{src.url}{title.replace(' ', '-')}-{last_id}")
     doc = Document(
         source_id=src.id, institution_id=src.institution_id, title=title, text=text,
         content_hash=kw["url"][-60:].ljust(64, "x"), tier=src.tier, status="fetched", **{
