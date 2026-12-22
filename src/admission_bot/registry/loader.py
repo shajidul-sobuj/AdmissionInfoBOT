@@ -14,6 +14,7 @@ from admission_bot.text import normalize
 
 DEFAULT_SEED = Path(__file__).with_name("seed.yaml")
 
+OTHER_SLUG = "other"
 _ASCII_ALIAS = re.compile(r"[ -~]+")
 
 
@@ -92,7 +93,11 @@ def resolve_institution(session: Session, name: str) -> Institution | None:
         return None
     best: tuple[tuple[int, int, int, str], Institution] | None = None
     for inst in session.scalars(select(Institution).where(Institution.active.is_(True))):
-        aliases = [a for a in (inst.aliases or []) if a] + [inst.name_bn, inst.name_en]
+        if inst.slug == OTHER_SLUG:  # fallback only; never matched by text
+            continue
+        aliases = [a for a in (inst.aliases or []) if a]
+        if not aliases:  # names are only match strings when no explicit aliases exist
+            aliases = [inst.name_bn, inst.name_en]
         norm = [normalize(a) for a in aliases if a]
         hits = [a for a in norm if a and _alias_matches(a, text)]
         if not hits:

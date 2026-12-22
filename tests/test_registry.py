@@ -131,3 +131,15 @@ def test_resolve_tie_is_deterministic(db: Session) -> None:
 def test_resolve_unknown_returns_none(seeded: Session) -> None:
     assert resolve_institution(seeded, "Hogwarts") is None
     assert resolve_institution(seeded, "") is None
+
+
+def test_resolve_never_matches_other(seeded: Session) -> None:
+    assert resolve_institution(seeded, "DU admission, other units").slug == "du"
+    assert resolve_institution(seeded, "অন্যান্য বিশ্ববিদ্যালয়ের ভর্তি") is None
+    assert resolve_institution(seeded, "other") is None
+
+
+def test_resolve_generic_medical_words_do_not_outrank(seeded: Session) -> None:
+    assert resolve_institution(seeded, "CU medical centre notice").slug == "cu"
+    assert resolve_institution(seeded, "ঢাবি মেডিকেল সেন্টার").slug == "du"
+    assert resolve_institution(seeded, "এমবিবিএস ভর্তি পরীক্ষার ফল").slug == "medical"
