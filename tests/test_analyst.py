@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from admission_bot.analyze.analyst import analyze
+from admission_bot.analyze.analyst import analyze, has_non_date_words, is_official_host
 from admission_bot.analyze.llm import (
     AllProvidersFailed,
     FakeProvider,
@@ -473,3 +473,158 @@ def test_router_quota_plus_unsupported_pdf_waits_for_next_run(world, settings, s
     stats = analyze(world, LLMRouter([gemini, groq], 15), storage, client, settings, TODAY)
     world.refresh(doc)
     assert doc.status == "fetched" and stats["quota_exhausted"] is True
+
+
+def test_t2_link_verbatim_in_news_only_is_unverified(world, settings, storage, client):
+    link = "https://apply.example.org/form"
+    doc = add_doc(world, source_name="News", text=f"{BODY} Apply at {link}")
+    res = result(official_notice_url=OFFICIAL_URL, links=Links(apply=link))
+    with respx.mock:
+        respx.get(OFFICIAL_URL).mock(
+            return_value=httpx.Response(200, content=f"<html><body>{BODY}</body></html>".encode())
+        )
+        run(world, [res], settings, storage, client)
+    ex = extraction_of(world, doc)
+    assert ex.confirmed_official
+    assert "link_unverified" in ex.validation_problems and not ex.publishable
+
+
+def test_t2_link_in_fetched_official_page_is_verified(world, settings, storage, client):
+    link = "https://apply.example.org/form"
+    doc = add_doc(world, source_name="News", text=BODY)
+    res = result(official_notice_url=OFFICIAL_URL, links=Links(apply=link))
+    with respx.mock:
+        respx.get(OFFICIAL_URL).mock(
+            return_value=httpx.Response(
+                200, content=f"<html><body>{BODY} Apply at {link}.</body></html>".encode()
+            )
+        )
+        run(world, [res], settings, storage, client)
+    ex = extraction_of(world, doc)
+    assert ex.confirmed_official and ex.validation_problems == [] and ex.publishable
+
+
+def test_link_token_match_rejects_substring(world, settings, storage, client):
+    d1 = add_doc(
+        world,
+        text=f"{BODY} See http://a.com.evil and http://a.com/other",
+        title="Admission notice a",
+    )
+    d2 = add_doc(
+        world,
+        text=f"{BODY} Apply at (https://apply.example.org/form).",
+        title="Admission notice b",
+    )
+    run(
+        world,
+        [result(links=Links(apply="http://a.com")), result(links=Links(apply="https://apply.example.org/form"))],
+        settings, storage, client,
+    )  # fmt: skip
+    ex1, ex2 = extraction_of(world, d1), extraction_of(world, d2)
+    assert "link_unverified" in ex1.validation_problems and not ex1.publishable
+    assert ex2.validation_problems == [] and ex2.publishable
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "https://www.du.ac.bd\\@evil.com/notice",
+        "https://www.du.ac.bd\\notice",
+        "https://www.du.ac.bd/no tice",
+        " https://www.du.ac.bd/notice",
+        "https://www.du.ac.bd/\tnotice",
+        "https://www.du.ac.bd/\nnotice",
+        "https://www.du.ac.bd/\x00notice",
+        "https://www.du.ac.bd/\x1fnotice",
+        "https://www.du.ac.bd/\x7fnotice",
+        "https://www.du.ac.bd@evil.com/notice",
+        "https://user:pass@www.du.ac.bd/notice",
+    ],
+)
+def test_malformed_urls_rejected_before_host_check(world, settings, storage, client, bad_url):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    assert not is_official_host(bad_url, du)
+    doc = add_doc(world, text=f"{BODY} {bad_url}")
+    run(world, [result(links=Links(apply=bad_url))], settings, storage, client)
+    ex = extraction_of(world, doc)
+    assert "link_unverified" in ex.validation_problems and not ex.publishable
+
+
+def test_verified_url_rebuilt_from_parsed_parts(world, settings, storage, client):
+    d1 = add_doc(world, title="Admission notice a")
+    d2 = add_doc(world, source_name="News", title="Admission notice b")
+    with respx.mock:
+        route = respx.get("https://www.du.ac.bd/notice/42").mock(
+            return_value=httpx.Response(200, content=f"<html><body>{BODY}</body></html>".encode())
+        )
+        run(
+            world,
+            [
+                result(links=Links(apply="HTTPS://WWW.DU.AC.BD./apply")),
+                result(official_notice_url="HTTPS://WWW.DU.AC.BD./notice/42"),
+            ],
+            settings, storage, client,
+        )  # fmt: skip
+    assert route.called
+    ex1, ex2 = extraction_of(world, d1), extraction_of(world, d2)
+    assert ex1.publishable and ex1.raw["links"]["apply"] == "https://www.du.ac.bd/apply"
+    assert ex2.publishable and ex2.raw["official_notice_url"] == "https://www.du.ac.bd/notice/42"
+
+
+def test_official_notice_url_checked_like_other_links(world, settings, storage, client):
+    d1 = add_doc(world, title="Admission notice a")
+    d2 = add_doc(world, title="Admission notice b")
+    d3 = add_doc(world, source_name="News", title="Admission notice c")
+    run(
+        world,
+        [
+            result(official_notice_url="https://evil.example.com/notice"),
+            result(official_notice_url="javascript:alert(1)"),
+            result(official_notice_url="https://evil.example.com/notice"),
+        ],
+        settings, storage, client,
+    )  # fmt: skip
+    for doc in (d1, d2, d3):
+        ex = extraction_of(world, doc)
+        assert "link_unverified" in ex.validation_problems and not ex.publishable
+
+
+def test_bare_date_includes_weekdays_and_time_words(world, settings, storage, client):
+    for bare in [
+        "রবিবার ২৪ জানুয়ারি ২০২৭ সকাল ১০টা",
+        "শুক্রবার ২৪শে জানুয়ারি ২০২৭ বিকাল ৪:৩০ ঘটিকা",
+        "Sunday, 24 January 2027 at 10:00 a.m.",
+        "Monday 24 Jan 2027 5:30 pm",
+    ]:
+        assert not has_non_date_words(bare), f"expected bare date: {bare}"
+    for descriptive in [
+        "আবেদনের শেষ তারিখ রবিবার ২৪ জানুয়ারি ২০২৭ সকাল ১০টা",
+        "Exam on Sunday 24 January 2027 at 10:00 am",
+    ]:
+        assert has_non_date_words(descriptive), f"expected non-date words: {descriptive}"
+
+    bn_bare = "রবিবার ২৪ জানুয়ারি ২০২৭ সকাল ১০টা"
+    bn_body = f"University of Dhaka admission notice 2026-27. {bn_bare}."
+    fact = ExtractedFact(
+        event_type="exam", date=date(2027, 1, 24), evidence=bn_bare, display_bn="পরীক্ষা"
+    )
+    res = result(facts=[fact], official_notice_url=OFFICIAL_URL)
+    doc, route = _news_confirm(
+        world, settings, storage, client, OFFICIAL_URL, f"<html><body>{bn_body}</body></html>",
+        res, text=bn_body,
+    )  # fmt: skip
+    assert not route.called
+    assert not extraction_of(world, doc).confirmed_official
+
+
+def test_deferred_leaves_doc_fetched_and_continues_to_next_doc(world, settings, storage, client):
+    key = storage.put("1/scan.pdf", b"%PDF-1.4 fake", "application/pdf")
+    pdf_doc = add_doc(world, text="", storage_path=key, title="ভর্তি বিজ্ঞপ্তি")
+    text_doc = add_doc(world, title="Admission notice text")
+    gemini = FakeProvider([QuotaExhausted("429")], name="gemini")
+    groq = FakeProvider([UnsupportedInput("text only"), result()], name="groq")
+    stats = analyze(world, LLMRouter([gemini, groq], 15), storage, client, settings, TODAY)
+    world.refresh(pdf_doc), world.refresh(text_doc)
+    assert pdf_doc.status == "fetched"
+    assert text_doc.status == "analyzed" and extraction_of(world, text_doc).publishable
+    assert stats["analyzed"] == 1 and stats["processed"] == 1 and stats["quota_exhausted"] is True

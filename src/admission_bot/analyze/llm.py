@@ -18,6 +18,10 @@ class QuotaExhausted(Exception):
     """A provider's quota (HTTP 429) or the per-run call cap is used up."""
 
 
+class Deferred(QuotaExhausted):
+    """Capable providers are exhausted for this input; other providers may still handle other docs."""
+
+
 class UnsupportedInput(Exception):
     """The provider cannot handle this kind of input (e.g. PDF-only on a text model)."""
 
@@ -158,9 +162,11 @@ class LLMRouter:
                 hard_errors += 1
                 errors.append(f"{provider.name}: {type(e).__name__}: {str(e)[:150]}")
                 log.warning("LLM provider %s failed: %s", provider.name, type(e).__name__)
-        # Quota somewhere and the rest merely cannot take this input: wait for the next run.
-        if capped or not errors or (self._exhausted and not hard_errors):
+        # Quota somewhere and the rest merely cannot take this input: defer this doc for the next run.
+        if capped or not errors:
             raise QuotaExhausted("LLM call cap reached" if capped else "all LLM providers exhausted")
+        if self._exhausted and not hard_errors:
+            raise Deferred("all capable LLM providers exhausted")
         raise AllProvidersFailed("; ".join(errors))
 
 

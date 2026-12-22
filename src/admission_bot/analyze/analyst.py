@@ -8,7 +8,7 @@ import re
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from pydantic import ValidationError
@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from admission_bot.analyze.evidence import check_evidence
-from admission_bot.analyze.llm import AllProvidersFailed, LLMRouter, QuotaExhausted
+from admission_bot.analyze.llm import AllProvidersFailed, Deferred, LLMRouter, QuotaExhausted
 from admission_bot.analyze.schema import ExtractedFact, ExtractionResult
 from admission_bot.analyze.validate import validate_extraction
 from admission_bot.collect.collector import (
@@ -45,17 +45,92 @@ from admission_bot.text import BN_MONTH_VARIANTS, EN_MONTHS, looks_admission_rel
 log = logging.getLogger(__name__)
 
 SESSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}$")
-_DATE_WORDS = {n for m in EN_MONTHS for n in (m, m[:3])} | {"sept"}
-_DATE_WORDS |= {normalize(v) for vs in BN_MONTH_VARIANTS.values() for v in vs}
+_EN_WEEKDAYS = {
+    "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+    "sun", "mon", "tue", "tues", "wed", "weds", "thu", "thur", "thurs", "fri", "sat",
+}  # fmt: skip
+_BN_WEEKDAYS = {
+    "শনিবার", "রবিবার", "রোববার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার",
+    "শনি", "রবি", "সোম", "মঙ্গল", "বুধ", "বৃহস্পতি", "শুক্র", "বার", "রোজ",
+}  # fmt: skip
+_TIME_WORDS = {
+    "am", "pm", "hr", "hrs", "hour", "hours", "min", "mins", "minute", "minutes",
+    "sec", "secs", "second", "seconds", "time", "noon", "midnight",
+    "morning", "afternoon", "evening", "night", "bst", "gmt", "utc", "clock",
+    "st", "nd", "rd", "th",
+    "টা", "টায়", "ঘটিকা", "ঘটিকায়", "ঘণ্টা", "ঘন্টা", "মিনিট", "মিনিটে", "সেকেন্ড",
+    "সময়", "সময়ে", "তারিখ", "তারিখে", "সাল", "সালে", "খ্রিস্টাব্দ", "খ্রি", "ইং",
+    "সকাল", "সকালে", "দুপুর", "দুপুরে", "বিকাল", "বিকালে", "বিকেল", "বিকেলে",
+    "সন্ধ্যা", "সন্ধ্যায়", "রাত", "রাতে", "রাত্রি", "রাত্রিতে", "ভোর", "ভোরে",
+    "পূর্বাহ্ণ", "পূর্বাহ্ন", "পূর্বাহ্ণে", "পূর্বাহ্নে",
+    "অপরাহ্ণ", "অপরাহ্ন", "অপরাহ্ণে", "অপরাহ্নে", "মধ্যাহ্ন", "মধ্যাহ্ণ", "মধ্যাহ্নে",
+    "থেকে", "হতে", "হইতে", "পর্যন্ত", "নাগাদ", "লা", "রা", "ঠা", "শে", "ই", "তম",
+}  # fmt: skip
+_DATE_WORDS = {n for m in EN_MONTHS for n in (m, m[:3])} | {"sept"} | _EN_WEEKDAYS
+_DATE_WORDS |= {
+    normalize(v + s) for vs in BN_MONTH_VARIANTS.values() for v in vs for s in ("", "তে", "র", "ের")
+}
+_DATE_WORDS |= {normalize(w + s) for w in _BN_WEEKDAYS for s in ("", "ে")}
+_DATE_WORDS |= {normalize(w) for w in _TIME_WORDS}
 _FILLER = {"on", "of", "the", "in", "at", "by", "to", "from", "date", "dated"}
 _WORD = re.compile(r"[^\W\d_]+(?:[\u0980-\u09ff]*)", re.UNICODE)
+_AM_PM_RE = re.compile(r"(?<![a-z])([ap])\.m\.?(?![a-z])")
+_OCLOCK_RE = re.compile(r"\bo['’]?clock\b")
+_URL_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9+.\-_=/])https?://[^\s<>\"'{}|^`]+", re.IGNORECASE)
+_CLOSE_PAIR = {")": "(", "]": "[", "}": "{"}
+
+
+def _clean_url(url: str | None) -> str | None:
+    """Validate an http(s) URL before any host check and return it rebuilt from parsed parts."""
+    if not url:
+        return None
+    if any(c == "\\" or c.isspace() or ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F for c in url):
+        return None
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https"):
+        return None
+    if "@" in parts.netloc or parts.username is not None or parts.password is not None:
+        return None
+    host = (parts.hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+    host_part = f"[{host}]" if ":" in host else host
+    netloc = f"{host_part}:{port}" if port is not None else host_part
+    return urlunsplit((scheme, netloc, parts.path, parts.query, parts.fragment))
+
+
+def _url_key(clean_url: str) -> tuple[str, str, str, str, str]:
+    parts = urlsplit(clean_url)
+    return (parts.scheme, parts.netloc, parts.path or "/", parts.query, parts.fragment)
+
+
+def _extract_url_keys(text: str | None) -> set[tuple[str, str, str, str, str]]:
+    if not text:
+        return set()
+    found: set[tuple[str, str, str, str, str]] = set()
+    for m in _URL_TOKEN_RE.finditer(text):
+        tok = m.group(0)
+        while tok and (
+            tok[-1] in ".,;:!?।"
+            or (tok[-1] in _CLOSE_PAIR and tok.count(tok[-1]) > tok.count(_CLOSE_PAIR[tok[-1]]))
+        ):
+            tok = tok[:-1]
+        clean = _clean_url(tok)
+        if clean:
+            found.add(_url_key(clean))
+    return found
 
 
 def _host(url: str | None) -> str:
-    try:
-        return (urlsplit(url or "").hostname or "").lower().rstrip(".")
-    except ValueError:
+    clean = _clean_url(url)
+    if not clean:
         return ""
+    return (urlsplit(clean).hostname or "").lower().rstrip(".")
 
 
 def _under(host: str, base: str) -> bool:
@@ -67,11 +142,8 @@ def is_official_host(url: str, institution: Institution | None) -> bool:
 
     An unresolved / `other` institution has no official hosts, so nothing is ever official for it.
     """
-    parts = urlsplit(url or "")
     host = _host(url)
-    if parts.scheme not in ("http", "https") or not host:
-        return False
-    if institution is None or institution.slug == OTHER_SLUG:
+    if not host or institution is None or institution.slug == OTHER_SLUG:
         return False
     own = _host(institution.official_url)
     if own and _registrable(host) == _registrable(own):
@@ -81,7 +153,8 @@ def is_official_host(url: str, institution: Institution | None) -> bool:
 
 def has_non_date_words(evidence: str) -> bool:
     """False for a bare date: the evidence must say what the date is for."""
-    words = _WORD.findall(normalize(evidence))
+    text = _OCLOCK_RE.sub("clock", _AM_PM_RE.sub(r"\1m", normalize(evidence)))
+    words = _WORD.findall(text)
     return any(w not in _DATE_WORDS and w not in _FILLER for w in words)
 
 
@@ -103,7 +176,7 @@ def _confirmed_by_official(
 ) -> tuple[bool, str | None]:  # fmt: skip
     """(confirmed, official page text). Strict: right institution's host, page names it, facts say more
     than a bare date and every fact's evidence is found in the official text."""
-    url = result.official_notice_url
+    url = _clean_url(result.official_notice_url)
     if not url or not result.facts or not is_official_host(url, institution):
         return False, None
     if not all(has_non_date_words(f.evidence) for f in result.facts):
@@ -112,21 +185,32 @@ def _confirmed_by_official(
     if not text:
         return False, None
     if resolve_institution(session, text) != institution:
-        return False, text
+        return False, None
     return all(not check_evidence(f, text) for f in result.facts), text
 
 
 def _links_unverified(result: ExtractionResult, inst: Institution | None, *sources: str | None) -> bool:
-    for url in result.links.model_dump().values():
-        if not url:
-            continue
-        if urlsplit(url).scheme not in ("http", "https"):
-            return True
-        if is_official_host(url, inst):
-            continue
-        if not any(src and url in src for src in sources):
-            return True
-    return False
+    source_urls: set[tuple[str, str, str, str, str]] = set()
+    for src in sources:
+        source_urls |= _extract_url_keys(src)
+    unverified = False
+
+    def check(url: str | None) -> str | None:
+        nonlocal unverified
+        if url is None or url == "":
+            return url
+        clean = _clean_url(url)
+        if not clean:
+            unverified = True
+            return url
+        if not is_official_host(clean, inst) and _url_key(clean) not in source_urls:
+            unverified = True
+        return clean
+
+    result.official_notice_url = check(result.official_notice_url)
+    for field in ("apply", "admit", "result", "official"):
+        setattr(result.links, field, check(getattr(result.links, field)))
+    return unverified
 
 
 def _resolve_institution(session: Session, doc: Document, result: ExtractionResult) -> Institution | None:
@@ -259,7 +343,8 @@ def _process(
         and result.confidence >= settings.auto_post_min_confidence
     ):
         confirmed, official_text = _confirmed_by_official(session, result, inst, client, settings)
-    if result.is_admission_notice and _links_unverified(result, inst, doc.text, doc.title, official_text):
+    link_sources = (doc.text, doc.title) if doc.tier == 1 else (official_text,)
+    if result.is_admission_notice and _links_unverified(result, inst, *link_sources):
         problems.append("link_unverified")
 
     cycle = None
@@ -320,6 +405,11 @@ def analyze(
             with session.begin_nested():  # one bad document must not roll back the run
                 _process(session, doc, router, storage, client, settings, today, stats)
             stats["processed"] += 1
+        except Deferred:
+            stats.clear(), stats.update(before)
+            stats["quota_exhausted"] = True
+            session.rollback()
+            continue
         except QuotaExhausted:
             stats.clear(), stats.update(before)
             stats["quota_exhausted"] = True

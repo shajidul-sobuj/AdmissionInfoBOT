@@ -9,6 +9,7 @@ from pydantic import SecretStr, ValidationError
 
 from admission_bot.analyze.llm import (
     AllProvidersFailed,
+    Deferred,
     FakeProvider,
     GeminiProvider,
     GroqProvider,
@@ -179,6 +180,33 @@ def test_router_skips_unsupported_input_without_spending_a_call():
     router = LLMRouter([Stub(), b], max_calls=1)
     assert router.extract(None, b"%PDF").confidence == 0.9
     assert router.calls_used == 1
+
+
+def test_router_raises_deferred_when_exhausted_plus_unsupported():
+    assert issubclass(Deferred, QuotaExhausted)
+    gemini = FakeProvider([QuotaExhausted("429")], name="gemini")
+    groq = FakeProvider([UnsupportedInput("text only"), make_result()], name="groq")
+    router = LLMRouter([gemini, groq], max_calls=10)
+    with pytest.raises(Deferred):
+        router.extract(None, b"%PDF")
+    # Remaining text-capable provider is still usable on the next document.
+    assert router.extract("notice text", None).title_bn == "শিরোনাম"
+    assert (gemini.calls, groq.calls) == (1, 2)
+
+
+def test_router_raises_plain_quota_exhausted_when_all_exhausted_or_capped():
+    a = FakeProvider([QuotaExhausted("429")], name="a")
+    b = FakeProvider([QuotaExhausted("429")], name="b")
+    with pytest.raises(QuotaExhausted) as ei:
+        LLMRouter([a, b], max_calls=10).extract("t", None)
+    assert type(ei.value) is QuotaExhausted
+
+    c = FakeProvider([make_result()], name="c")
+    router = LLMRouter([c], max_calls=1)
+    router.extract("1", None)
+    with pytest.raises(QuotaExhausted) as ei2:
+        router.extract("2", None)
+    assert type(ei2.value) is QuotaExhausted
 
 
 # ---- gemini -----------------------------------------------------------------
