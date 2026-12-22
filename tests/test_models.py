@@ -166,3 +166,64 @@ def test_make_engine_disables_prepared_statements_for_postgres(monkeypatch):
     session_mod.make_engine("postgresql://user:pass@pooler.supabase.com:6543/postgres")
     assert calls[0][0].startswith("postgresql+psycopg://")
     assert calls[0][1]["connect_args"] == {"prepare_threshold": None}
+
+
+def test_migration_0003_admin_rpc_sql(monkeypatch):
+    """Verify migration 0003 SQL definitions and grants.
+
+    PL/pgSQL is skipped on SQLite and verified on Supabase by the owner.
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0003", ROOT / "alembic/versions/0003_admin_rpc.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    assert mig.revision == "0003" and mig.down_revision == "0002"
+
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s)), raising=False)
+    mig._create_rpc()
+    joined = "\n".join(sql).lower()
+
+    for fn in ("admin_decide_post", "admin_decide_change", "admin_set_setting"):
+        create_stmt = next(s.lower() for s in sql if f"function public.{fn}(" in s.lower())
+        assert "security definer" in create_stmt
+        assert "set search_path = public" in create_stmt
+        assert "if not public.is_admin() then" in create_stmt
+        assert "raise exception 'forbidden'" in create_stmt
+        assert f"revoke all on function public.{fn}(" in joined
+        assert "from public, anon" in joined
+        assert f"grant execute on function public.{fn}(" in joined
+
+    # Service-role-only bot_decide_post for Telegram webhook (Step 4).
+    bot_stmt = next(s.lower() for s in sql if "function public.bot_decide_post(" in s.lower())
+    assert "security definer" in bot_stmt and "set search_path = public" in bot_stmt
+    assert "is_admin()" not in bot_stmt
+    assert "revoke all on function public.bot_decide_post(" in joined
+    assert "from public, anon, authenticated" in joined
+    assert "to service_role" in joined
+
+    # Key semantics in admin_decide_post and admin_decide_change.
+    post_fn = next(s.lower() for s in sql if "function public.admin_decide_post(" in s.lower())
+    assert "pending_approval" in post_fn and "scheduled_for = now()" in post_fn
+    assert "set public = true" in post_fn
+
+    change_fn = next(s.lower() for s in sql if "function public.admin_decide_change(" in s.lower())
+    assert "status = 'applied'" in change_fn
+    assert "key_date = coalesce(" in change_fn
+    assert "verification = 'admin_approved'" in change_fn
+    for col in (
+        "application_fee_bn", "eligibility_bn", "exam_pattern_bn",
+        "apply_url", "admit_url", "result_url",
+    ):  # fmt: skip
+        assert col in change_fn
+
+    setting_fn = next(s.lower() for s in sql if "function public.admin_set_setting(" in s.lower())
+    assert "on conflict (key) do update" in setting_fn
+
+    drop_sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: drop_sql.append(str(s)), raising=False)
+    mig._drop_rpc()
+    drop_joined = "\n".join(drop_sql).lower()
+    for fn in ("admin_decide_post", "bot_decide_post", "admin_decide_change", "admin_set_setting"):
+        assert f"drop function if exists public.{fn}(" in drop_joined
