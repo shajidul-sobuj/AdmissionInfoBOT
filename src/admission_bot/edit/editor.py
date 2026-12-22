@@ -2,6 +2,7 @@
 
 import logging
 import re
+import unicodedata
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -50,16 +51,24 @@ _URL_OR_DOMAIN_RE = re.compile(
 )
 _HANDLE_RE = re.compile(r"@[A-Za-z0-9_]+")
 _PHONE_TEN_RE = re.compile(r"(?<!\d)\d{10,}(?!\d)")
+_SEP = r"\D{0,3}"  # any short run of separators (spaces, dashes incl. Unicode, dots, slashes, brackets)
 _PHONE_BD_RE = re.compile(
-    r"(?:\+\s*880[\s\-().]*0?1[3-9](?:[\s\-().]*\d){8}"
-    r"|(?<!\d)01[3-9](?:[\s\-().]*\d){8}(?!\d)"
+    rf"(?:\+{_SEP}880{_SEP}0?1[3-9](?:{_SEP}\d){{8}}"
+    rf"|(?<!\d)01[3-9](?:{_SEP}\d){{8}}(?!\d)"
     r"|\+\s*880(?:\D*\d){6,})"
 )
+_ZERO_WIDTH_RE = re.compile("[\u200b-\u200d\u2060\ufeff]")
+
+
+def _canon(value: str) -> str:
+    """NFKC + drop zero-width chars so look-alike or hidden characters cannot dodge the checks."""
+    return _ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFKC", value))
 
 
 def _text_is_unsafe(value: str | None) -> bool:
     if not value:
         return False
+    value = _canon(value)
     if _URL_OR_DOMAIN_RE.search(value) or _HANDLE_RE.search(value):
         return True
     ascii_digits = to_ascii_digits(value)
@@ -72,6 +81,7 @@ def _has_unsafe_text(result: ExtractionResult) -> bool:
     for fact in result.facts:
         fields.append(fact.display_bn)
         fields.append(fact.time_text)
+        fields.append(fact.unit)
     return any(_text_is_unsafe(v) for v in fields)
 
 
@@ -580,6 +590,8 @@ def _apply_cycle_fields(
                         status="pending",
                     )
                     stats["changes_pending"] += 1
+                if "link_conflict" not in conflict_reasons:
+                    conflict_reasons.append("link_conflict")  # never auto-post a rejected link
 
     pending_added = 0
     for res_attr, cycle_attr in _PROFILE_FIELDS:

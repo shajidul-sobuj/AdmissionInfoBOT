@@ -47,14 +47,22 @@ def world(db: Session):
     db.add(AdmissionCycle(institution_id=nsu.id, session="2026-27", active=True))
     db.add(
         Source(
-            name="DU", url="https://www.du.ac.bd/n", kind="html", tier=1,
-            institution_id=du.id, baseline_done=True,
+            name="DU",
+            url="https://www.du.ac.bd/n",
+            kind="html",
+            tier=1,
+            institution_id=du.id,
+            baseline_done=True,
         )
     )
     db.add(
         Source(
-            name="NSU", url="https://www.northsouth.edu/n", kind="html", tier=1,
-            institution_id=nsu.id, baseline_done=True,
+            name="NSU",
+            url="https://www.northsouth.edu/n",
+            kind="html",
+            tier=1,
+            institution_id=nsu.id,
+            baseline_done=True,
         )
     )
     db.add(Source(name="News", url="https://news.example.com/", kind="rss", tier=2, baseline_done=True))
@@ -229,8 +237,11 @@ def test_newer_official_date_supersedes_and_posts_date_change(world, settings):
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="Ka", date=date(2027, 2, 1),
-                    evidence="Exam 1 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="Ka",
+                    date=date(2027, 2, 1),
+                    evidence="Exam 1 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ]
         ),
@@ -244,8 +255,11 @@ def test_newer_official_date_supersedes_and_posts_date_change(world, settings):
             title_bn="পরীক্ষার তারিখ পরিবর্তন",
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="Ka", date=date(2027, 2, 10),
-                    evidence="Exam 10 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="Ka",
+                    date=date(2027, 2, 10),
+                    evidence="Exam 10 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ],
         ),
@@ -302,8 +316,11 @@ def test_t2_conflict_with_official_is_pending(world, settings):
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="", date=date(2027, 2, 1),
-                    evidence="Exam 1 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="",
+                    date=date(2027, 2, 1),
+                    evidence="Exam 1 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ]
         ),
@@ -316,8 +333,11 @@ def test_t2_conflict_with_official_is_pending(world, settings):
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="", date=date(2027, 2, 12),
-                    evidence="Exam 12 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="",
+                    date=date(2027, 2, 12),
+                    evidence="Exam 12 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ]
         ),
@@ -350,8 +370,11 @@ def test_admin_approved_value_never_auto_changed(world, settings):
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="", date=date(2027, 2, 15),
-                    evidence="Exam 15 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="",
+                    date=date(2027, 2, 15),
+                    evidence="Exam 15 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ]
         ),
@@ -374,8 +397,11 @@ def test_low_priority_goes_to_digest_slot(world, settings):
             institution_name="North South University",
             facts=[
                 ExtractedFact(
-                    event_type="application_start", unit="", date=date(2027, 1, 24),
-                    evidence="Application starts 24 January 2027", display_bn="আবেদন শুরু",
+                    event_type="application_start",
+                    unit="",
+                    date=date(2027, 1, 24),
+                    evidence="Application starts 24 January 2027",
+                    display_bn="আবেদন শুরু",
                 )
             ],
             links=Links(),
@@ -437,9 +463,13 @@ def test_official_fact_upgrades_unverified_event(world, settings):
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="application_deadline", unit="", date=date(2027, 1, 24),
-                    end_date=date(2027, 1, 25), time_text="রাত ১১:৫৯",
-                    evidence="Last date 24 January 2027", display_bn="আবেদনের শেষ তারিখ",
+                    event_type="application_deadline",
+                    unit="",
+                    date=date(2027, 1, 24),
+                    end_date=date(2027, 1, 25),
+                    time_text="রাত ১১:৫৯",
+                    evidence="Last date 24 January 2027",
+                    display_bn="আবেদনের শেষ তারিখ",
                 )
             ]
         ),
@@ -459,12 +489,18 @@ def test_two_dates_same_event_type_in_same_notice_are_not_date_change(world, set
     res = make_result(
         facts=[
             ExtractedFact(
-                event_type="exam", unit="", date=date(2027, 2, 1),
-                evidence="Phase 1 exam 1 February 2027", display_bn="১ম ধাপ পরীক্ষা",
+                event_type="exam",
+                unit="",
+                date=date(2027, 2, 1),
+                evidence="Phase 1 exam 1 February 2027",
+                display_bn="১ম ধাপ পরীক্ষা",
             ),
             ExtractedFact(
-                event_type="exam", unit="", date=date(2027, 2, 8),
-                evidence="Phase 2 exam 8 February 2027", display_bn="২য় ধাপ পরীক্ষা",
+                event_type="exam",
+                unit="",
+                date=date(2027, 2, 8),
+                evidence="Phase 2 exam 8 February 2027",
+                display_bn="২য় ধাপ পরীক্ষা",
             ),
         ]
     )
@@ -509,8 +545,11 @@ def test_render_error_rolls_back_only_failing_doc_savepoint(world, settings, mon
             title_bn="OK",
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="Kha", date=date(2027, 2, 5),
-                    evidence="Exam 5 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="Kha",
+                    date=date(2027, 2, 5),
+                    evidence="Exam 5 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ],
         ),
@@ -557,16 +596,23 @@ def test_auto_post_requires_at_least_one_fact(world, settings):
         {
             "facts": [
                 ExtractedFact(
-                    event_type="exam", unit="", date=date(2027, 2, 1),
-                    evidence="Exam 1 February 2027", display_bn="পরীক্ষা t.me/fake",
+                    event_type="exam",
+                    unit="",
+                    date=date(2027, 2, 1),
+                    evidence="Exam 1 February 2027",
+                    display_bn="পরীক্ষা t.me/fake",
                 )
             ]
         },
         {
             "facts": [
                 ExtractedFact(
-                    event_type="exam", unit="", date=date(2027, 2, 1), time_text="কল ০১৮১১২২৩৩৪৪",
-                    evidence="Exam 1 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="",
+                    date=date(2027, 2, 1),
+                    time_text="কল ০১৮১১২২৩৩৪৪",
+                    evidence="Exam 1 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ]
         },
@@ -717,8 +763,11 @@ def test_cycle_link_overwrite_blocked_when_doc_has_conflict_reasons(world, setti
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="", date=date(2027, 2, 9),
-                    evidence="Exam 9 February 2027", display_bn="পরীক্ষা",
+                    event_type="exam",
+                    unit="",
+                    date=date(2027, 2, 9),
+                    evidence="Exam 9 February 2027",
+                    display_bn="পরীক্ষা",
                 )
             ],
             links=Links(apply="https://admission.du.ac.bd/v2-conflict"),
@@ -758,8 +807,11 @@ def test_admin_approved_lock_blocks_undated_and_supersedes_newer_official(world,
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="", date=None,
-                    evidence="Exam date to be announced", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="",
+                    date=None,
+                    evidence="Exam date to be announced",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ]
         ),
@@ -771,8 +823,11 @@ def test_admin_approved_lock_blocks_undated_and_supersedes_newer_official(world,
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="", date=date(2027, 2, 10),
-                    evidence="Exam 10 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="",
+                    date=date(2027, 2, 10),
+                    evidence="Exam 10 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ]
         ),
@@ -804,8 +859,11 @@ def test_recency_unknown_fails_closed(world, settings, t1, t2):
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="", date=date(2027, 2, 1),
-                    evidence="Exam 1 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="",
+                    date=date(2027, 2, 1),
+                    evidence="Exam 1 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ]
         ),
@@ -818,8 +876,11 @@ def test_recency_unknown_fails_closed(world, settings, t1, t2):
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="", date=date(2027, 2, 10),
-                    evidence="Exam 10 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="",
+                    date=date(2027, 2, 10),
+                    evidence="Exam 10 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ]
         ),
@@ -835,3 +896,45 @@ def test_recency_unknown_fails_closed(world, settings, t1, t2):
     assert (ch.old_value, ch.new_value) == ("2027-02-01", "2027-02-10")
     post = world.scalars(select(Post).where(Post.document_id == d2.id)).one()
     assert post.status == "pending_approval" and "recency_unknown" in (post.reason or "")
+
+
+@pytest.mark.parametrize(
+    "fact_kw",
+    [
+        {"unit": "ক t.me/fake"},  # unit is model text too
+        {"display_bn": "কল ০১৭১২​৩৪৫৬৭৮"},  # zero-width space inside a phone number
+        {"display_bn": "ভর্তি example．com"},  # fullwidth dot
+        {"display_bn": "কল 017—1234—5678"},  # em-dash separators
+    ],
+)
+def test_unsafe_text_resists_unit_and_lookalike_bypass(world, settings, fact_kw):
+    base = {"event_type": "exam", "unit": "", "date": date(2027, 2, 1),
+            "evidence": "Exam 1 February 2027", "display_bn": "ভর্তি পরীক্ষা"}  # fmt: skip
+    doc, _ = add_analyzed(world, make_result(facts=[ExtractedFact(**{**base, **fact_kw})]))
+    edit(world, settings, NOW)
+    post = world.scalars(select(Post)).one()
+    assert post.status == "pending_approval" and "summary_unsafe" in (post.reason or "")
+
+
+def test_rejected_link_change_keeps_post_pending(world, settings):
+    t1_time = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+    add_analyzed(
+        world, make_result(links=Links(apply="https://admission.du.ac.bd/v1")),
+        publishable=True, published_at=t1_time,
+    )  # fmt: skip
+    edit(world, settings, NOW)
+    world.execute(Post.__table__.delete())
+    # T2-confirmed doc tries to replace the live link: change is queued, so its post must not auto-publish.
+    add_analyzed(
+        world,
+        make_result(
+            links=Links(apply="https://admission.du.ac.bd/v2-t2"),
+            facts=[ExtractedFact(event_type="exam", unit="", date=date(2027, 2, 1),
+                                 evidence="Exam 1 February 2027", display_bn="ভর্তি পরীক্ষা")],
+        ),
+        source_name="News", publishable=True, confirmed_official=True,
+        published_at=datetime(2026, 12, 21, 10, 0, tzinfo=UTC),
+    )  # fmt: skip
+    edit(world, settings, NOW)
+    post = world.scalars(select(Post)).one()
+    assert post.status == "pending_approval" and "link_conflict" in (post.reason or "")
