@@ -368,11 +368,17 @@ def test_stale_reminder_expires_without_sending(db: Session, settings: Settings)
     db.flush()
 
     p_stale = Post(
-        kind="reminder", text="stale-rem", status="scheduled", scheduled_for=NOW,
+        kind="reminder",
+        text="stale-rem",
+        status="scheduled",
+        scheduled_for=NOW,
         timeline_event_id=ev_past.id,
     )
     p_fresh = Post(
-        kind="reminder", text="fresh-rem", status="scheduled", scheduled_for=NOW,
+        kind="reminder",
+        text="fresh-rem",
+        status="scheduled",
+        scheduled_for=NOW,
         timeline_event_id=ev_today.id,
     )
     db.add_all([p_stale, p_fresh])
@@ -432,3 +438,20 @@ def test_at_most_once_sending_state_and_interrupted_recovery(db: Session, settin
     assert p_stuck.status == "failed"
     assert "interrupted during send" in (p_stuck.error or "")
     assert p_ok.status == "posted" and stats["channel_sent"] == 1 and stats["failed"] == 1
+
+
+def test_timed_out_send_is_not_resent(db: Session, settings: Settings):
+    from telegram.error import TimedOut
+
+    p = add_post(db, text="t", scheduled_for=NOW - timedelta(minutes=1))
+
+    class SlowTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            raise TimedOut()
+
+    publish(db, SlowTelegram(), settings, NOW, dry_run=False)
+    db.refresh(p)
+    assert p.status == "failed" and "may have been delivered" in (p.error or "")
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW, dry_run=False)
+    assert tg.channel_messages == []

@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
-from telegram.error import BadRequest, Forbidden
+from telegram.error import BadRequest, Forbidden, TimedOut
 
 from admission_bot.config import Settings
 from admission_bot.db.models import Post, TimelineEvent
@@ -176,6 +176,13 @@ def publish(
                 post.error = err
                 session.commit()
                 stats["channel_unavailable"] = stats.get("channel_unavailable", 0) + 1
+                break
+            if isinstance(e, TimedOut):  # Telegram may have delivered it: never resend (at-most-once)
+                log.error("send timed out for post %s; may have been delivered", post.id)
+                post.status = "failed"
+                post.error = f"timed out, may have been delivered: {err}"
+                session.commit()
+                stats["failed"] += 1
                 break
             if isinstance(e, BadRequest):  # permanent: Telegram rejected this message
                 log.error("channel rejected post %s: %s", post.id, err)
