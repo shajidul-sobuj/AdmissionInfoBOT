@@ -152,3 +152,16 @@
     - `ed:<id>` answers the callback query and replies with a clickable `${DASHBOARD_URL}/posts?id=<id>` link.
   - Commands: `/pending` (up to 10 pending posts with ids + dashboard links), `/stats` (today's Asia/Dhaka counts + pause status), `/sources` (failing sources with `fail_count > 0`), `/pause` and `/resume` (upsert `settings` key `paused`). No `/post` command.
   - Updated `dashboard/README.md` with the exact `setWebhook` `curl` command and warning that nothing else may call `getUpdates` while the webhook is set.
+
+## Dashboard Step 5 — Checks, Vitest webhook tests, Bangla README, and CI
+- **Commit:** `4c18e06` (`Dashboard Step 5: Vitest webhook tests, Bangla README, and CI job`) on branch `dashboard`
+- **Checks:**
+  - `dashboard`: `npm run lint` clean (0 errors/warnings); `npm run build` passed (16/16 routes, TypeScript strict check passed); `npm test` passed (2 test files, 10 passed, 0 warnings).
+  - CI YAML validated (`yaml.safe_load`: jobs `['lint-and-test', 'dashboard']`).
+  - Python bot: `uv run pytest -q` (362 passed), `uv run ruff check .` clean.
+- **Summary & notes:**
+  - Installed `vitest@^5.1.2` and upgraded `@types/node` to `^22` (required by Vitest 5 peer dependency; keeps `npm ci` clean with zero peer-override flags) and added `"test": "vitest run"` + `dashboard/vitest.config.mts`.
+  - Added `dashboard/app/api/telegram/route.test.ts` (7 tests, mocking `fetch` and `@supabase/supabase-js`): missing/wrong secret → 401, non-admin callback & message ignored with 200, `ap:12` calls `bot_decide_post` with `p_id: 12` + answers callback + removes inline buttons, `rj:12` + idempotent repeat click (`আগেই posted`), `ed:12` sends `${DASHBOARD_URL}/posts?id=12`, `/pause` & `/resume`, and `/pending`.
+  - Added `dashboard/lib/telegram-html.test.ts` (3 tests) covering allowed tags (`b`, `i`, `code`, `http(s)` `a`), XSS/script/`javascript:`/`img onerror` escaping, preserved entities, and auto-closing unclosed tags.
+  - Completed `dashboard/README.md` (Bangla): Vercel import with root directory `dashboard`, full env vars table (public vs server-only), adding owner to `admins` (user creation + SQL), Supabase Auth redirect URL `<DASHBOARD_URL>/auth/callback`, `setWebhook` `curl` command + `getUpdates` warning, and local check commands.
+  - Added `dashboard` job to `.github/workflows/ci.yml` (`working-directory: dashboard`: Node 22, `npm ci`, `npm run lint`, `npm run build`, `npm test`).
