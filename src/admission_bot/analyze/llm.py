@@ -78,7 +78,8 @@ class GeminiProvider:
 
             client = genai.Client(
                 api_key=api_key,
-                http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
+                # google-genai 3.x defaults to v1, where "-latest" aliases are not served
+                http_options=types.HttpOptions(api_version="v1beta", timeout=GEMINI_TIMEOUT_MS),
             )
         self._client = client
         self._model = model
