@@ -73,3 +73,15 @@ def test_no_session_is_fine():
 def test_end_date_checked_and_reasons_deduped():
     r = result(f(date(2027, 1, 1), end=date(2027, 1, 2)), f(date(2027, 1, 3)))
     assert validate_extraction(r, inst(), ["2026-27"], TODAY) == ["stale_date"]
+
+
+def test_other_fallback_institution_is_unknown():
+    other = inst()
+    other.slug = "other"
+    assert validate_extraction(result(f(date(2027, 2, 1))), other, ["2026-27"], TODAY) == [
+        "unknown_institution"
+    ]
+
+
+def test_session_not_active_when_no_active_sessions():
+    assert validate_extraction(result(f(None)), inst(), [], TODAY) == ["session_not_active"]

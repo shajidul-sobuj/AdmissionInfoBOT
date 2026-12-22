@@ -82,17 +82,12 @@ def bn_date(d: date) -> str:
 
 _BN_LETTER = "\u0980-\u09ff"
 _ORDINAL_RE = re.compile(rf"(\d+)\s*(?:শে|ই|লা|রা|ঠা|তম|th|st|nd|rd)(?![a-z{_BN_LETTER}])")
-_SEP = r"\s*[-/.]\s*"
 _RANGE_SEP = r"\s*[-\u2013\u2014]\s*"
-_YEAR_AFTER = r"(?:\s*,?\s*(\d{4})(?!\d))?(?!\s*,?\s*\d{5})"
-
-
-def _day_alt(day: int) -> str:
-    """The day, or a day range ("20-25") that ends or starts on it; never a longer number."""
-    d = rf"0?{day}"
-    return (
-        rf"(?:(?<!\d){d}(?!\d)|(?<!\d)\d{{1,2}}{_RANGE_SEP}{d}(?!\d)|(?<!\d){d}{_RANGE_SEP}\d{{1,2}}(?!\d))"
-    )
+_SEPS = r"[\s,.\-/(')]*"  # what may sit between a date and an adjacent year
+_NO_DIGIT_SEP_BEFORE = r"(?<!\d)(?<!\d[-/.:])"  # not inside a longer number / dotted chain / time
+_NO_DIGIT_SEP_AFTER = r"(?![-/.]\d)(?!\d)"
+_TIME_AFTER = r"(?:[:.]\d\d|\s*(?:am|pm|a\.m|p\.m)(?![a-z])|\s*(?:টা|টায়|ঘটিকা))"
+_BAD = -1  # a malformed digit run (3 or 5+ digits) next to the date: never accept
 
 
 def _month_names(month: int) -> list[str]:
@@ -104,37 +99,96 @@ def _month_names(month: int) -> list[str]:
     return sorted(names, key=len, reverse=True)
 
 
+_ANY_MONTH = "|".join(re.escape(n) for m in range(1, 13) for n in _month_names(m))
+_MONTH_AHEAD = re.compile(rf"\s*(?:{_ANY_MONTH})")
+
+
+def _day_alt(day: int) -> str:
+    """The day, or a day range ("20-25") that ends or starts on it; never part of a longer number
+    (so a session label such as 2026-27 is not read as a range ending on the 27th)."""
+    d = rf"0?{day}"
+    pre = _NO_DIGIT_SEP_BEFORE
+    return rf"(?:{pre}{d}(?!\d)|{pre}\d{{1,2}}{_RANGE_SEP}{d}(?!\d)|{pre}{d}{_RANGE_SEP}\d{{1,2}}(?!\d))"
+
+
+def _year_after(t: str, pos: int) -> int | None:
+    """Year-like token right after `pos`: its value, None if there is none, _BAD if malformed."""
+    m = re.compile(rf"{_SEPS}(\d+)").match(t, pos)
+    if not m:
+        return None
+    run, rest = m.group(1), t[m.end() :]
+    if len(run) == 4:
+        return int(run)
+    if len(run) == 2:
+        if re.match(_TIME_AFTER, rest) or _MONTH_AHEAD.match(rest):
+            return None  # a time of day or the day of a following date
+        return 2000 + int(run)
+    return None if len(run) == 1 else _BAD
+
+
+def _before(t: str, pos: int) -> tuple[str, int]:
+    """What sits right before `pos`: ("year", y), ("day", n), ("bad", 0) or ("none", 0)."""
+    m = re.search(rf"(\d+){_SEPS}$", t[:pos])
+    if not m:
+        return "none", 0
+    run = m.group(1)
+    if len(run) == 4:
+        return "year", int(run)
+    return ("day", int(run)) if len(run) <= 2 else ("bad", 0)
+
+
 def _prepare(text: str) -> str:
-    t = normalize(text)
-    t = re.sub(r"\s*([-/.])\s*", r"\1", t)
-    return _ORDINAL_RE.sub(r"\1", t)
+    return _ORDINAL_RE.sub(r"\1", normalize(text))
 
 
-def date_mentioned(d: date, text: str) -> bool:
-    """True if `text` writes the date `d` (Bangladesh convention: numeric dates are day-month-year).
+def date_reading(d: date, text: str) -> str | None:
+    """How `text` writes the date `d`: "year" (a year is stated and equals d.year), "yearless"
+    (no year-like token adjacent, so it cannot contradict d) or None (not written / contradicted).
 
-    Numbers are matched on digit boundaries (``4 Jan`` is not in ``24 Jan``), and when the text
-    states a year it must equal ``d.year`` (2-digit years mean 20YY). A year-less "24 January"
-    cannot contradict ``d`` and is accepted.
+    Bangladesh convention: numeric dates are day-month-year (2-digit years mean 20YY). Numbers are
+    matched on digit boundaries (``4 Jan`` is not in ``24 Jan``).
     """
     t = _prepare(text)
     day, mm, yyyy, yy = d.day, d.month, d.year, d.year % 100
-    dd, mon = rf"0?{day}", rf"0?{mm}"
-    numeric = rf"(?<!\d){dd}[-/.]{mon}[-/.](?:{yyyy}|{yy:02d})(?!\d)"
-    iso = rf"(?<!\d){yyyy}-{mm:02d}-{day:02d}(?!\d)"
+    pre, post = _NO_DIGIT_SEP_BEFORE, _NO_DIGIT_SEP_AFTER
+    sep = r"\s*[-/.]\s*"
+    numeric = rf"{pre}0?{day}{sep}0?{mm}{sep}(?:{yyyy}|{yy:02d}){post}"
+    iso = rf"{pre}{yyyy}-{mm:02d}-{day:02d}{post}"
     if re.search(numeric, t) or re.search(iso, t):
-        return True
+        return "year"
+
     names = "|".join(re.escape(n) for n in _month_names(mm))
     # Latin names must end the word; Bangla names may take a case suffix (জানুয়ারিতে) but not
     # run into another word (মে vs মেধা).
     month = rf"(?:{names})(?:তে|র|ের)?(?![a-z{_BN_LETTER}])"
-    day_first = rf"{_day_alt(day)}(?:\s*of)?\s*(?<![a-z]){month}{_YEAR_AFTER}"
-    month_first = rf"(?<![a-z{_BN_LETTER}]){month}\s*(?:the\s*)?{_day_alt(day)}{_YEAR_AFTER}"
-    return any(
-        m.group(1) is None or int(m.group(1)) == yyyy
-        for pattern in (day_first, month_first)
-        for m in re.finditer(pattern, t)
-    )
+    found: set[str] = set()
+
+    def judge(years: list[int | None]) -> None:
+        stated = [y for y in years if y is not None]
+        if _BAD in stated or any(y != yyyy for y in stated):
+            return
+        found.add("year" if stated else "yearless")
+
+    # Day-first is the primary reading: "24 January 2027".
+    for m in re.finditer(rf"{_day_alt(day)}(?:\s*of)?\s*{month}", t):
+        kind, val = _before(t, m.start())
+        before = val if kind == "year" else (_BAD if kind == "bad" else None)
+        judge([before, _year_after(t, m.end())])
+    # Month-first ("January 24, 2027") only when the month is not already someone's day-first
+    # month, the day is not a time of day, and it does not run into another month.
+    for m in re.finditer(rf"(?<![a-z{_BN_LETTER}]){month}\s*(?:the\s*)?{_day_alt(day)}", t):
+        kind, val = _before(t, m.start())
+        rest = t[m.end() :]
+        if kind in ("day", "bad") or re.match(_TIME_AFTER, rest) or _MONTH_AHEAD.match(rest):
+            continue
+        judge([val if kind == "year" else None, _year_after(t, m.end())])
+    if "year" in found:
+        return "year"
+    return "yearless" if found else None
+
+
+def date_mentioned(d: date, text: str) -> bool:
+    return date_reading(d, text) is not None
 
 
 def canonical_url(url: str) -> str:

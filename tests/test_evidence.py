@@ -12,7 +12,7 @@ def fact(evidence: str, d: date | None = date(2027, 1, 24), end: date | None = N
 
 
 def doc_with(snippet: str) -> str:
-    return f"বিজ্ঞপ্তি\n\nভর্তি পরীক্ষা   {snippet}  অনুষ্ঠিত হবে।\nউপাচার্য"
+    return f"বিজ্ঞপ্তি\n\nভর্তি পরীক্ষা   {snippet}  অনুষ্ঠিত হবে।\nউপাচার্য ২০২৭"
 
 
 @pytest.mark.parametrize(
@@ -117,3 +117,81 @@ def test_date_range_evidence_supports_both_ends():
     assert check_evidence(f, doc_with(snippet)) == []
     assert check_evidence(fact(snippet, date(2027, 1, 5)), doc_with(snippet)) == ["date_not_in_evidence"]
     assert check_evidence(fact(snippet, date(2027, 1, 2)), doc_with(snippet)) == ["date_not_in_evidence"]
+
+
+@pytest.mark.parametrize(
+    ("snippet", "doc", "d"),
+    [
+        ("2/1/2027", "পরীক্ষা 12/1/2027 তারিখে", date(2027, 1, 2)),
+        ("2 Jan", "exam 12 Jan 2027", date(2027, 1, 2)),
+        ("4 Jan", "exam 24 Jan 2027", date(2027, 1, 4)),
+        ("জানুয়ারি ২০২৭", "২৪ জানুয়ারি ২০২৭৫", date(2027, 1, 24)),
+        ("24 January", "exam 24 January 2026", date(2027, 1, 24)),  # year omitted by the snippet
+        ("24 January", "exam 24 January 2026 and later 2027", date(2027, 1, 24)),
+    ],
+)
+def test_truncated_evidence_rejected(snippet, doc, d):
+    assert check_evidence(fact(snippet, d), doc) != []
+
+
+def test_partial_token_evidence_not_in_document():
+    assert check_evidence(fact("4 Jan", date(2027, 1, 4)), "exam 24 Jan 2027") == ["evidence_not_in_document"]
+    assert check_evidence(fact("24 Janu", date(2027, 1, 24)), "exam 24 January 2027") == [
+        "evidence_not_in_document"
+    ]
+
+
+def test_yearless_evidence_needs_year_in_document():
+    assert check_evidence(fact("24 January"), "exam 24 January. Session 2026") == ["year_not_in_document"]
+    assert check_evidence(fact("২৪ জানুয়ারি"), "পরীক্ষা ২৪ জানুয়ারি। বর্ষ ২০২৭") == []
+    assert check_evidence(fact("24 January"), "exam 24 January. Session 20277") == ["year_not_in_document"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "24 Jan 26",
+        "24 January, 26",
+        "২৪ জানুয়ারি ২৬",
+        "24 Jan '26",
+        "24 Jan (2026)",
+        "2026 24 January",
+        "3 January 24 February",
+        "February 3, 24 January 2026",
+        "2026-27 January",
+        "1-24-01-2027",
+        "01712-24-01-27",
+        "24.01.2027.5",
+        "10:24 January",
+    ],
+)
+def test_lookalikes_do_not_support_jan_24_2027(text):
+    assert not date_mentioned(date(2027, 1, 24), text)
+
+
+@pytest.mark.parametrize(
+    ("d", "text"),
+    [
+        (date(2027, 1, 10), "24 January 10:00"),
+        (date(2027, 1, 10), "২৪ জানুয়ারি ১০টা"),
+        (date(2027, 1, 10), "24 January 10 am"),
+        (date(2027, 1, 27), "2026-27 January"),
+        (date(2027, 1, 24), "3 January 24 February"),
+    ],
+)
+def test_misread_day_rejected(d, text):
+    assert not date_mentioned(d, text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["24 Jan 27", "24 January, 27", "২৪ জানুয়ারি ২৭", "24 Jan '27", "2027 24 January", "24/01/27 - 28/01/27"],
+)
+def test_two_digit_and_adjacent_years_accepted(text):
+    assert date_mentioned(date(2027, 1, 24), text)
+
+
+def test_two_digit_year_mismatch_rejected():
+    assert not date_mentioned(date(2027, 1, 24), "24 Jan 26")
+    assert check_evidence(fact("24 Jan 27"), "exam 24 Jan 27") == []
+    assert check_evidence(fact("24 Jan 26"), "exam 24 Jan 26") == ["date_not_in_evidence"]

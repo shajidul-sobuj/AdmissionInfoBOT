@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 from admission_bot.analyze.schema import ExtractionResult
 from admission_bot.db.models import Institution
+from admission_bot.registry.loader import OTHER_SLUG
 
 STALE_DAYS = 3
 MAX_AHEAD_DAYS = 400
@@ -25,7 +26,7 @@ def validate_extraction(
         if p not in problems:
             problems.append(p)
 
-    if institution is None:
+    if institution is None or institution.slug == OTHER_SLUG:
         add("unknown_institution")
     if result.session and result.session not in active_sessions:
         add("session_not_active")
