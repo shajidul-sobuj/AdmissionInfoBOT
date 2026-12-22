@@ -953,6 +953,10 @@ def test_rejected_link_change_keeps_post_pending(world, settings):
         "সাল ২০২৭ ০১৭১২৩৪৫৬৭৮",  # year right before the number
         "কল 017\n1234\t5678",  # newline / tab separators
         "০১৭১১১১১১১১ ০১৮২২২২২২২২",  # two numbers back to back
+        "কল 01-71-2345-678",  # date-looking prefix
+        "কল 01.71.2345.678",
+        "কল 0\u20e317\u20e31234\u20e35678",  # keycap marks after digits
+        "হেল্পলাইন 09612345678, 09612345679",  # adjacent hotlines
     ],
 )
 def test_unsafe_text_separator_runs_and_dot_lookalikes(world, settings, display):

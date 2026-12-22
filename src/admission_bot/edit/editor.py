@@ -53,8 +53,10 @@ _HANDLE_RE = re.compile(r"@[A-Za-z0-9_]+")
 _PHONE_TEN_RE = re.compile(r"(?<!\d)\d{10,}(?!\d)")
 # Searched inside each digit segment (digits joined across any non-letter separators).
 _MOBILE_RE = re.compile(r"(?:880)?0?1[3-9]\d{8}|880\d{6,}")
-_HOTLINE_RE = re.compile(r"0\d{9,10}")  # whole segment only (landline / 096xx hotlines)
-_NUM_DATE_RE = re.compile(r"(?<!\d)\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}(?!\d)")
+_HOTLINE_RE = re.compile(r"0\d{9,10}")  # landline / 096xx hotlines
+_NUM_DATE_RE = re.compile(  # only plausible day/month/year with one repeated separator
+    r"(?<![\d/.\-])(?:0?[1-9]|[12]\d|3[01])([/.\-])(?:0?[1-9]|1[0-2])\1(?:20)?\d{2}(?![/.\-]?\d)"
+)
 _DOT_LOOKALIKES = str.maketrans({"\u3002": ".", "\uff0e": ".", "\uff61": "."})
 _EXTRA_IGNORABLE = (
     ("\u034f", "\u034f"), ("\u115f", "\u1160"), ("\u17b4", "\u17b5"), ("\u180b", "\u180f"),
@@ -78,13 +80,21 @@ def _phone_segments(value: str) -> list[str]:
     Numeric dates are removed first so date ranges are not read as phone numbers."""
     text = _NUM_DATE_RE.sub(" x ", to_ascii_digits(value))
     segments, cur = [], []
+    prev_letter = False
     for c in text:
+        cat = unicodedata.category(c)[0]
         if c.isdigit():
             cur.append(c)
-        elif unicodedata.category(c)[0] in "LM":
+            prev_letter = False
+        elif cat == "L" or (
+            cat == "M" and prev_letter
+        ):  # a mark ends a segment only when it sits on a letter
             if cur:
                 segments.append("".join(cur))
             cur = []
+            prev_letter = True
+        elif cat != "M":
+            prev_letter = False
     if cur:
         segments.append("".join(cur))
     return segments
@@ -99,7 +109,7 @@ def _text_is_unsafe(value: str | None) -> bool:
         if _PHONE_TEN_RE.search(to_ascii_digits(form)):
             return True
     # Phone numbers: separators of any kind or length are ignored.
-    return any(_MOBILE_RE.search(seg) or _HOTLINE_RE.fullmatch(seg) for seg in _phone_segments(_canon(value)))
+    return any(_MOBILE_RE.search(seg) or _HOTLINE_RE.search(seg) for seg in _phone_segments(_canon(value)))
 
 
 def _has_unsafe_text(result: ExtractionResult) -> bool:
