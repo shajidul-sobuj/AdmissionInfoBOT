@@ -79,6 +79,21 @@ def test_schema_rejects_unknown_event_type_and_parses_dates():
         ExtractionResult.model_validate(bad)
 
 
+def test_links_is_a_closed_model_without_open_maps():
+    r = ExtractionResult.model_validate_json(RESULT_JSON)
+    assert r.links.apply == "https://x.test/apply"
+    assert r.links.admit is None and r.links.official is None
+    assert make_result().links.apply is None
+    assert "additionalProperties" not in json.dumps(ExtractionResult.model_json_schema()["$defs"]["Links"])
+
+
+def test_groq_partial_links_object_parses():
+    body = json.loads(RESULT_JSON)
+    body["links"] = {"result": "https://x.test/r"}
+    r = GroqProvider("k", "m", client=FakeGroqClient(json.dumps(body))).extract("t", None)
+    assert r.links.result == "https://x.test/r" and r.links.apply is None
+
+
 def test_prompt_contains_required_rules():
     assert "verbatim" in EXTRACTION_PROMPT
     assert "never guess" in EXTRACTION_PROMPT

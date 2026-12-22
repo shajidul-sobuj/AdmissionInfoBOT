@@ -18,6 +18,15 @@ class ExtractedFact(BaseModel):
     display_bn: str  # short Bangla label for the post
 
 
+class Links(BaseModel):
+    """Closed shape (no open map): Gemini's response_schema does not reliably accept dict fields."""
+
+    apply: str | None = None
+    admit: str | None = None
+    result: str | None = None
+    official: str | None = None
+
+
 class ExtractionResult(BaseModel):
     is_admission_notice: bool
     institution_name: str | None = None
@@ -25,7 +34,7 @@ class ExtractionResult(BaseModel):
     title_bn: str
     summary_bn: str = Field(max_length=400)
     facts: list[ExtractedFact] = Field(default_factory=list)
-    links: dict[str, str] = Field(default_factory=dict)  # apply|admit|result|official
+    links: Links = Field(default_factory=Links)
     fee_bn: str | None = None
     eligibility_bn: str | None = None
     exam_pattern_bn: str | None = None

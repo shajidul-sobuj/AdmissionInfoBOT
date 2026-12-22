@@ -32,7 +32,8 @@ Never infer a date from other dates, from today's date or from your own knowledg
 6. Output language: title_bn, summary_bn, display_bn, fee_bn, eligibility_bn and exam_pattern_bn are \
 written in natural Bangla. summary_bn is at most 400 characters, in your own words (do not copy the \
 notice). fee_bn, eligibility_bn, exam_pattern_bn are null unless the notice states them.
-7. links: only URLs that appear in the notice, under the keys apply, admit, result, official. \
+7. links is an object with the optional string fields apply, admit, result, official; fill only \
+URLs that appear in the notice and leave the others null. \
 official_notice_url is the URL of the notice itself if given, else null.
 8. confidence is a number from 0 to 1 for how reliable the whole extraction is; lower it when the \
 text is garbled, partial or OCR'd.
