@@ -605,9 +605,7 @@ def test_bare_date_includes_weekdays_and_time_words(world, settings, storage, cl
 
     bn_bare = "রবিবার ২৪ জানুয়ারি ২০২৭ সকাল ১০টা"
     bn_body = f"University of Dhaka admission notice 2026-27. {bn_bare}."
-    fact = ExtractedFact(
-        event_type="exam", date=date(2027, 1, 24), evidence=bn_bare, display_bn="পরীক্ষা"
-    )
+    fact = ExtractedFact(event_type="exam", date=date(2027, 1, 24), evidence=bn_bare, display_bn="পরীক্ষা")
     res = result(facts=[fact], official_notice_url=OFFICIAL_URL)
     doc, route = _news_confirm(
         world, settings, storage, client, OFFICIAL_URL, f"<html><body>{bn_body}</body></html>",
@@ -628,3 +626,17 @@ def test_deferred_leaves_doc_fetched_and_continues_to_next_doc(world, settings, 
     assert pdf_doc.status == "fetched"
     assert text_doc.status == "analyzed" and extraction_of(world, text_doc).publishable
     assert stats["analyzed"] == 1 and stats["processed"] == 1 and stats["quota_exhausted"] is True
+
+
+def test_pdf_text_unreadable_detects_watermark_and_bijoy():
+    from admission_bot.analyze.analyst import pdf_text_unreadable
+
+    assert pdf_text_unreadable("")
+    assert pdf_text_unreadable("CamScanner")
+    assert pdf_text_unreadable("Scanned with CamScanner\n" * 3)
+    bijoy = "RvZxq wek¦we`¨vjq ‡_‡K Abvm© cÖ_g e‡l© fwZ©i Av‡e`b MÖnY Kiv n‡e| " * 4
+    assert pdf_text_unreadable(bijoy)
+    unicode_bn = "জাতীয় বিশ্ববিদ্যালয় অনার্স প্রথম বর্ষে ভর্তির আবেদন গ্রহণ করা হবে। " * 4
+    assert not pdf_text_unreadable(unicode_bn)
+    english = "University of Dhaka undergraduate admission application starts on 10 January 2027. " * 3
+    assert not pdf_text_unreadable(english)

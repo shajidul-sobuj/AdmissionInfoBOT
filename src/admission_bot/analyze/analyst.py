@@ -285,13 +285,30 @@ def _corroborate(session: Session, cycle: AdmissionCycle, doc: Document, facts: 
     return linked
 
 
+_BN_RANGE = ("\u0980", "\u09ff")
+
+
+def pdf_text_unreadable(text: str | None) -> bool:
+    """True when a PDF's text layer is useless: empty, only a scanner watermark (e.g. 'CamScanner'),
+    or legacy Bijoy/SutonnyMJ ANSI Bangla (no Unicode Bangla, lots of Latin-1/punctuation glyphs)."""
+    t = re.sub(r"(?i)scanned\s+with\s+camscanner|camscanner", "", text or "")
+    t = "".join(t.split())
+    if len(t) < 100:
+        return True
+    if any(_BN_RANGE[0] <= c <= _BN_RANGE[1] for c in t):
+        return False
+    odd = sum(1 for c in t if "\u0080" <= c <= "\u02ff" or "\u2000" <= c <= "\u20ff")
+    return odd / len(t) > 0.02
+
+
 def _load_input(doc: Document, storage: Storage) -> tuple[str | None, bytes | None, bool]:
-    """(text for the LLM, pdf bytes, scanned). A PDF with no text layer goes to the LLM as bytes."""
+    """(text for the LLM, pdf bytes, scanned). A PDF whose text layer is missing or unreadable goes
+    to the LLM as bytes (and is treated as scanned: never auto-published)."""
     text = (doc.text or "").strip()
+    if doc.storage_path and pdf_text_unreadable(text):
+        return None, storage.get(doc.storage_path), True
     if text:
         return f"{doc.title}\n\n{text}", None, False
-    if doc.storage_path:
-        return None, storage.get(doc.storage_path), True
     raise ValueError("document has no text and no stored file")
 
 
@@ -299,10 +316,8 @@ def _process(
     session: Session, doc: Document, router: LLMRouter, storage: Storage, client: httpx.Client,
     settings: Settings, today: date, stats: dict[str, Any],
 ) -> None:  # fmt: skip
-    is_pdf_doc = bool(doc.storage_path)
-    if not (is_pdf_doc and not (doc.text or "").strip()) and not looks_admission_related(
-        f"{doc.title}\n{doc.text or ''}"
-    ):
+    unreadable_pdf = bool(doc.storage_path) and pdf_text_unreadable(doc.text)
+    if not unreadable_pdf and not looks_admission_related(f"{doc.title}\n{doc.text or ''}"):
         doc.status = "irrelevant"
         stats["irrelevant"] += 1
         return
