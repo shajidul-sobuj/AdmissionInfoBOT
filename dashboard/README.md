@@ -27,7 +27,7 @@ Supabase Dashboard → **Authentication → URL Configuration → Redirect URLs*
 
 ## নিজেকে অ্যাডমিন হিসেবে যোগ করা (Add owner as admin)
 
-প্রথমে `/login` পেজে আপনার ইমেইল দিয়ে একবার ম্যাজিক লিংক পাঠিয়ে সাইন-ইন করার চেষ্টা করুন (যাতে `auth.users` টেবিলে আপনার ইউজার তৈরি হয়), অথবা Supabase Dashboard → **Authentication → Users** থেকে ইউজার তৈরি করুন।
+লগইন ইমেইল + পাসওয়ার্ড দিয়ে হয় (কোনো ইমেইল পাঠানো হয় না, তাই Supabase-এর ইমেইল লিমিট লাগে না)। Supabase Dashboard → **Authentication → Users → Add user → Create new user**-এ আপনার ইমেইল ও একটি শক্ত পাসওয়ার্ড দিন এবং **Auto Confirm User** চালু রাখুন। Authentication → Sign In / Providers-এ **Allow new users to sign up** বন্ধ করে দিন, যাতে অন্য কেউ অ্যাকাউন্ট খুলতে না পারে।
 
 এরপর Supabase **SQL Editor**-এ নিচের SQL চালিয়ে নিজেকে `public.admins` টেবিলে যোগ করুন:
 

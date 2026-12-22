@@ -28,8 +28,7 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
             ভর্তি সংবাদ বট ড্যাশবোর্ড
           </h1>
           <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
-            লগইন করতে আপনার অনুমোদিত অ্যাডমিন ইমেইল দিন। ইমেইলে একটি ম্যাজিক লিংক
-            পাঠানো হবে।
+            অনুমোদিত অ্যাডমিন ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।
           </p>
         </div>
 

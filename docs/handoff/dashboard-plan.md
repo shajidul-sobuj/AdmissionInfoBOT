@@ -7,7 +7,7 @@ The Python bot is finished and must keep working: `uv run pytest -q` and `uv run
 ## Decisions (do not change)
 - **Stack:** Next.js (App Router, TypeScript, strict) + `@supabase/ssr` + `@supabase/supabase-js`, Tailwind.
   Folder: `admission-bot/dashboard/`. Package manager: npm. Host: Vercel Hobby (owner deploys; you don't).
-- **Auth:** Supabase Auth, email magic link. Only users whose `auth.uid()` is in `public.admins` get in.
+- **Auth:** Supabase Auth, email + password (`signInWithPassword`; no emails are sent — owner creates the user in Supabase and disables sign-ups). Only users whose `auth.uid()` is in `public.admins` get in.
   RLS already exists: `public.is_admin()` and an `admin_all` policy on every table (see `alembic/versions/0001_initial.py`).
 - **Browser uses only the anon key + the user's session.** RLS does the authorization.
   `SUPABASE_SERVICE_KEY` and `TELEGRAM_BOT_TOKEN` are used ONLY in server code under `app/api/telegram/` and
@@ -41,7 +41,7 @@ Add a short docstring there that it was verified on Supabase by the owner.
 - `lib/supabase/{client,server,middleware}.ts` per the current `@supabase/ssr` docs (use Context7, don't guess).
 - `middleware.ts`: every route except `/login` and `/auth/callback` needs a session. After login, call
   `select public.is_admin()`; if false, show "অনুমতি নেই" and sign out.
-- `/login`: email field → `signInWithOtp` (magic link). `/auth/callback`: exchange the code for a session.
+- `/login`: email + password → `signInWithPassword` (changed from magic link by the owner). `/auth/callback` stays for future use.
 - `.env.example` in `dashboard/`: `NEXT_PUBLIC_SUPABASE_URL=`, `NEXT_PUBLIC_SUPABASE_ANON_KEY=`,
   `SUPABASE_SERVICE_KEY=`, `TELEGRAM_BOT_TOKEN=`, `TELEGRAM_ADMIN_USER_ID=`, `TELEGRAM_WEBHOOK_SECRET=`,
   `DASHBOARD_URL=`. No real values anywhere.
