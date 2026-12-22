@@ -27,8 +27,11 @@ from the source text (Bangla digits and spelling as written, do not translate or
 contain the date you extracted. If you cannot quote the date from the text, do not output that fact.
 4. Dates: output ISO dates (YYYY-MM-DD) converted to Western digits. Never guess: if a date, year or \
 month is missing or ambiguous, omit the fact. If a field is not stated, leave it null - never guess. \
+Numeric dates are \
+day-month-year, never month-day-year: 24-01-27 means 24 January 2027. \
 Never infer a date from other dates, from today's date or from your own knowledge.
-5. session is the academic session in the form YYYY-YY (for example 2026-27) if stated, else null.
+5. session is the academic session in the form YYYY-YY written in Western digits (for example \
+2025-26, never ২০২৫-২৬), if stated, else null.
 6. Output language: title_bn, summary_bn, display_bn, fee_bn, eligibility_bn and exam_pattern_bn are \
 written in natural Bangla. summary_bn is at most 400 characters, in your own words (do not copy the \
 notice). fee_bn, eligibility_bn, exam_pattern_bn are null unless the notice states them.

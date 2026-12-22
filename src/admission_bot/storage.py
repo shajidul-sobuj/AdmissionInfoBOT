@@ -54,3 +54,18 @@ class Storage:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         return key
+
+    def get(self, key: str) -> bytes:
+        """Return the bytes stored under `key` (raises if missing)."""
+        parts = Path(key).parts
+        if not key or key.startswith("/") or ".." in parts:
+            raise ValueError(f"invalid storage key: {key!r}")
+        if self.remote:
+            resp = httpx.get(
+                f"{self.supabase_url}/storage/v1/object/{self.bucket}/{key}",
+                headers={"Authorization": f"Bearer {self._service_key}"},
+                timeout=self.timeout,
+            )
+            resp.raise_for_status()
+            return resp.content
+        return (self.local_dir / key).read_bytes()

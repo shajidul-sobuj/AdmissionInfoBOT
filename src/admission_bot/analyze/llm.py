@@ -42,6 +42,7 @@ class GeminiProvider:
             client = genai.Client(api_key=api_key)
         self._client = client
         self._model = model
+        self.model = model
 
     def extract(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
         contents: list[Any] = []
@@ -82,6 +83,7 @@ class GroqProvider:
             client = groq.Groq(api_key=api_key)
         self._client = client
         self._model = model
+        self.model = model
 
     def extract(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
         if not text:
@@ -127,6 +129,7 @@ class LLMRouter:
         self.max_calls = max_calls
         self.calls_used = 0
         self._exhausted: set[str] = set()
+        self.last_provider: LLMProvider | None = None  # provider of the last successful call
 
     def extract(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
         if not self.providers:
@@ -141,7 +144,9 @@ class LLMRouter:
                 break
             self.calls_used += 1
             try:
-                return provider.extract(text, pdf)
+                result = provider.extract(text, pdf)
+                self.last_provider = provider
+                return result
             except QuotaExhausted:
                 self._exhausted.add(provider.name)
                 log.warning("LLM provider %s quota exhausted for this run", provider.name)
