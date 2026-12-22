@@ -68,3 +68,15 @@ Fix in `src/admission_bot/edit/editor.py`:
   - add `stats["errors"] += 1`;
   - continue with the next document.
 - Test: two analyzed docs, where the first has invalid `Extraction.raw` (e.g. `{"foo": 1}`). The second still gets its post. The first ends `needs_review` with `edited_at` set. A second `edit()` call processes nothing new.
+
+Fix these four issues from a security review in the same Step C-fix commit, each with a test:
+1. **Auto-post needs a fact and clean text.** A post may be auto-scheduled only if it has at least one evidence-checked fact.
+   - Route to `pending_approval` with reason `summary_unsafe` when `title_bn`, `summary_bn`, `display_bn` or `time_text` contains any of these: a URL or domain, an `@handle`, or a phone number (Bangla or ASCII digits, 10 or more in a row, `+880`/`01…` patterns).
+   - For tier-2 docs that were T1-confirmed, render the auto-post without the model's `summary_bn` (pass `summary_bn=None`).
+2. **Cycle link overwrite needs the same gate as dates.** In `_apply_cycle_fields`, auto-apply a link only when one of these holds:
+   - the current value is empty, or
+   - `doc.tier == 1`, the doc is newer (see item 4), `conflict_reasons` is empty, and the last applied Change for that field was not decided by an admin.
+
+   In every other case record `Change(status="pending")` and leave the live value and `verified_at` untouched. Pass `conflict_reasons` into `_apply_cycle_fields`.
+3. **admin_approved lock.** Before you choose `prior` (and before creating a new event, undated facts included), look up any `admin_approved` event with the same `cycle_id`, `unit_key` and `event_type`. If one exists with a different date, record a pending Change, add `admin_approved_conflict`, and do not create or update the event.
+4. **Fail closed on recency.** `_is_newer_than` returns True only when both `published_at` values exist and the new one is strictly later. If either is missing, or they are equal, the order is unknown, and the result is a pending Change plus a `pending_approval` post with reason `recency_unknown`. Never use document id as the tiebreak.
