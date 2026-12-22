@@ -577,3 +577,84 @@ def test_db_error_on_one_document_isolated(db, client, storage, settings, monkey
     bad = docs[1]
     assert bad.status == "error" and bad.attempts == 1 and bad.error and bad.tier == 1
     assert [d.status for i, d in enumerate(docs) if i != 1] == ["fetched"] * 4
+
+
+def test_collector_deadline_stops_starting_new_sources(db, client, storage, settings):
+    add_source(db, name="S1", url="https://s1.example.ac.bd/n", kind="html", parser_config={})
+    add_source(db, name="S2", url="https://s2.example.ac.bd/n", kind="html", parser_config={})
+    ticks = iter([0.0, 0.0, 500.0])  # start=0, before S1=0, before S2=500 > 480s deadline
+
+    with respx.mock(assert_all_called=False) as m:
+        r1 = m.get("https://s1.example.ac.bd/n").mock(
+            return_value=httpx.Response(
+                200, text='<html><body><a href="/a">Admission notice 1</a></body></html>'
+            )
+        )
+        m.get("https://s1.example.ac.bd/a").mock(return_value=httpx.Response(200, text="body 1"))
+        r2 = m.get("https://s2.example.ac.bd/n").mock(return_value=httpx.Response(200, text="unused"))
+        stats = collect(db, client, storage, settings, NOW, clock=lambda: next(ticks))
+
+    assert r1.called and not r2.called
+    assert stats["sources_ok"] == 1 and stats["deadline_hit"] is True
+
+
+def test_page_watch_overflow_lines_stay_unseen_for_next_run(db, client, storage):
+    cfg = Settings(_env_file=None, max_items_per_source=2)
+    src = add_source(db, name="DU", url="https://admission.du.test/", kind="page_watch", parser_config={})
+    src.baseline_done = True
+    db.commit()
+    html = (
+        "<html><body>"
+        "<p>Welcome header text</p>"
+        "<p>ভর্তি বিজ্ঞপ্তি ১ প্রকাশিত</p>"
+        "<p>ভর্তি বিজ্ঞপ্তি ২ প্রকাশিত</p>"
+        "<p>ভর্তি বিজ্ঞপ্তি ৩ প্রকাশিত</p>"
+        "<p>ভর্তি বিজ্ঞপ্তি ৪ প্রকাশিত</p>"
+        "</body></html>"
+    )
+    with respx.mock:
+        respx.get("https://admission.du.test/").mock(return_value=httpx.Response(200, text=html))
+        s1 = collect(db, client, storage, cfg, NOW)
+        s2 = collect(db, client, storage, cfg, NOW)
+        s3 = collect(db, client, storage, cfg, NOW)
+
+    assert (s1["new_documents"], s2["new_documents"], s3["new_documents"]) == (2, 2, 0)
+    assert len(db.scalars(select(Document)).all()) == 4
+
+
+def test_page_watch_burst_over_15_lines_marks_baseline_and_alerts(db, client, storage):
+    cfg = Settings(_env_file=None, max_items_per_source=30)
+    src = add_source(db, name="DU", url="https://admission.du.test/", kind="page_watch", parser_config={})
+    src.baseline_done = True
+    db.commit()
+    lines = "".join(f"<p>ভর্তি নোটিশ নম্বর {i} প্রকাশিত হয়েছে</p>" for i in range(17))
+    with respx.mock:
+        respx.get("https://admission.du.test/").mock(
+            return_value=httpx.Response(200, text=f"<html><body>{lines}</body></html>")
+        )
+        stats = collect(db, client, storage, cfg, NOW)
+
+    docs = db.scalars(select(Document)).all()
+    assert len(docs) == 17 and all(d.baseline is True for d in docs)
+    alerts = db.scalars(select(Post).where(Post.kind == "alert")).all()
+    assert len(alerts) == 1 and "layout change" in alerts[0].text.lower()
+    assert stats["alerts"] == 1
+
+
+def test_source_failure_logs_warning_and_strips_nul(db, client, storage, settings, caplog, monkeypatch):
+    import logging
+
+    from admission_bot.collect import collector as col_mod
+
+    src = add_source(db, name="Bad", url="https://bad.example.ac.bd/", kind="html", parser_config={})
+
+    def bad_collect(*args, **kwargs):
+        raise RuntimeError("boom\x00nul")
+
+    monkeypatch.setattr(col_mod, "_collect_source", bad_collect)
+    with caplog.at_level(logging.WARNING, logger="admission_bot.collect.collector"):
+        collect(db, client, storage, settings, NOW)
+    db.refresh(src)
+    assert "\x00" not in (src.last_error or "")
+    assert "boom" in (src.last_error or "")
+    assert any(r.levelno == logging.WARNING for r in caplog.records)

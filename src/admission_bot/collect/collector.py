@@ -2,6 +2,8 @@
 
 import hashlib
 import logging
+import time
+from collections.abc import Callable
 from datetime import datetime
 from io import BytesIO
 from typing import Any
@@ -25,7 +27,7 @@ from admission_bot.collect.parsers import (
 from admission_bot.config import Settings
 from admission_bot.db.models import AppSetting, Document, Post, Source
 from admission_bot.storage import Storage
-from admission_bot.text import content_hash, html_escape, strip_nul
+from admission_bot.text import content_hash, html_escape, normalize, strip_nul
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +35,8 @@ MAX_ATTEMPTS = 3
 PDF_PAGES = 5
 MAX_TEXT_CHARS = 50_000
 MAX_TITLE_CHARS = 300
+COLLECT_DEADLINE_SECONDS = 8 * 60.0
+PAGE_WATCH_BURST_LIMIT = 15
 
 
 class NoLinksError(Exception):
@@ -194,12 +198,33 @@ def _collect_source(
     storage: Storage,
     settings: Settings,
     now: datetime,
-) -> int:
+) -> tuple[int, int]:
     links, watch_lines = _discover(source, client, session, settings)
     if source.kind != "page_watch":  # off-site / non-http links are skipped, never fetched
         links = [x for x in links if host_allowed(x.url, source.url, source.parser_config or {})]
-    links = links[: settings.max_items_per_source]
     baseline = not source.baseline_done
+    alerts = 0
+    overflow_norm: set[str] = set()
+    if source.kind == "page_watch":
+        if source.baseline_done and len(links) > PAGE_WATCH_BURST_LIMIT:
+            baseline = True
+            session.add(
+                Post(
+                    kind="alert",
+                    status="scheduled",
+                    scheduled_for=now,
+                    priority_level="urgent",
+                    reason="page_watch_layout_change",
+                    text=(
+                        f"layout change? <b>{html_escape(source.name)}</b> ({html_escape(source.url)}) - "
+                        f"{len(links)} new lines in one run; stored as baseline (no posts)."
+                    ),
+                )
+            )
+            alerts += 1
+        if not baseline and len(links) > settings.max_items_per_source:
+            overflow_norm = {normalize(x.title) for x in links[settings.max_items_per_source :]}
+    links = links[: settings.max_items_per_source]
     new_docs = 0
     retry = session.scalars(
         select(Document)
@@ -227,16 +252,22 @@ def _collect_source(
         else:
             _attempt_body(session, doc, client, storage, settings, now)
     if watch_lines is not None:
+        # Leave overflow admission lines unseen so the next run picks them up.
+        seen_lines = (
+            [line for line in watch_lines if normalize(line[:MAX_TITLE_CHARS]) not in overflow_norm]
+            if overflow_norm
+            else watch_lines
+        )
         state = session.get(AppSetting, f"page_watch:{source.id}")
         if state:
-            state.value = watch_lines
+            state.value = seen_lines
         else:
-            session.add(AppSetting(key=f"page_watch:{source.id}", value=watch_lines))
+            session.add(AppSetting(key=f"page_watch:{source.id}", value=seen_lines))
     source.fail_count, source.last_error = 0, None
     source.last_checked_at = source.last_success_at = now
     source.baseline_done = True
     session.commit()
-    return new_docs
+    return new_docs, alerts
 
 
 def _describe(e: Exception) -> str:
@@ -247,9 +278,10 @@ def _describe(e: Exception) -> str:
 
 def _record_failure(session: Session, source_id: int, error: str, settings: Settings, now: datetime) -> bool:
     """Count the failure; queue an admin alert exactly when the threshold is reached."""
+    clean_error = strip_nul(error)
     source = session.get(Source, source_id)
     source.fail_count += 1
-    source.last_error, source.last_checked_at = error, now
+    source.last_error, source.last_checked_at = clean_error, now
     alerted = source.fail_count == settings.source_fail_alert_threshold
     if alerted:
         session.add(
@@ -257,7 +289,7 @@ def _record_failure(session: Session, source_id: int, error: str, settings: Sett
                 kind="alert", status="scheduled", scheduled_for=now, reason="source_failure",
                 text=(
                     f"Source failing: <b>{html_escape(source.name)}</b> ({html_escape(source.url)}) - "
-                    f"{source.fail_count} consecutive failures. Last error: {html_escape(error)}"
+                    f"{source.fail_count} consecutive failures. Last error: {html_escape(clean_error)}"
                 ),
             )
         )  # fmt: skip
@@ -266,12 +298,26 @@ def _record_failure(session: Session, source_id: int, error: str, settings: Sett
 
 
 def collect(
-    session: Session, client: httpx.Client, storage: Storage, settings: Settings, now: datetime
+    session: Session,
+    client: httpx.Client,
+    storage: Storage,
+    settings: Settings,
+    now: datetime,
+    *,
+    deadline_seconds: float = COLLECT_DEADLINE_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
-    stats = {"sources_ok": 0, "sources_failed": 0, "new_documents": 0, "alerts": 0}
+    stats: dict[str, Any] = {"sources_ok": 0, "sources_failed": 0, "new_documents": 0, "alerts": 0}
+    started = clock()
     insecure_client: httpx.Client | None = None
     try:
         for source_id in session.scalars(select(Source.id).where(Source.enabled).order_by(Source.id)).all():
+            if clock() - started >= deadline_seconds:
+                stats["deadline_hit"] = True
+                log.warning(
+                    "collector hit %ss deadline; stopping before source %s", deadline_seconds, source_id
+                )
+                break
             source = session.get(Source, source_id)
             use = client
             if (source.parser_config or {}).get("insecure_tls"):
@@ -280,12 +326,16 @@ def collect(
                 )
                 use = insecure_client
             try:
-                stats["new_documents"] += _collect_source(session, source, use, storage, settings, now)
+                docs_added, src_alerts = _collect_source(session, source, use, storage, settings, now)
+                stats["new_documents"] += docs_added
+                stats["alerts"] += src_alerts
                 stats["sources_ok"] += 1
             except Exception as e:
                 session.rollback()
+                err = strip_nul(_describe(e))
+                log.warning("collector source %s failed: %s", source_id, err)
                 stats["sources_failed"] += 1
-                stats["alerts"] += _record_failure(session, source_id, _describe(e), settings, now)
+                stats["alerts"] += _record_failure(session, source_id, err, settings, now)
     finally:
         if insecure_client:
             insecure_client.close()

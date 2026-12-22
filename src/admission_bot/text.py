@@ -3,7 +3,7 @@
 import hashlib
 import re
 from datetime import date
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 BN_DIGITS = "০১২৩৪৫৬৭৮৯"
 _TO_ASCII = str.maketrans(BN_DIGITS, "0123456789")
@@ -191,10 +191,19 @@ def date_mentioned(d: date, text: str) -> bool:
     return date_reading(d, text) is not None
 
 
+_TRACKING_PARAMS = frozenset({"fbclid", "gclid"})
+
+
 def canonical_url(url: str) -> str:
     parts = urlsplit(url.strip())
+    kept = [
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        if not k.lower().startswith("utm_") and k.lower() not in _TRACKING_PARAMS
+    ]
+    query = urlencode(kept, doseq=True)
     return urlunsplit(
-        (parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/") or "/", parts.query, "")
+        (parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/") or "/", query, "")
     )
 
 

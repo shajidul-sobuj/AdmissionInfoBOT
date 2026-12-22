@@ -70,6 +70,28 @@ def test_schema_rejects_confidence_out_of_range():
         make_result(confidence=-0.1)
 
 
+def test_schema_truncates_summary_bn_to_400_chars():
+    r = make_result(summary_bn="ক" * 520)
+    assert len(r.summary_bn) == 400
+
+
+def test_gemini_provider_sets_60s_http_timeout(monkeypatch):
+    from google import genai
+    from google.genai import types
+
+    captured: dict = {}
+
+    def fake_client(**kwargs):
+        captured.update(kwargs)
+        return FakeGeminiClient()
+
+    monkeypatch.setattr(genai, "Client", fake_client)
+    GeminiProvider("test-key", "gemini-flash-latest")
+    assert captured["api_key"] == "test-key"
+    assert isinstance(captured["http_options"], types.HttpOptions)
+    assert captured["http_options"].timeout == 60_000
+
+
 def test_schema_rejects_unknown_event_type_and_parses_dates():
     r = ExtractionResult.model_validate_json(RESULT_JSON)
     assert r.facts[0].date.isoformat() == "2027-01-24"

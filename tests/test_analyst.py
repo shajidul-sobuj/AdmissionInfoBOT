@@ -628,6 +628,40 @@ def test_deferred_leaves_doc_fetched_and_continues_to_next_doc(world, settings, 
     assert stats["analyzed"] == 1 and stats["processed"] == 1 and stats["quota_exhausted"] is True
 
 
+def test_transient_5xx_and_storage_errors_retry_up_to_3_attempts(world, settings, storage, client):
+    from google.genai import errors as genai_errors
+
+    doc = add_doc(world, title="Admission notice flaky")
+    err503 = genai_errors.ServerError(503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "x"}})
+
+    # Attempts 1 & 2: stays fetched, attempts incremented.
+    for expected_attempts in (1, 2):
+        run(world, [err503], settings, storage, client)
+        world.refresh(doc)
+        assert doc.status == "fetched" and doc.attempts == expected_attempts
+
+    # Attempt 3: parked as needs_review.
+    run(world, [err503], settings, storage, client)
+    world.refresh(doc)
+    assert doc.status == "needs_review" and doc.attempts == 3
+
+    # Storage httpx.HTTPError also retries before parking on attempt 3.
+    pdf_doc = add_doc(world, text="", storage_path="1/remote.pdf", title="ভর্তি বিজ্ঞপ্তি")
+
+    class FlakyStorage(Storage):
+        def get(self, key: str) -> bytes:
+            raise httpx.ReadTimeout("storage timed out")
+
+    flaky_storage = FlakyStorage(local_dir=storage.local_dir)
+    for expected_attempts in (1, 2):
+        analyze(world, LLMRouter([FakeProvider([])], 15), flaky_storage, client, settings, TODAY)
+        world.refresh(pdf_doc)
+        assert pdf_doc.status == "fetched" and pdf_doc.attempts == expected_attempts
+    analyze(world, LLMRouter([FakeProvider([])], 15), flaky_storage, client, settings, TODAY)
+    world.refresh(pdf_doc)
+    assert pdf_doc.status == "needs_review" and pdf_doc.attempts == 3
+
+
 def test_pdf_text_unreadable_detects_watermark_and_bijoy():
     from admission_bot.analyze.analyst import pdf_text_unreadable
 

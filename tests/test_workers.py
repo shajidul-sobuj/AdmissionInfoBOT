@@ -162,3 +162,27 @@ def test_partial_channel_unavailable_marks_partial_and_alerts_once(tmp_path):
     run_worker("publisher", run_pub, factory, dry_run=False, now=T0 + timedelta(hours=1), settings=cfg)
     with factory() as s:
         assert len(s.scalars(select(Post).where(Post.kind == "alert")).all()) == 1
+
+
+def test_run_all_marks_stale_running_worker_runs_failed(tmp_path):
+    factory = make_factory(tmp_path)
+    with factory() as s:
+        stale = WorkerRun(
+            worker="collector", started_at=T0 - timedelta(minutes=45), status="running", stats={}, errors=[]
+        )
+        fresh = WorkerRun(
+            worker="analyst", started_at=T0 - timedelta(minutes=5), status="running", stats={}, errors=[]
+        )
+        s.add_all([stale, fresh])
+        s.commit()
+        stale_id, fresh_id = stale.id, fresh.id
+
+    noop = {name: (lambda: {}) for name in WORKER_NAMES}
+    run_all(dry_run=False, session_factory=factory, now=T0, worker_fns=noop)
+
+    with factory() as s:
+        r_stale = s.get(WorkerRun, stale_id)
+        r_fresh = s.get(WorkerRun, fresh_id)
+        assert r_stale.status == "failed" and r_stale.finished_at is not None
+        assert any("killed / timed out" in e for e in r_stale.errors)
+        assert r_fresh.status == "running"

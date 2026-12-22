@@ -92,3 +92,66 @@ def test_cli_loop_runs_once_with_max_runs(tmp_path, monkeypatch):
     assert runner.invoke(app, ["init-db"]).exit_code == 0
     res = runner.invoke(app, ["loop", "--interval", "0", "--max-runs", "1", "--dry-run"])
     assert res.exit_code == 0, res.output
+
+
+def test_cli_cycle_add_pending_approve_reject(tmp_path, monkeypatch):
+    from sqlalchemy.orm import Session
+
+    from admission_bot.db.models import AdmissionCycle, Document, Post
+
+    db_url = f"sqlite:///{tmp_path}/admin.db"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+
+    assert runner.invoke(app, ["init-db"]).exit_code == 0
+    assert runner.invoke(app, ["seed"]).exit_code == 0
+
+    # cycle add --activate creates active cycle
+    res_cycle = runner.invoke(app, ["cycle", "add", "du", "2026-27", "--activate"])
+    assert res_cycle.exit_code == 0, res_cycle.output
+
+    engine = make_engine(db_url)
+    with Session(engine) as s:
+        du = s.scalar(select(Institution).where(Institution.slug == "du"))
+        cycle = s.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+        assert cycle is not None and cycle.session == "2026-27" and cycle.active is True
+
+        src = s.scalar(select(Source))
+        doc = Document(
+            source_id=src.id, institution_id=du.id, url="https://www.du.ac.bd/n/1",
+            title="ভর্তি", content_hash="a" * 64, tier=1, status="analyzed", public=False,
+        )  # fmt: skip
+        s.add(doc)
+        s.flush()
+        p1 = Post(
+            kind="new_notice", text="ঢাবি ভর্তি বিজ্ঞপ্তি ২০২৬-২৭", status="pending_approval",
+            reason="unconfirmed_t2", document_id=doc.id,
+        )  # fmt: skip
+        p2 = Post(
+            kind="date_change", text="তারিখ পরিবর্তন নোটিশ", status="pending_approval",
+            reason="recency_unknown",
+        )  # fmt: skip
+        s.add_all([p1, p2])
+        s.commit()
+        p1_id, p2_id, doc_id = p1.id, p2.id, doc.id
+
+    res_pend = runner.invoke(app, ["pending"])
+    assert res_pend.exit_code == 0, res_pend.output
+    assert str(p1_id) in res_pend.output and "unconfirmed_t2" in res_pend.output
+    assert str(p2_id) in res_pend.output and "date_change" in res_pend.output
+
+    res_ap = runner.invoke(app, ["approve", str(p1_id)])
+    assert res_ap.exit_code == 0, res_ap.output
+    # Approving an already-scheduled post fails cleanly.
+    assert runner.invoke(app, ["approve", str(p1_id)]).exit_code != 0
+
+    res_rj = runner.invoke(app, ["reject", str(p2_id)])
+    assert res_rj.exit_code == 0, res_rj.output
+
+    with Session(engine) as s:
+        ap = s.get(Post, p1_id)
+        rj = s.get(Post, p2_id)
+        d = s.get(Document, doc_id)
+        assert ap.status == "scheduled" and ap.scheduled_for is not None and ap.decided_by == "admin_cli"
+        assert d.public is True
+        assert rj.status == "rejected" and rj.decided_by == "admin_cli"
+    engine.dispose()

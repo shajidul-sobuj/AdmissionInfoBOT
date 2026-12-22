@@ -2,6 +2,7 @@
 
 import json
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -12,13 +13,15 @@ from sqlalchemy.orm import sessionmaker
 from admission_bot.collect.collector import _describe, _discover, host_allowed
 from admission_bot.collect.http import Resolver, make_http_client
 from admission_bot.config import Settings, get_settings
-from admission_bot.db.models import Source, WorkerRun
+from admission_bot.db.models import AdmissionCycle, Document, Institution, Post, Source, WorkerRun
 from admission_bot.db.session import get_engine, make_engine
 from admission_bot.registry.loader import DEFAULT_SEED, seed_registry
 from admission_bot.workers import WORKER_NAMES, run_all, run_one
 from alembic import command
 
 app = typer.Typer(help="Admission Info Bot workers CLI.")
+cycle_app = typer.Typer(help="Manage institution admission cycles.")
+app.add_typer(cycle_app, name="cycle")
 
 
 def _default_resolver() -> Resolver | None:
@@ -155,3 +158,117 @@ def cmd_check_sources() -> None:
 
     if had_failure:
         raise typer.Exit(code=1)
+
+
+@cycle_app.command("add")
+def cmd_cycle_add(
+    institution_slug: str,
+    session_label: str = typer.Argument(..., metavar="SESSION"),
+    activate: bool = False,
+) -> None:
+    """Create (or activate) an AdmissionCycle for an institution."""
+    cfg = Settings()
+    engine = make_engine(cfg.database_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        with factory() as db_session:
+            inst = db_session.scalar(select(Institution).where(Institution.slug == institution_slug))
+            if inst is None:
+                typer.echo(f"Unknown institution slug: {institution_slug!r}", err=True)
+                raise typer.Exit(code=1)
+            cycle = db_session.scalar(
+                select(AdmissionCycle).where(
+                    AdmissionCycle.institution_id == inst.id,
+                    AdmissionCycle.session == session_label,
+                )
+            )
+            if cycle is None:
+                cycle = AdmissionCycle(institution_id=inst.id, session=session_label, active=activate)
+                db_session.add(cycle)
+                action = "Created"
+            else:
+                if activate:
+                    cycle.active = True
+                action = "Updated"
+            db_session.commit()
+            typer.echo(f"{action} cycle {inst.slug} {cycle.session} (active={cycle.active}).")
+    finally:
+        engine.dispose()
+
+
+@app.command("pending")
+def cmd_pending() -> None:
+    """List pending_approval posts (id, kind, reason, preview)."""
+    cfg = Settings()
+    engine = make_engine(cfg.database_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        with factory() as session:
+            posts = session.scalars(
+                select(Post).where(Post.status == "pending_approval").order_by(Post.id.asc())
+            ).all()
+            if not posts:
+                typer.echo("No pending posts.")
+                return
+            for post in posts:
+                preview = " ".join(post.text.split())[:80]
+                typer.echo(f"#{post.id} | {post.kind} | {post.reason or '-'} | {preview}")
+    finally:
+        engine.dispose()
+
+
+@app.command("approve")
+def cmd_approve(post_id: int) -> None:
+    """Approve a pending_approval post so Publisher sends it on the next run."""
+    cfg = Settings()
+    engine = make_engine(cfg.database_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        with factory() as session:
+            post = session.get(Post, post_id)
+            if post is None:
+                typer.echo(f"Post #{post_id} not found.", err=True)
+                raise typer.Exit(code=1)
+            if post.status != "pending_approval":
+                typer.echo(
+                    f"Post #{post_id} is {post.status!r}, expected 'pending_approval'.",
+                    err=True,
+                )
+                raise typer.Exit(code=1)
+            post.status = "scheduled"
+            post.scheduled_for = datetime.now(UTC)
+            post.decided_by = "admin_cli"
+            if post.document_id is not None:
+                doc = session.get(Document, post.document_id)
+                if doc is not None:
+                    doc.public = True
+            session.commit()
+            typer.echo(f"Approved post #{post_id} (scheduled for publish).")
+    finally:
+        engine.dispose()
+
+
+@app.command("reject")
+def cmd_reject(post_id: int) -> None:
+    """Reject a pending_approval post."""
+    cfg = Settings()
+    engine = make_engine(cfg.database_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        with factory() as session:
+            post = session.get(Post, post_id)
+            if post is None:
+                typer.echo(f"Post #{post_id} not found.", err=True)
+                raise typer.Exit(code=1)
+            if post.status != "pending_approval":
+                typer.echo(
+                    f"Post #{post_id} is {post.status!r}, expected 'pending_approval'.",
+                    err=True,
+                )
+                raise typer.Exit(code=1)
+            post.status = "rejected"
+            post.decided_by = "admin_cli"
+            session.commit()
+            typer.echo(f"Rejected post #{post_id}.")
+    finally:
+        engine.dispose()

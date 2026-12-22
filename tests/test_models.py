@@ -148,3 +148,21 @@ def test_postgres_rls_sql(monkeypatch):
     )
     assert any("public.admission_cycles" in s and "public.institutions" in s and "i.active" in s for s in sql)
     assert any("changes.cycle_id" in s for s in sql)
+
+
+def test_make_engine_disables_prepared_statements_for_postgres(monkeypatch):
+    from admission_bot.db import session as session_mod
+
+    calls: list[tuple[str, dict]] = []
+
+    class DummyEngine:
+        dialect = type("D", (), {"name": "postgresql"})()
+
+    def fake_create_engine(url, **kwargs):
+        calls.append((url, kwargs))
+        return DummyEngine()
+
+    monkeypatch.setattr(session_mod, "create_engine", fake_create_engine)
+    session_mod.make_engine("postgresql://user:pass@pooler.supabase.com:6543/postgres")
+    assert calls[0][0].startswith("postgresql+psycopg://")
+    assert calls[0][1]["connect_args"] == {"prepare_threshold": None}

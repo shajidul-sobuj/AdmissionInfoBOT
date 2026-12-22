@@ -3,7 +3,7 @@
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from admission_bot.db.models import EVENT_TYPES
 
@@ -32,7 +32,7 @@ class ExtractionResult(BaseModel):
     institution_name: str | None = None
     session: str | None = None  # YYYY-YY, e.g. 2026-27
     title_bn: str
-    summary_bn: str = Field(max_length=400)
+    summary_bn: str
     facts: list[ExtractedFact] = Field(default_factory=list)
     links: Links = Field(default_factory=Links)
     fee_bn: str | None = None
@@ -41,3 +41,8 @@ class ExtractionResult(BaseModel):
     official_notice_url: str | None = None
     confidence: float = Field(ge=0, le=1)
     transcript: str | None = None  # filled when the input was a scanned PDF
+
+    @field_validator("summary_bn", mode="after")
+    @classmethod
+    def _truncate_summary_bn(cls, value: str) -> str:
+        return value[:400]

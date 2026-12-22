@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from admission_bot.analyze.analyst import analyze
@@ -29,6 +30,7 @@ log = logging.getLogger(__name__)
 
 WORKER_NAMES = ("collector", "analyst", "editor", "reminder", "publisher")
 ALERT_COOLDOWN = timedelta(hours=6)
+STALE_RUN_TIMEOUT = timedelta(minutes=30)
 _PARTIAL_COUNT_KEYS = (
     "sources_failed", "failed", "errors", "needs_review", "channel_unavailable", "retry_later",
 )  # fmt: skip
@@ -272,6 +274,22 @@ def run_one(
             owned_engine.dispose()
 
 
+def _fail_stale_runs(session: Session, now_utc: datetime) -> int:
+    """Mark WorkerRun rows stuck in 'running' for > 30 min as failed."""
+    cutoff = now_utc - STALE_RUN_TIMEOUT
+    running = session.scalars(
+        select(WorkerRun).where(WorkerRun.status == "running").order_by(WorkerRun.id.asc())
+    ).all()
+    marked = 0
+    for run in running:
+        if run.started_at is not None and _to_utc(run.started_at) < cutoff:
+            run.status = "failed"
+            run.finished_at = now_utc
+            run.errors = [*(run.errors or []), "killed / timed out"]
+            marked += 1
+    return marked
+
+
 def run_all(
     dry_run: bool = False,
     *,
@@ -286,6 +304,9 @@ def run_all(
     factory = session_factory or sessionmaker(bind=owned_engine, expire_on_commit=False)
     try:
         run_now = _to_utc(now or datetime.now(UTC))
+        with factory() as s:
+            if _fail_stale_runs(s, run_now):
+                s.commit()
         fns = worker_fns or build_worker_fns(cfg, factory, now=run_now, dry_run=dry_run, fake=_is_fake_mode())
         return [
             run_worker(name, fns[name], factory, dry_run=dry_run, now=now, settings=cfg)

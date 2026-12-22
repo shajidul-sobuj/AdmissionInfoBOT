@@ -51,23 +51,39 @@
 
 ### ৩. Supabase প্রজেক্ট ও স্টোরেজ
 1. আপনার Supabase অ্যাকাউন্টে নতুন প্রজেক্ট তৈরি করুন (ফ্রি প্ল্যানে সর্বোচ্চ ২টি অ্যাক্টিভ প্রজেক্ট)।
-2. **Database URL:** Project Settings → Database → Connection string (Transaction/Session Pooler বা Direct URI) থেকে `DATABASE_URL` নিন।
+2. **Database URL:** Project Settings → Database → Connection string থেকে **Session pooler** URI (IPv4) নিয়ে `DATABASE_URL`-এ দিন। *(গুরুত্বপূর্ণ: Supabase-এর Direct connection URI শুধু IPv6-এ কাজ করে এবং GitHub Actions থেকে কানেক্ট হয় না — তাই সবসময় **Session pooler** URI ব্যবহার করুন।)*
 3. **Storage & Service Key:** Project Settings → API থেকে `SUPABASE_URL` এবং `service_role` কী (`SUPABASE_SERVICE_KEY`, শুধু সার্ভার/GitHub Secrets-এ ব্যবহার হবে; কখনো ব্রাউজার বা কোডে নয়) নিন।
 4. Storage-এ `documents` নামে একটি প্রাইভেট বাকেট তৈরি করুন (`STORAGE_BUCKET=documents`)।
 
-### ৪. লোকাল এনভায়রনমেন্ট (`.env`)
+### ৪. First run (প্রথমবার চালু করার ধাপ)
 `.env.example` কপি করে `.env` বানান (`.env` গিটইগনোর করা আছে; **কখনো `.env.example`-এ আসল কী বসিয়ে কমিট করবেন না**):
 
 ```bash
 cp .env.example .env
 # এরপর .env ফাইলে আপনার কীগুলো বসান
 uv sync
+
+# ১) ডাটাবেস টেবিল তৈরি
 uv run admission-bot init-db
+
+# ২) প্রতিষ্ঠান ও সোর্স সিড করা
 uv run admission-bot seed
+
+# ৩) যেসব প্রতিষ্ঠানের বর্তমান ভর্তি সেশন খোলা আছে, সেগুলোর অ্যাক্টিভ সাইকেল যোগ করুন
+uv run admission-bot cycle add du 2026-27 --activate
+uv run admission-bot cycle add nu 2026-27 --activate
+uv run admission-bot cycle add medical 2026-27 --activate
+# (অন্যান্য প্রতিষ্ঠানের জন্য একইভাবে cycle add <slug> <session> --activate চালান)
+
+# ৪) প্রথম ড্রাই-রান পরীক্ষা
+uv run admission-bot run-all --dry-run
 ```
 
 ### ৫. GitHub Actions (প্রতি ৩০ মিনিটে অটো রান)
-`.github/workflows/workers.yml` প্রতি ৩০ মিনিটে `uv run admission-bot run-all` চালায় (`concurrency: workers`, `timeout-minutes: 10`)।
+`.github/workflows/workers.yml` প্রতি ৩০ মিনিটে `uv run admission-bot run-all` চালায় (`concurrency: workers`, `timeout-minutes: 25`, `environment: production`)।
+
+> [!NOTE]
+> **GitHub Actions ফ্রি মিনিট বাজেট:** প্রাইভেট রিপোজিটরিতে মাসে ২,০০০ ফ্রি Actions মিনিট পাওয়া যায় (প্রতি ৩০ মিনিটে রান হলে তা দ্রুত শেষ হতে পারে)। খরচ শূন্য রাখতে **পাবলিক রিপোজিটরি** ব্যবহার করুন (সব সিক্রেট GitHub `production` Environment-এ নিরাপদ থাকবে, কোডে নয়) অথবা `workers.yml`-এর cron কমিয়ে **প্রতি ৬০ মিনিটে** (`"0 * * * *"`) নামিয়ে আনুন।
 
 GitHub রিপোজিটরির **Settings → Environments**-এ `production` নামে একটি Environment বানান, **Deployment branches**-এ শুধু ডিফল্ট ব্রাঞ্চ (`main`) রাখুন, তারপর সেই Environment-এর **Environment secrets**-এ নিচের সিক্রেটগুলো যোগ করুন (রিপোজিটরি-লেভেল Secrets-এ নয়):
 - `DATABASE_URL`
@@ -94,6 +110,14 @@ uv run admission-bot init-db
 
 # প্রতিষ্ঠান ও সোর্স রেজিস্ট্রি সিড করা (পুনরায় চালানো নিরাপদ)
 uv run admission-bot seed
+
+# নতুন ভর্তি সাইকেল যোগ ও সক্রিয় করা
+uv run admission-bot cycle add du 2026-27 --activate
+
+# পেন্ডিং অনুমোদন দেখা, অনুমোদন বা বাতিল করা (স্টপগ্যাপ অ্যাডমিন CLI)
+uv run admission-bot pending
+uv run admission-bot approve <post_id>
+uv run admission-bot reject <post_id>
 
 # সব অ্যাক্টিভ সোর্স ঠিকমতো ফেচ হচ্ছে কি না পরীক্ষা (কোনোটি ফেল করলে exit 1)
 uv run admission-bot check-sources

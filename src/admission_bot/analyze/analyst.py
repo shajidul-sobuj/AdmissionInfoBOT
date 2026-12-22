@@ -400,6 +400,24 @@ def _process(
     stats["publishable"] += int(publishable)
 
 
+MAX_ANALYZE_ATTEMPTS = 3
+_TRANSIENT_HINTS = (
+    "servererror", "500", "502", "503", "504", "timeout", "timed out",
+    "connectionerror", "networkerror", "apiconnectionerror",
+)  # fmt: skip
+
+
+def _is_transient_analyze_error(exc: Exception) -> bool:
+    if isinstance(exc, httpx.HTTPError):
+        return True
+    if isinstance(exc, AllProvidersFailed):
+        if exc.transient:
+            return True
+        msg = str(exc).lower()
+        return any(tok in msg for tok in _TRANSIENT_HINTS)
+    return False
+
+
 def analyze(
     session: Session,
     router: LLMRouter,
@@ -430,15 +448,25 @@ def analyze(
             stats["quota_exhausted"] = True
             session.rollback()
             break
-        except Exception as e:  # noqa: BLE001 - a persistent per-document failure parks it for review
+        except Exception as e:  # noqa: BLE001 - retry transient failures up to 3 attempts, else needs_review
             stats.clear(), stats.update(before)
-            if not isinstance(
-                e, AllProvidersFailed | ValidationError | ValueError | OSError | httpx.HTTPError
-            ):
-                log.exception("analyst failed on document %s", doc_id)
             doc = session.get(Document, doc_id)
-            doc.status, doc.error = "needs_review", strip_nul(f"{type(e).__name__}: {e}")[:500]
-            stats["needs_review"] += 1
-            stats["processed"] += 1
+            err = strip_nul(f"{type(e).__name__}: {e}")[:500]
+            if _is_transient_analyze_error(e):
+                doc.attempts = (doc.attempts or 0) + 1
+                doc.error = err
+                if doc.attempts >= MAX_ANALYZE_ATTEMPTS:
+                    doc.status = "needs_review"
+                    stats["needs_review"] += 1
+                else:
+                    doc.status = "fetched"
+                    stats["retry_later"] = stats.get("retry_later", 0) + 1
+                stats["processed"] += 1
+            else:
+                if not isinstance(e, AllProvidersFailed | ValidationError | ValueError | OSError):
+                    log.exception("analyst failed on document %s", doc_id)
+                doc.status, doc.error = "needs_review", err
+                stats["needs_review"] += 1
+                stats["processed"] += 1
         session.commit()
     return stats

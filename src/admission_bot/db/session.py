@@ -14,7 +14,11 @@ def make_engine(url: str) -> Engine:
         url = "postgresql+psycopg://" + url[len("postgres://") :]
     elif url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url[len("postgresql://") :]
-    engine = create_engine(url, pool_pre_ping=True)
+    kwargs = {"pool_pre_ping": True}
+    if url.startswith("postgresql+psycopg://"):
+        # Disable server-side prepared statements for Supabase PgBouncer/pooler compatibility.
+        kwargs["connect_args"] = {"prepare_threshold": None}
+    engine = create_engine(url, **kwargs)
     if engine.dialect.name == "sqlite":
 
         @event.listens_for(engine, "connect")

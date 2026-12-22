@@ -107,3 +107,15 @@ def test_link_contains_matches_path_only():
     )
     links = parse_html_links(html, "https://x.test/", {"link_contains": "uploads/notices/"})
     assert [link.url for link in links] == ["https://x.test/uploads/notices/c.pdf?dl=1"]
+
+
+def test_canonical_url_strips_tracking_params():
+    from admission_bot.text import canonical_url
+
+    assert (
+        canonical_url(
+            "https://www.du.ac.bd/notice?id=42&utm_source=fb&utm_medium=social&fbclid=abc&gclid=xyz"
+        )
+        == "https://www.du.ac.bd/notice?id=42"
+    )
+    assert canonical_url("https://www.du.ac.bd/notice/?UTM_CAMPAIGN=test") == "https://www.du.ac.bd/notice"
