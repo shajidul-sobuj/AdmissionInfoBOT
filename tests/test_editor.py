@@ -946,6 +946,13 @@ def test_rejected_link_change_keeps_post_pending(world, settings):
         "কল 017 - - - 1234 5678",  # long separator run
         "ভর্তি evil。com",  # ideographic full stop
         "ভর্তি evil.c­om",  # soft hyphen (Cf) inside the domain
+        "ফোন +880 2 9661920",  # landline with country code
+        "হেল্পলাইন 09612-345678",
+        "কল 017+1234+5678",
+        "ভর্তি evil.c\u3164om",  # Hangul filler (default-ignorable)
+        "সাল ২০২৭ ০১৭১২৩৪৫৬৭৮",  # year right before the number
+        "কল 017\n1234\t5678",  # newline / tab separators
+        "০১৭১১১১১১১১ ০১৮২২২২২২২২",  # two numbers back to back
     ],
 )
 def test_unsafe_text_separator_runs_and_dot_lookalikes(world, settings, display):
@@ -960,5 +967,9 @@ def test_unsafe_text_separator_runs_and_dot_lookalikes(world, settings, display)
 def test_two_dates_in_prose_are_not_a_phone_number():
     from admission_bot.edit.editor import _text_is_unsafe
 
-    text = "আবেদন ১৫ জানুয়ারি ২০২৭ থেকে ১৬ জানুয়ারি ২০২৭, ১০/০১/২০২৭ - ২৫/০১/২০২৭"
-    assert not _text_is_unsafe(text)
+    for text in (
+        "আবেদন ১৫ জানুয়ারি ২০২৭ থেকে ১৬ জানুয়ারি ২০২৭, ১০/০১/২০২৭ - ২৫/০১/২০২৭",
+        "১৩/০১/২০২৭ - ১৪/০১/২০২৭ সকাল ১০টা",
+        "হেল্পলাইন ২৪/৭ খোলা",
+    ):
+        assert not _text_is_unsafe(text), text

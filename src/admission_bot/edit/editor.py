@@ -51,8 +51,10 @@ _URL_OR_DOMAIN_RE = re.compile(
 )
 _HANDLE_RE = re.compile(r"@[A-Za-z0-9_]+")
 _PHONE_TEN_RE = re.compile(r"(?<!\d)\d{10,}(?!\d)")
-# On the separator-collapsed form: BD mobile, +880 anything, or a 10–11 digit number starting with 0.
-_PHONE_BD_RE = re.compile(r"(?<!\d)(?:(?:880)?0?1[3-9]\d{8}|880\d{6,}|0\d{9,10})(?!\d)")
+# Searched inside each digit segment (digits joined across any non-letter separators).
+_MOBILE_RE = re.compile(r"(?:880)?0?1[3-9]\d{8}|880\d{6,}")
+_HOTLINE_RE = re.compile(r"0\d{9,10}")  # whole segment only (landline / 096xx hotlines)
+_NUM_DATE_RE = re.compile(r"(?<!\d)\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}(?!\d)")
 _DOT_LOOKALIKES = str.maketrans({"\u3002": ".", "\uff0e": ".", "\uff61": "."})
 _EXTRA_IGNORABLE = (
     ("\u034f", "\u034f"), ("\u115f", "\u1160"), ("\u17b4", "\u17b5"), ("\u180b", "\u180f"),
@@ -70,10 +72,22 @@ def _canon(value: str) -> str:
     return "".join(c for c in value if not _ignorable(c))
 
 
-def _collapse_separators(value: str) -> str:
-    """Drop spaces, punctuation and symbols (incl. '+') so separator runs can't split a phone number;
-    letters stay, so separate numbers in normal prose don't merge."""
-    return "".join(c for c in to_ascii_digits(value) if unicodedata.category(c)[0] not in "ZPS")
+def _phone_segments(value: str) -> list[str]:
+    """Digit runs joined across any non-letter separators (spaces, newlines, punctuation, '+', marks
+    not attached to letters). Letters (L/M) end a segment, so numbers in normal prose don't merge.
+    Numeric dates are removed first so date ranges are not read as phone numbers."""
+    text = _NUM_DATE_RE.sub(" x ", to_ascii_digits(value))
+    segments, cur = [], []
+    for c in text:
+        if c.isdigit():
+            cur.append(c)
+        elif unicodedata.category(c)[0] in "LM":
+            if cur:
+                segments.append("".join(cur))
+            cur = []
+    if cur:
+        segments.append("".join(cur))
+    return segments
 
 
 def _text_is_unsafe(value: str | None) -> bool:
@@ -85,7 +99,7 @@ def _text_is_unsafe(value: str | None) -> bool:
         if _PHONE_TEN_RE.search(to_ascii_digits(form)):
             return True
     # Phone numbers: separators of any kind or length are ignored.
-    return bool(_PHONE_BD_RE.search(_collapse_separators(_canon(value))))
+    return any(_MOBILE_RE.search(seg) or _HOTLINE_RE.fullmatch(seg) for seg in _phone_segments(_canon(value)))
 
 
 def _has_unsafe_text(result: ExtractionResult) -> bool:
