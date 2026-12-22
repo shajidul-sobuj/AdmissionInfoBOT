@@ -136,3 +136,19 @@
     6. **Institutions & Cycles `/institutions`**: search + paginated list of institutions with cycles, inline **Add cycle** form (`session` + `active`), inline cycle profile editor (all `*_bn` fields + URLs + `active`/`status`), and read-only `units` and `timeline_events` tables per cycle.
     7. **Sources `/sources`**: name, safe URL link, kind, editable `enabled` toggle and `tier` (1–3) selector, `last_success_at`, `fail_count`, `last_error`.
     8. **Settings `/settings`**: Pause / Resume auto-post via `admin_set_setting('paused', true|false)` and read-only display of operational threshold env vars (text only, no secrets).
+
+## Dashboard Step 4 — Telegram admin webhook (`app/api/telegram/route.ts`)
+- **Commit:** `e4dd43a` (`Dashboard Step 4: Telegram admin webhook and README instructions`) on branch `dashboard`
+- **Checks:**
+  - `dashboard`: `npm run lint` clean (0 errors/warnings); `npm run build` passed (16/16 routes including `ƒ /api/telegram` on Node.js runtime; TypeScript strict check passed).
+  - Secret scope check: verified `SUPABASE_SERVICE_KEY` and `TELEGRAM_BOT_TOKEN` are referenced strictly under `dashboard/app/api/telegram/` and nowhere else in app/components/lib/proxy.
+  - Python bot: `uv run pytest -q` (362 passed), `uv run ruff check .` clean.
+- **Summary & notes:**
+  - Added `dashboard/app/api/telegram/route.ts` and `dashboard/app/api/telegram/telegram-api.ts` (runs on default Next.js 16 Node.js runtime; `export const runtime` omitted as required by `cacheComponents: true`).
+  - Secret header check: compares `X-Telegram-Bot-Api-Secret-Token` against `TELEGRAM_WEBHOOK_SECRET` using `node:crypto` `timingSafeEqual`; returns HTTP `401` on missing/mismatched secret.
+  - Admin gate: ignores any `callback_query` or `message` whose `from.id !== TELEGRAM_ADMIN_USER_ID` and returns HTTP `200` (`{ ok: true, ignored: true }`).
+  - Callbacks:
+    - `ap:<id>` / `rj:<id>` calls `supabase.rpc("bot_decide_post", { p_id, p_decision, p_text: null, p_actor: "telegram" })` (already created in Alembic `0003` for `service_role`), answers `answerCallbackQuery` with `"অনুমোদিত, পরের রানে পোস্ট হবে"` / `"বাতিল"` / `"আগেই <status>"`, and removes inline keyboard buttons via `editMessageReplyMarkup`.
+    - `ed:<id>` answers the callback query and replies with a clickable `${DASHBOARD_URL}/posts?id=<id>` link.
+  - Commands: `/pending` (up to 10 pending posts with ids + dashboard links), `/stats` (today's Asia/Dhaka counts + pause status), `/sources` (failing sources with `fail_count > 0`), `/pause` and `/resume` (upsert `settings` key `paused`). No `/post` command.
+  - Updated `dashboard/README.md` with the exact `setWebhook` `curl` command and warning that nothing else may call `getUpdates` while the webhook is set.
