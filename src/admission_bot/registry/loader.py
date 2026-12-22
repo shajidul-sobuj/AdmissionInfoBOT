@@ -46,6 +46,7 @@ def seed_registry(session: Session, path: Path = DEFAULT_SEED) -> SeedStats:
         inst.category = row["category"]
         inst.short = row.get("short")
         inst.aliases = list(row.get("aliases") or [])
+        inst.confirm_hosts = list(row.get("confirm_hosts") or [])
         inst.popularity_tier = row.get("popularity_tier", 2)
         for col in ("official_url", "logo_url", "accent"):
             if col in row:

@@ -135,6 +135,7 @@ class LLMRouter:
         if not self.providers:
             raise AllProvidersFailed("no LLM providers configured")
         errors: list[str] = []
+        hard_errors = 0  # failures other than UnsupportedInput
         capped = False
         for provider in self.providers:
             if provider.name in self._exhausted:
@@ -154,9 +155,11 @@ class LLMRouter:
                 self.calls_used -= 1  # rejected locally, no real call was made
                 errors.append(f"{provider.name}: UnsupportedInput: {e}")
             except Exception as e:  # noqa: BLE001 - any provider failure falls through
+                hard_errors += 1
                 errors.append(f"{provider.name}: {type(e).__name__}: {str(e)[:150]}")
                 log.warning("LLM provider %s failed: %s", provider.name, type(e).__name__)
-        if capped or not errors:
+        # Quota somewhere and the rest merely cannot take this input: wait for the next run.
+        if capped or not errors or (self._exhausted and not hard_errors):
             raise QuotaExhausted("LLM call cap reached" if capped else "all LLM providers exhausted")
         raise AllProvidersFailed("; ".join(errors))
 

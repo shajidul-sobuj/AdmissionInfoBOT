@@ -8,9 +8,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from admission_bot.analyze.analyst import analyze
-from admission_bot.analyze.llm import AllProvidersFailed, FakeProvider, LLMRouter, QuotaExhausted
+from admission_bot.analyze.llm import (
+    AllProvidersFailed,
+    FakeProvider,
+    LLMRouter,
+    QuotaExhausted,
+    UnsupportedInput,
+)
 from admission_bot.analyze.prompts import EXTRACTION_PROMPT
-from admission_bot.analyze.schema import ExtractedFact, ExtractionResult
+from admission_bot.analyze.schema import ExtractedFact, ExtractionResult, Links
 from admission_bot.collect.http import make_http_client
 from admission_bot.config import Settings
 from admission_bot.db.models import (
@@ -22,13 +28,14 @@ from admission_bot.db.models import (
     Institution,
     Source,
     TimelineEvent,
+    Unit,
 )
 from admission_bot.storage import Storage
 from tests.test_collector import fake_resolver
 
 TODAY = date(2026, 12, 22)
 EVIDENCE = "Last date of application is 24 January 2027"
-BODY = f"Admission notice 2026-27. {EVIDENCE}. Apply online."
+BODY = f"University of Dhaka admission notice 2026-27. {EVIDENCE}. Apply online."
 OFFICIAL_URL = "https://www.du.ac.bd/notice/42"
 
 
@@ -81,13 +88,15 @@ def result(**kw) -> ExtractionResult:
     return ExtractionResult(**base)
 
 
-def add_doc(db: Session, source_name="DU", title="Admission notice", text=BODY, **kw) -> Document:
+def add_doc(
+    db: Session, source_name="DU", title="Admission notice", text=BODY, status="fetched", **kw
+) -> Document:
     src = db.scalar(select(Source).where(Source.name == source_name))
     last_id = db.scalar(select(Document.id).order_by(Document.id.desc())) or 0
     kw.setdefault("url", f"{src.url}{title.replace(' ', '-')}-{last_id}")
     doc = Document(
         source_id=src.id, institution_id=src.institution_id, title=title, text=text,
-        content_hash=kw["url"][-60:].ljust(64, "x"), tier=src.tier, status="fetched", **{
+        content_hash=kw["url"][-60:].ljust(64, "x"), tier=src.tier, status=status, **{
             k: v for k, v in kw.items() if k != "url"
         }, url=kw["url"],
     )  # fmt: skip
@@ -132,10 +141,7 @@ def test_t1_valid_is_publishable(world, settings, storage, client):
     assert doc.status == "analyzed"
     assert ex.publishable and ex.evidence_problems == [] and ex.validation_problems == []
     assert (ex.provider, float(ex.confidence)) == ("fake", 0.95)
-    ev = world.scalars(select(TimelineEvent)).one()
-    assert (ev.date, ev.event_type, ev.document_id, ev.verification) == (
-        date(2027, 1, 24), "application_deadline", doc.id, "official",
-    )  # fmt: skip
+    assert world.scalars(select(TimelineEvent)).all() == [] and world.scalars(select(Unit)).all() == []
     assert stats["publishable"] == 1 and stats["analyzed"] == 1
 
 
@@ -225,7 +231,6 @@ def test_scanned_pdf_never_publishable(world, settings, storage, client):
     run(world, [result(transcript=BODY)], settings, storage, client)
     ex = extraction_of(world, doc)
     assert ex.scanned and not ex.publishable and ex.evidence_problems == []
-    assert world.scalars(select(TimelineEvent)).one().verification == "unverified"
 
 
 def test_baseline_document_never_publishable(world, settings, storage, client):
@@ -235,7 +240,7 @@ def test_baseline_document_never_publishable(world, settings, storage, client):
     assert not ex.publishable and "baseline" in ex.validation_problems
     world.refresh(doc)
     assert doc.status == "analyzed"
-    assert len(world.scalars(select(TimelineEvent)).all()) == 1  # data still recorded
+    assert world.scalars(select(TimelineEvent)).all() == []  # the Analyst never writes events
 
 
 def test_quota_exhausted_leaves_documents_fetched(world, settings, storage, client):
@@ -249,13 +254,30 @@ def test_quota_exhausted_leaves_documents_fetched(world, settings, storage, clie
 
 
 def test_second_source_adds_corroboration_only(world, settings, storage, client):
-    d1 = add_doc(world)
+    d1 = add_doc(world, status="analyzed")
+    cycle = world.scalar(select(AdmissionCycle))
+    ev = TimelineEvent(
+        cycle_id=cycle.id, event_type="application_deadline", date=date(2027, 1, 24), document_id=d1.id
+    )  # as the Editor would have written it
+    world.add(ev)
+    world.commit()
     d2 = add_doc(world, source_name="News", title="DU admission news")
-    run(world, [result(), result()], settings, storage, client)
-    events = world.scalars(select(TimelineEvent)).all()
-    assert len(events) == 1 and events[0].document_id == d1.id
+    run(world, [result()], settings, storage, client)
+    assert len(world.scalars(select(TimelineEvent)).all()) == 1
     links = world.scalars(select(EventDocument)).all()
-    assert [(link.timeline_event_id, link.document_id) for link in links] == [(events[0].id, d2.id)]
+    assert [(link.timeline_event_id, link.document_id) for link in links] == [(ev.id, d2.id)]
+
+
+def test_analyst_creates_no_events_or_units(world, settings, storage, client):
+    add_doc(world)
+    facts = [
+        ExtractedFact(
+            event_type="exam", unit="Ka", date=date(2027, 2, 1), evidence="Exam on 1 February 2027",
+            display_bn="পরীক্ষা",
+        )
+    ]  # fmt: skip
+    run(world, [result(facts=facts)], settings, storage, client)
+    assert world.scalars(select(TimelineEvent)).all() == [] and world.scalars(select(Unit)).all() == []
 
 
 def test_new_session_creates_inactive_cycle_and_pending_change(world, settings, storage, client):
@@ -328,3 +350,126 @@ def test_institution_mismatch_blocks_publishing(world, settings, storage, client
 def test_prompt_session_digits_and_day_month_year():
     assert "2025-26" in EXTRACTION_PROMPT and "Western digits" in EXTRACTION_PROMPT
     assert "24-01-27" in EXTRACTION_PROMPT and "day-month-year" in EXTRACTION_PROMPT
+
+
+def test_t2_new_session_creates_no_cycle(world, settings, storage, client):
+    doc = add_doc(world, source_name="News")
+    run(world, [result(session="2027-28")], settings, storage, client)
+    assert world.scalar(select(AdmissionCycle).where(AdmissionCycle.session == "2027-28")) is None
+    assert "cycle_unknown" in extraction_of(world, doc).validation_problems
+
+
+def test_baseline_or_bad_label_or_bad_evidence_creates_no_cycle(world, settings, storage, client):
+    add_doc(world, baseline=True, title="Admission notice a")
+    add_doc(world, title="Admission notice b")
+    add_doc(world, title="Admission notice c", text="University of Dhaka admission notice")
+    run(
+        world,
+        [result(session="2027-28"), result(session="২০২৭-২৮"), result(session="2027-28")],
+        settings, storage, client,
+    )  # fmt: skip
+    assert world.scalars(select(AdmissionCycle).where(AdmissionCycle.active.is_(False))).all() == []
+    assert world.scalars(select(Change)).all() == []
+
+
+def _news_confirm(world, settings, storage, client, url, page, res=None, **doc_kw):
+    doc = add_doc(world, source_name="News", **doc_kw)
+    with respx.mock:
+        route = respx.get(url).mock(return_value=httpx.Response(200, content=page.encode()))
+        run(world, [res or result(official_notice_url=url)], settings, storage, client)
+    return doc, route
+
+
+def test_confirmation_rejected_for_other_universitys_official_domain(world, settings, storage, client):
+    url = "https://www.ru.ac.bd/notice/1"
+    doc, route = _news_confirm(world, settings, storage, client, url, f"<html><body>{BODY}</body></html>")
+    assert not route.called
+    assert not extraction_of(world, doc).confirmed_official
+
+
+def test_confirmation_rejected_when_page_does_not_name_institution(world, settings, storage, client):
+    body = f"<html><body>Admission notice 2026-27. {EVIDENCE}.</body></html>"
+    doc, route = _news_confirm(world, settings, storage, client, OFFICIAL_URL, body)
+    assert route.called
+    ex = extraction_of(world, doc)
+    assert not ex.confirmed_official and not ex.publishable
+
+
+def test_confirmation_rejected_for_bare_date_evidence(world, settings, storage, client):
+    fact = ExtractedFact(
+        event_type="application_deadline", date=date(2027, 1, 24), evidence="24 January 2027",
+        display_bn="শেষ তারিখ",
+    )  # fmt: skip
+    res = result(facts=[fact], official_notice_url=OFFICIAL_URL)
+    doc, route = _news_confirm(
+        world, settings, storage, client, OFFICIAL_URL, f"<html><body>{BODY}</body></html>", res
+    )
+    assert not route.called
+    assert not extraction_of(world, doc).confirmed_official
+
+
+def test_confirmation_accepted_for_confirm_hosts_portal(world, settings, storage, client):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    du.confirm_hosts = ["admission-portal.example.net"]
+    world.commit()
+    url = "https://apply.admission-portal.example.net/n/1"
+    doc, route = _news_confirm(world, settings, storage, client, url, f"<html><body>{BODY}</body></html>")
+    assert route.called and extraction_of(world, doc).confirmed_official
+
+
+def test_confirmation_never_for_other_institution(world, settings, storage, client):
+    doc, route = _news_confirm(
+        world, settings, storage, client, OFFICIAL_URL, f"<html><body>{BODY}</body></html>",
+        result(institution_name="Nowhere College", official_notice_url=OFFICIAL_URL),
+    )  # fmt: skip
+    assert not route.called and not extraction_of(world, doc).confirmed_official
+
+
+def test_confirmation_skipped_for_baseline_and_low_confidence(world, settings, storage, client):
+    d1 = add_doc(world, source_name="News", baseline=True, title="Admission notice a")
+    d2 = add_doc(world, source_name="News", title="Admission notice b")
+    with respx.mock(assert_all_called=False) as m:
+        route = m.get(OFFICIAL_URL).mock(return_value=httpx.Response(200, text=BODY))
+        run(
+            world,
+            [result(official_notice_url=OFFICIAL_URL),
+                result(official_notice_url=OFFICIAL_URL, confidence=0.3)],
+            settings, storage, client,
+        )  # fmt: skip
+    assert not route.called
+    assert not extraction_of(world, d1).confirmed_official and not extraction_of(world, d2).confirmed_official
+
+
+def test_offsite_apply_link_is_unverified(world, settings, storage, client):
+    doc = add_doc(world)
+    run(world, [result(links=Links(apply="https://evil.example.com/apply"))], settings, storage, client)
+    ex = extraction_of(world, doc)
+    assert "link_unverified" in ex.validation_problems and not ex.publishable
+
+
+def test_non_http_link_is_unverified(world, settings, storage, client):
+    doc = add_doc(world)
+    run(world, [result(links=Links(apply="javascript:alert(1)"))], settings, storage, client)
+    assert "link_unverified" in extraction_of(world, doc).validation_problems
+
+
+def test_link_verbatim_in_source_or_on_official_host_passes(world, settings, storage, client):
+    link = "https://apply.example.org/form"
+    d1 = add_doc(world, text=f"{BODY} Apply at {link}", title="Admission notice a")
+    d2 = add_doc(world, title="Admission notice b")
+    run(
+        world,
+        [result(links=Links(apply=link)), result(links=Links(apply="https://admission.du.ac.bd/x"))],
+        settings, storage, client,
+    )  # fmt: skip
+    assert extraction_of(world, d1).publishable and extraction_of(world, d2).publishable
+
+
+def test_router_quota_plus_unsupported_pdf_waits_for_next_run(world, settings, storage, client):
+    key = storage.put("1/scan.pdf", b"%PDF-1.4 fake", "application/pdf")
+    doc = add_doc(world, text="", storage_path=key, title="ভর্তি বিজ্ঞপ্তি")
+    gemini = FakeProvider([QuotaExhausted("429")], name="gemini")
+    groq = FakeProvider([UnsupportedInput("text only")], name="groq")
+    stats = analyze(world, LLMRouter([gemini, groq], 15), storage, client, settings, TODAY)
+    world.refresh(doc)
+    assert doc.status == "fetched" and stats["quota_exhausted"] is True

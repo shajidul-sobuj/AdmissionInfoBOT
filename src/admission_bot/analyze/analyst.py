@@ -4,6 +4,7 @@ Decides what may be auto-published (`Extraction.publishable`); the Editor acts o
 """
 
 import logging
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -18,7 +19,13 @@ from admission_bot.analyze.evidence import check_evidence
 from admission_bot.analyze.llm import AllProvidersFailed, LLMRouter, QuotaExhausted
 from admission_bot.analyze.schema import ExtractedFact, ExtractionResult
 from admission_bot.analyze.validate import validate_extraction
-from admission_bot.collect.collector import _get_capped, _is_pdf, extract_html_text, extract_pdf_text
+from admission_bot.collect.collector import (
+    _get_capped,
+    _is_pdf,
+    _registrable,
+    extract_html_text,
+    extract_pdf_text,
+)
 from admission_bot.config import Settings
 from admission_bot.db.models import (
     NO_DATE,
@@ -33,12 +40,15 @@ from admission_bot.db.models import (
 )
 from admission_bot.registry.loader import OTHER_SLUG, resolve_institution
 from admission_bot.storage import Storage
-from admission_bot.text import looks_admission_related, strip_nul
+from admission_bot.text import BN_MONTH_VARIANTS, EN_MONTHS, looks_admission_related, normalize, strip_nul
 
 log = logging.getLogger(__name__)
 
-OFFICIAL_SUFFIXES = (".ac.bd", ".gov.bd", ".edu.bd", ".teletalk.com.bd")
-OFFICIAL_HOSTS = ("teletalk.com.bd",)
+SESSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}$")
+_DATE_WORDS = {n for m in EN_MONTHS for n in (m, m[:3])} | {"sept"}
+_DATE_WORDS |= {normalize(v) for vs in BN_MONTH_VARIANTS.values() for v in vs}
+_FILLER = {"on", "of", "the", "in", "at", "by", "to", "from", "date", "dated"}
+_WORD = re.compile(r"[^\W\d_]+(?:[\u0980-\u09ff]*)", re.UNICODE)
 
 
 def _host(url: str | None) -> str:
@@ -48,14 +58,31 @@ def _host(url: str | None) -> str:
         return ""
 
 
+def _under(host: str, base: str) -> bool:
+    return bool(base) and (host == base or host.endswith("." + base))
+
+
 def is_official_host(url: str, institution: Institution | None) -> bool:
-    """T1 domain: .ac.bd / .gov.bd / .edu.bd / teletalk.com.bd, or the institution's own site."""
+    """http(s) URL on the institution's own registrable domain or one of its `confirm_hosts`.
+
+    An unresolved / `other` institution has no official hosts, so nothing is ever official for it.
+    """
+    parts = urlsplit(url or "")
     host = _host(url)
-    if not host:
+    if parts.scheme not in ("http", "https") or not host:
         return False
-    if host in OFFICIAL_HOSTS or host.endswith(OFFICIAL_SUFFIXES):
+    if institution is None or institution.slug == OTHER_SLUG:
+        return False
+    own = _host(institution.official_url)
+    if own and _registrable(host) == _registrable(own):
         return True
-    return bool(institution and host == _host(institution.official_url))
+    return any(_under(host, h.lower().strip(".")) for h in institution.confirm_hosts or [])
+
+
+def has_non_date_words(evidence: str) -> bool:
+    """False for a bare date: the evidence must say what the date is for."""
+    words = _WORD.findall(normalize(evidence))
+    return any(w not in _DATE_WORDS and w not in _FILLER for w in words)
 
 
 def _official_text(client: httpx.Client, url: str, settings: Settings) -> str | None:
@@ -71,15 +98,35 @@ def _official_text(client: httpx.Client, url: str, settings: Settings) -> str | 
 
 
 def _confirmed_by_official(
-    result: ExtractionResult, institution: Institution | None, client: httpx.Client, settings: Settings
-) -> bool:
+    session: Session, result: ExtractionResult, institution: Institution | None, client: httpx.Client,
+    settings: Settings,
+) -> tuple[bool, str | None]:  # fmt: skip
+    """(confirmed, official page text). Strict: right institution's host, page names it, facts say more
+    than a bare date and every fact's evidence is found in the official text."""
     url = result.official_notice_url
     if not url or not result.facts or not is_official_host(url, institution):
-        return False
+        return False, None
+    if not all(has_non_date_words(f.evidence) for f in result.facts):
+        return False, None
     text = _official_text(client, url, settings)
     if not text:
-        return False
-    return all(not check_evidence(f, text) for f in result.facts)
+        return False, None
+    if resolve_institution(session, text) != institution:
+        return False, text
+    return all(not check_evidence(f, text) for f in result.facts), text
+
+
+def _links_unverified(result: ExtractionResult, inst: Institution | None, *sources: str | None) -> bool:
+    for url in result.links.model_dump().values():
+        if not url:
+            continue
+        if urlsplit(url).scheme not in ("http", "https"):
+            return True
+        if is_official_host(url, inst):
+            continue
+        if not any(src and url in src for src in sources):
+            return True
+    return False
 
 
 def _resolve_institution(session: Session, doc: Document, result: ExtractionResult) -> Institution | None:
@@ -92,9 +139,11 @@ def _resolve_institution(session: Session, doc: Document, result: ExtractionResu
 
 
 def _find_cycle(
-    session: Session, inst: Institution | None, result: ExtractionResult, doc: Document, problems: list[str]
-) -> AdmissionCycle | None:
-    """The cycle the notice belongs to; a new session on a known institution proposes an inactive one."""
+    session: Session, inst: Institution | None, result: ExtractionResult, doc: Document, problems: list[str],
+    may_propose: bool,
+) -> AdmissionCycle | None:  # fmt: skip
+    """The cycle the notice belongs to. A new session on a known institution proposes an inactive cycle
+    (+ pending Change) only if `may_propose` (trusted, non-baseline, evidence ok, sane session label)."""
     if inst is None or inst.slug == OTHER_SLUG:
         return None
     cycles = session.scalars(select(AdmissionCycle).where(AdmissionCycle.institution_id == inst.id)).all()
@@ -102,16 +151,19 @@ def _find_cycle(
         for c in cycles:
             if c.session == result.session:
                 return c
-        cycle = AdmissionCycle(institution_id=inst.id, session=result.session, active=False)
-        session.add(cycle)
-        session.flush()
-        session.add(
-            Change(
-                entity="cycle", entity_id=cycle.id, cycle_id=cycle.id, field="cycle",
-                old_value=None, new_value=result.session, document_id=doc.id, status="pending",
-            )
-        )  # fmt: skip
-        return cycle
+        if may_propose and SESSION_RE.match(result.session):
+            cycle = AdmissionCycle(institution_id=inst.id, session=result.session, active=False)
+            session.add(cycle)
+            session.flush()
+            session.add(
+                Change(
+                    entity="cycle", entity_id=cycle.id, cycle_id=cycle.id, field="cycle",
+                    old_value=None, new_value=result.session, document_id=doc.id, status="pending",
+                )
+            )  # fmt: skip
+            return cycle
+        problems.append("cycle_unknown")
+        return None
     active = [c for c in cycles if c.active]
     if len(active) == 1:
         return active[0]
@@ -119,47 +171,34 @@ def _find_cycle(
     return None
 
 
-def _unit_id(session: Session, cycle: AdmissionCycle, name: str) -> int | None:
-    code = strip_nul(name).strip()[:32]
-    if not code:
-        return None
-    unit = session.scalar(select(Unit).where(Unit.cycle_id == cycle.id, Unit.code == code))
-    if unit is None:
-        unit = Unit(cycle_id=cycle.id, code=code, name_bn=code)
-        session.add(unit)
-        session.flush()
-    return unit.id
-
-
-def _record_events(
-    session: Session, cycle: AdmissionCycle, doc: Document, facts: list[ExtractedFact], official: bool
-) -> tuple[int, int]:
-    """New events, or corroboration rows for events already known. Returns (created, corroborated)."""
-    created = corroborated = 0
+def _corroborate(session: Session, cycle: AdmissionCycle, doc: Document, facts: list[ExtractedFact]) -> int:
+    """Link `doc` to timeline events that already exist for a fact's key. Never creates events or units:
+    the Editor owns those writes."""
+    linked = 0
     for fact in facts:
-        unit_id = _unit_id(session, cycle, fact.unit)
-        existing = session.scalar(
+        unit_key = 0
+        if fact.unit.strip():
+            unit_id = session.scalar(
+                select(Unit.id).where(
+                    Unit.cycle_id == cycle.id, Unit.code == strip_nul(fact.unit).strip()[:32]
+                )
+            )
+            if unit_id is None:
+                continue
+            unit_key = unit_id
+        event = session.scalar(
             select(TimelineEvent).where(
                 TimelineEvent.cycle_id == cycle.id,
-                TimelineEvent.unit_key == (unit_id or 0),
+                TimelineEvent.unit_key == unit_key,
                 TimelineEvent.event_type == fact.event_type,
                 TimelineEvent.key_date == (fact.date or NO_DATE),
             )
         )
-        if existing is None:
-            session.add(
-                TimelineEvent(
-                    cycle_id=cycle.id, unit_id=unit_id, event_type=fact.event_type, date=fact.date,
-                    end_date=fact.end_date, time_text=fact.time_text, display_bn=fact.display_bn,
-                    verification="official" if official else "unverified", document_id=doc.id,
-                )
-            )  # fmt: skip
-            created += 1
-        elif existing.document_id != doc.id and not session.get(EventDocument, (existing.id, doc.id)):
-            session.add(EventDocument(timeline_event_id=existing.id, document_id=doc.id))
-            corroborated += 1
-        session.flush()
-    return created, corroborated
+        if event and event.document_id != doc.id and not session.get(EventDocument, (event.id, doc.id)):
+            session.add(EventDocument(timeline_event_id=event.id, document_id=doc.id))
+            session.flush()
+            linked += 1
+    return linked
 
 
 def _load_input(doc: Document, storage: Storage) -> tuple[str | None, bytes | None, bool]:
@@ -205,13 +244,28 @@ def _process(
     problems = validate_extraction(result, inst, active_sessions, today)
     if source_inst and inst and source_inst.slug != OTHER_SLUG and source_inst.id != inst.id:
         problems.append("institution_mismatch")
-    cycle = _find_cycle(session, inst, result, doc, problems) if result.is_admission_notice else None
     if doc.baseline:
         problems.append("baseline")
 
-    confirmed = False
-    if doc.tier != 1 and result.is_admission_notice and not evidence_problems and not scanned:
-        confirmed = _confirmed_by_official(result, inst, client, settings)
+    # Confirmation fetch only for otherwise-clean extractions (a new session alone does not block it).
+    blocking = [p for p in problems if p != "session_not_active"]
+    confirmed, official_text = False, None
+    if (
+        doc.tier != 1
+        and result.is_admission_notice
+        and not blocking
+        and not evidence_problems
+        and not scanned
+        and result.confidence >= settings.auto_post_min_confidence
+    ):
+        confirmed, official_text = _confirmed_by_official(session, result, inst, client, settings)
+    if result.is_admission_notice and _links_unverified(result, inst, doc.text, doc.title, official_text):
+        problems.append("link_unverified")
+
+    cycle = None
+    if result.is_admission_notice:
+        trusted = (doc.tier == 1 or confirmed) and not doc.baseline and not evidence_problems
+        cycle = _find_cycle(session, inst, result, doc, problems, trusted)
     publishable = (
         result.is_admission_notice
         and (doc.tier == 1 or confirmed)
@@ -240,9 +294,7 @@ def _process(
         return
     if cycle is not None:
         ok_facts = [f for f, ps in per_fact if not ps]
-        created, corroborated = _record_events(session, cycle, doc, ok_facts, publishable)
-        stats["events_created"] += created
-        stats["events_corroborated"] += corroborated
+        stats["events_corroborated"] += _corroborate(session, cycle, doc, ok_facts)
     doc.status, doc.error = "analyzed", None
     stats["analyzed"] += 1
     stats["publishable"] += int(publishable)
@@ -258,7 +310,7 @@ def analyze(
 ) -> dict[str, Any]:
     stats: dict[str, Any] = {
         "processed": 0, "analyzed": 0, "irrelevant": 0, "needs_review": 0, "publishable": 0,
-        "events_created": 0, "events_corroborated": 0, "quota_exhausted": False,
+        "events_corroborated": 0, "quota_exhausted": False,
     }  # fmt: skip
     ids = session.scalars(select(Document.id).where(Document.status == "fetched").order_by(Document.id)).all()
     for doc_id in ids:

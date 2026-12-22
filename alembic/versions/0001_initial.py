@@ -84,6 +84,7 @@ def upgrade() -> None:
         sa.Column("short", sa.String(32)),
         sa.Column("category", sa.String(16), nullable=False),
         sa.Column("aliases", JSON, nullable=False),
+        sa.Column("confirm_hosts", JSON, nullable=False),
         sa.Column("popularity_tier", sa.SmallInteger, nullable=False),
         sa.Column("official_url", sa.Text),
         sa.Column("logo_url", sa.Text),

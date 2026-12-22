@@ -91,6 +91,8 @@ class Institution(TimestampMixin, Base):
     short: Mapped[str | None] = mapped_column(String(32))
     category: Mapped[str] = mapped_column(String(16))
     aliases: Mapped[list[str]] = mapped_column(JsonType, default=list)
+    # Extra hosts (e.g. admission portals) whose pages may confirm this institution's facts.
+    confirm_hosts: Mapped[list[str]] = mapped_column(JsonType, default=list)
     popularity_tier: Mapped[int] = mapped_column(SmallInteger, default=2)  # 1 = most followed
     official_url: Mapped[str | None] = mapped_column(Text)
     logo_url: Mapped[str | None] = mapped_column(Text)
