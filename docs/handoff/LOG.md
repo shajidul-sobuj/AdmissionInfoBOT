@@ -53,3 +53,13 @@
     - Notifies admin once for `status="pending_approval"` posts with `admin_message_id IS NULL`, appending escaped `reason` (capped within 4096 chars) and buttons `[("✅ Approve", "ap:<id>"), ("✏️ Edit", "ed:<id>"), ("❌ Reject", "rj:<id>")]`. On admin-send failure for a pending approval, keeps `status="pending_approval"` and `admin_message_id=None` so it retries notification rather than disappearing from the queue; channel/alert send errors mark `status="failed"` with token-redacted `error`.
     - `dry_run=True` prints to stdout with zero Telegram calls and zero DB status mutations.
   - Added `tests/test_publisher.py` (11 tests, all using `FakeTelegram` / stub `Bot`, zero network). (Note: Step C-fix2 was already committed at `01fc29b` before Step D.)
+
+## Step E — Task 10 (Reminder worker)
+- **Commit:** `431618e` (`Task 10: reminder worker (reminders, digest, expiry, re-alert)`)
+- **Tests:** 326 passed (`uv run pytest -q`), `uv run ruff check .` clean.
+- **Summary & notes:**
+  - Added `src/admission_bot/remind/__init__.py`, `src/admission_bot/remind/reminder.py` (`remind(session, settings, now) -> dict`), and `tests/test_reminder.py` (6 tests).
+  - **24 h reminders:** Schedules `kind="reminder"` posts for verified (`official` / `admin_approved`) `application_deadline`, `exam`, `admit_card`, and `result` events with `today <= date <= today + 1 day` (in `settings.tz`), deduplicated via `AppSetting("reminded:<event_id>")`.
+  - **Daily digest:** Runs once per local day when `now_local.hour >= settings.digest_hour` (20, Asia/Dhaka), gated by `AppSetting("digest:<YYYY-MM-DD>")`. Combines `status="scheduled"`, `priority_level="low"`, `scheduled_for IS NULL` posts into one `kind="digest"` post scheduled for `now_utc`, marking absorbed posts `status="posted"`, `decided_by="digest"` (leaving `telegram_message_id=None` so they don't count against Publisher's hourly cap). Skips when empty and never touches `pending_approval`.
+  - **Expiry (before re-alert):** Marks `pending_approval` posts as `expired` when `age >= settings.approval_expire_days` (7 d) or when their event date has passed (`< today`, checking `TimelineEvent.end_date or date`, and falling back to `Extraction.raw["facts"]` when `timeline_event_id` is None).
+  - **Urgent re-alert:** For remaining `pending_approval` urgent posts older than `settings.approval_realert_hours` (2 h), creates one admin `kind="alert"` post tracked in `AppSetting("realerted:<post_id>")`. Never auto-publishes any unapproved post.

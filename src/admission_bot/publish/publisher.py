@@ -12,6 +12,7 @@ from telegram.error import BadRequest
 from admission_bot.config import Settings
 from admission_bot.db.models import Post
 from admission_bot.edit.compose import MAX_TELEGRAM_LEN, _fit_escaped
+from admission_bot.edit.editor import _is_paused
 from admission_bot.publish.telegram import ButtonRow, Telegram
 from admission_bot.text import strip_nul
 
@@ -106,6 +107,9 @@ def publish(
         .order_by(_priority_order(), Post.scheduled_for.asc(), Post.id.asc())
     ).all()
 
+    if _is_paused(session):  # spec: Publisher respects pause; alerts and approval requests still go out
+        stats["paused"] = True
+        due_channel_ids = []
     to_send_ids = due_channel_ids[:remaining_cap]
     stats["skipped_rate_limit"] = max(0, len(due_channel_ids) - len(to_send_ids))
 

@@ -332,3 +332,16 @@ def test_transient_send_error_keeps_post_scheduled_and_stops(db: Session, settin
     stats = publish(db, FakeTelegram(), settings, NOW, dry_run=False)  # next run: channel back
     db.refresh(p1)
     assert p1.status == "posted" and stats["channel_sent"] == 2
+
+
+def test_paused_holds_channel_posts_but_sends_alerts(db: Session, settings: Settings):
+    from admission_bot.db.models import AppSetting
+
+    db.add(AppSetting(key="paused", value=True))
+    p = add_post(db, text="channel", scheduled_for=NOW - timedelta(minutes=1))
+    a = add_post(db, kind="alert", text="alert", scheduled_for=NOW - timedelta(minutes=1))
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, dry_run=False)
+    db.refresh(p), db.refresh(a)
+    assert p.status == "scheduled" and tg.channel_messages == [] and stats["paused"] is True
+    assert a.status == "posted"
