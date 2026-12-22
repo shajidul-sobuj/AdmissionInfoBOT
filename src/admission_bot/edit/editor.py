@@ -51,22 +51,29 @@ _URL_OR_DOMAIN_RE = re.compile(
 )
 _HANDLE_RE = re.compile(r"@[A-Za-z0-9_]+")
 _PHONE_TEN_RE = re.compile(r"(?<!\d)\d{10,}(?!\d)")
-_PHONE_BD_RE = re.compile(r"(?:\+?880)?0?1[3-9]\d{8}")
+# On the separator-collapsed form: BD mobile, +880 anything, or a 10–11 digit number starting with 0.
+_PHONE_BD_RE = re.compile(r"(?<!\d)(?:(?:880)?0?1[3-9]\d{8}|880\d{6,}|0\d{9,10})(?!\d)")
 _DOT_LOOKALIKES = str.maketrans({"\u3002": ".", "\uff0e": ".", "\uff61": "."})
+_EXTRA_IGNORABLE = (
+    ("\u034f", "\u034f"), ("\u115f", "\u1160"), ("\u17b4", "\u17b5"), ("\u180b", "\u180f"),
+    ("\u3164", "\u3164"), ("\ufe00", "\ufe0f"), ("\uffa0", "\uffa0"), ("\U000e0000", "\U000e0fff"),
+)  # fmt: skip
+
+
+def _ignorable(c: str) -> bool:
+    return unicodedata.category(c) == "Cf" or any(lo <= c <= hi for lo, hi in _EXTRA_IGNORABLE)
 
 
 def _canon(value: str) -> str:
-    """NFKC, map IDNA dot look-alikes to '.', drop invisible format chars (Cf, CGJ, variation selectors)."""
+    """NFKC, map IDNA dot look-alikes to '.', drop default-ignorable (invisible) characters."""
     value = unicodedata.normalize("NFKC", value).translate(_DOT_LOOKALIKES)
-    return "".join(
-        c for c in value
-        if unicodedata.category(c) != "Cf" and c != "\u034f" and not ("\ufe00" <= c <= "\ufe0f")
-    )  # fmt: skip
+    return "".join(c for c in value if not _ignorable(c))
 
 
-def _digits_only(value: str) -> str:
-    """Keep digits and '+' only, so any run of separators between phone digits collapses."""
-    return "".join(c for c in to_ascii_digits(value) if c.isdigit() or c == "+")
+def _collapse_separators(value: str) -> str:
+    """Drop spaces, punctuation and symbols (incl. '+') so separator runs can't split a phone number;
+    letters stay, so separate numbers in normal prose don't merge."""
+    return "".join(c for c in to_ascii_digits(value) if unicodedata.category(c)[0] not in "ZPS")
 
 
 def _text_is_unsafe(value: str | None) -> bool:
@@ -77,8 +84,8 @@ def _text_is_unsafe(value: str | None) -> bool:
             return True
         if _PHONE_TEN_RE.search(to_ascii_digits(form)):
             return True
-    # Phone numbers: separators of any kind or length are ignored (false rejects are acceptable here).
-    return bool(_PHONE_BD_RE.search(_digits_only(_canon(value))))
+    # Phone numbers: separators of any kind or length are ignored.
+    return bool(_PHONE_BD_RE.search(_collapse_separators(_canon(value))))
 
 
 def _has_unsafe_text(result: ExtractionResult) -> bool:

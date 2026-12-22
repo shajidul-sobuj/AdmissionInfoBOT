@@ -955,3 +955,10 @@ def test_unsafe_text_separator_runs_and_dot_lookalikes(world, settings, display)
     edit(world, settings, NOW)
     post = world.scalars(select(Post)).one()
     assert post.status == "pending_approval" and "summary_unsafe" in (post.reason or "")
+
+
+def test_two_dates_in_prose_are_not_a_phone_number():
+    from admission_bot.edit.editor import _text_is_unsafe
+
+    text = "আবেদন ১৫ জানুয়ারি ২০২৭ থেকে ১৬ জানুয়ারি ২০২৭, ১০/০১/২০২৭ - ২৫/০১/২০২৭"
+    assert not _text_is_unsafe(text)
