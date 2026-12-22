@@ -1,11 +1,11 @@
-# University registry + source list. `admission-bot seed` upserts this into the database
+# Institution registry + source list. `admission-bot seed` upserts this into the database
 # (by slug / url), so it is safe to edit and re-run. Every source URL here was fetched and checked
 # on 2026-12-22. Run `admission-bot check-sources` after adding new ones.
 #
-# trust_tier: 1 = official (*.ac.bd / *.gov.bd / university portal), 2 = reputed news, 3 = other.
+# trust_tier (stored as sources.tier): 1 = official (*.ac.bd / *.gov.bd / university portal), 2 = reputed news, 3 = other.
 # Only tier 1 can be auto-posted; everything else goes to admin approval.
 
-universities:
+institutions:
   - {slug: du, name_bn: ঢাকা বিশ্ববিদ্যালয়, name_en: University of Dhaka, category: public, popularity_tier: 1,
      aliases: [ঢাকা বিশ্ববিদ্যালয়, ঢাবি, Dhaka University, University of Dhaka, DU]}
   - {slug: ru, name_bn: রাজশাহী বিশ্ববিদ্যালয়, name_en: University of Rajshahi, category: public, popularity_tier: 1,
@@ -15,13 +15,13 @@ universities:
   - {slug: ju, name_bn: জাহাঙ্গীরনগর বিশ্ববিদ্যালয়, name_en: Jahangirnagar University, category: public, popularity_tier: 1,
      aliases: [জাহাঙ্গীরনগর বিশ্ববিদ্যালয়, জাবি, Jahangirnagar University, JU]}
   - {slug: buet, name_bn: বুয়েট, name_en: BUET, category: engineering, popularity_tier: 1,
-     aliases: [বুয়েট, বাংলাদেশ প্রকৌশল বিশ্ববিদ্যালয়, BUET]}
+     aliases: [বুয়েট, বাংলাদেশ প্রকৌশল ও প্রযুক্তি বিশ্ববিদ্যালয়, বাংলাদেশ প্রকৌশল বিশ্ববিদ্যালয়, Bangladesh University of Engineering and Technology, BUET]}
   - {slug: ckruet, name_bn: চুয়েট-কুয়েট-রুয়েট সমন্বিত ভর্তি, name_en: CKRUET combined admission, category: engineering,
      popularity_tier: 1, aliases: [চুয়েট, কুয়েট, রুয়েট, প্রকৌশল গুচ্ছ, CKRUET, CUET, KUET, RUET]}
   - {slug: sust, name_bn: শাহজালাল বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়, name_en: SUST, category: public, popularity_tier: 2,
-     aliases: [শাহজালাল বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়, শাবিপ্রবি, SUST]}
+     aliases: [শাহজালাল বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়, শাবিপ্রবি, শাবি, Shahjalal University of Science and Technology, SUST]}
   - {slug: iu, name_bn: ইসলামী বিশ্ববিদ্যালয়, name_en: Islamic University, category: public, popularity_tier: 2,
-     aliases: [ইসলামী বিশ্ববিদ্যালয়, ইবি, Islamic University]}
+     aliases: [ইসলামী বিশ্ববিদ্যালয়, ইবি, Islamic University, Islamic University Kushtia, IU]}
   - {slug: bup, name_bn: বাংলাদেশ ইউনিভার্সিটি অব প্রফেশনালস, name_en: BUP, category: public, popularity_tier: 2,
      aliases: [বিইউপি, BUP, Bangladesh University of Professionals]}
   - {slug: gst, name_bn: জিএসটি গুচ্ছ ভর্তি, name_en: GST cluster admission, category: gst, popularity_tier: 1,
@@ -32,6 +32,12 @@ universities:
      aliases: [জাতীয় বিশ্ববিদ্যালয়, National University, NU]}
   - {slug: medical, name_bn: মেডিকেল ও ডেন্টাল ভর্তি, name_en: Medical & Dental admission (DGHS), category: medical,
      popularity_tier: 1, aliases: [এমবিবিএস, বিডিএস, মেডিকেল, ডেন্টাল, স্বাস্থ্য অধিদপ্তর, MBBS, BDS, DGHS, medical]}
+  - {slug: nursing, name_bn: নার্সিং ও মিডওয়াইফারি ভর্তি (বিএনএমসি), name_en: Nursing & Midwifery admission (BNMC), category: medical,
+     popularity_tier: 2, aliases: [বাংলাদেশ নার্সিং ও মিডওয়াইফারি কাউন্সিল, নার্সিং, মিডওয়াইফারি, বিএনএমসি, BNMC, Nursing, Midwifery]}
+  - {slug: jnu, name_bn: জগন্নাথ বিশ্ববিদ্যালয়, name_en: Jagannath University, category: public, popularity_tier: 2,
+     aliases: [জগন্নাথ বিশ্ববিদ্যালয়, জবি, Jagannath University, JnU]}
+  - {slug: ku, name_bn: খুলনা বিশ্ববিদ্যালয়, name_en: Khulna University, category: public, popularity_tier: 2,
+     aliases: [খুলনা বিশ্ববিদ্যালয়, খুবি, Khulna University, KU]}
   - {slug: college, name_bn: একাদশ শ্রেণি ভর্তি, name_en: HSC/XI college admission, category: college, popularity_tier: 2,
      aliases: [একাদশ শ্রেণি, একাদশ শ্রেণী, কলেজ ভর্তি, XI class]}
   - {slug: private, name_bn: বেসরকারি বিশ্ববিদ্যালয়, name_en: Private universities, category: private, popularity_tier: 3,
@@ -43,14 +49,14 @@ sources:
     url: https://www.nu.ac.bd/admission-notice.php
     kind: html
     trust_tier: 1
-    university: nu
+    institution: nu
     parser_config: {link_contains: "uploads/notices/"}
 
   - name: স্বাস্থ্য অধিদপ্তর (DGHS) — নোটিশ
     url: https://dghs.gov.bd/
     kind: html
     trust_tier: 1
-    university: medical
+    institution: medical
     parser_config:
       include_keywords: [মেডিকেল, ডেন্টাল, এমবিবিএস, বিডিএস, MBBS, BDS]
       require_keywords: [ভর্তি, admission]
@@ -60,7 +66,7 @@ sources:
     url: https://admission.eis.du.ac.bd/
     kind: page_watch
     trust_tier: 1
-    university: du
+    institution: du
 
   - name: প্রথম আলো (RSS)
     url: https://www.prothomalo.com/stories.rss
@@ -68,3 +74,10 @@ sources:
     trust_tier: 2
     parser_config:
       require_keywords: [ভর্তি, গুচ্ছ, এমবিবিএস, admission]
+
+  - name: The Daily Star (RSS)
+    url: https://www.thedailystar.net/frontpage/rss.xml
+    kind: rss
+    trust_tier: 2
+    parser_config:
+      require_keywords: [ভর্তি, গুচ্ছ, এমবিবিএস, admission, admissions, MBBS, university admission, HSC]
