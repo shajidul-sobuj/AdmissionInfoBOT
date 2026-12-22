@@ -93,3 +93,7 @@ Fix all three in `src/admission_bot/edit/editor.py` and add a test for each.
    - `০১৭১২​৩৪৫৬৭৮` (contains a zero-width space) is unsafe.
    - `example．com` (fullwidth dot) is unsafe.
 3. When a link change is queued as pending in `_apply_cycle_fields`, add `link_conflict` to `conflict_reasons` so the post goes to `pending_approval`. The post must never auto-publish a link the profile rejected.
+
+
+## Step H — Final review fixes
+Read `docs/handoff/final-fixes.md` and do H1, H2, H3 in order (one commit each).
