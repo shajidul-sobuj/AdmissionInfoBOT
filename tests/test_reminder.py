@@ -10,6 +10,7 @@ from admission_bot.config import Settings
 from admission_bot.db.models import (
     AdmissionCycle,
     AppSetting,
+    Change,
     Document,
     Extraction,
     Institution,
@@ -290,3 +291,26 @@ def test_pending_expires_when_event_date_passed(world: Session, settings: Settin
     assert p_past_ev.status == "expired"
     assert p_past_raw.status == "expired"
     assert p_future_ev.status == "pending_approval"
+
+
+def test_reminder_skipped_when_event_has_pending_date_change(world: Session, settings: Settings):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+    ev = TimelineEvent(
+        cycle_id=cycle.id, event_type="exam", date=TODAY + timedelta(days=1),
+        display_bn="ভর্তি পরীক্ষা", verification="official",
+    )  # fmt: skip
+    world.add(ev)
+    world.flush()
+    world.add(
+        Change(
+            entity="timeline_event", entity_id=ev.id, cycle_id=cycle.id, field="date",
+            old_value=ev.date.isoformat(), new_value=(TODAY + timedelta(days=5)).isoformat(),
+            status="pending",
+        )
+    )  # fmt: skip
+    world.commit()
+
+    stats = remind(world, settings, DHAKA_20)
+    assert stats["reminders_created"] == 0
+    assert world.scalars(select(Post).where(Post.kind == "reminder")).all() == []

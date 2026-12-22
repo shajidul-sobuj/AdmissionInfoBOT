@@ -940,6 +940,99 @@ def test_rejected_link_change_keeps_post_pending(world, settings):
     assert post.status == "pending_approval" and "link_conflict" in (post.reason or "")
 
 
+def test_multi_instance_merit_lists_create_two_events_no_date_change(world, settings):
+    d1, _ = add_analyzed(
+        world,
+        make_result(
+            title_bn="১ম মেধাতালিকা প্রকাশ",
+            facts=[
+                ExtractedFact(
+                    event_type="merit_list", unit="Ka", date=date(2027, 1, 10),
+                    evidence="1st merit list 10 January 2027", display_bn="১ম মেধাতালিকা",
+                )
+            ],
+        ),
+        published_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
+    )
+    edit(world, settings, NOW)
+
+    d2, _ = add_analyzed(
+        world,
+        make_result(
+            title_bn="২য় মেধাতালিকা প্রকাশ",
+            facts=[
+                ExtractedFact(
+                    event_type="merit_list", unit="Ka", date=date(2027, 1, 20),
+                    evidence="2nd merit list 20 January 2027", display_bn="২য় মেধাতালিকা",
+                )
+            ],
+        ),
+        published_at=datetime(2026, 12, 22, 10, 0, tzinfo=UTC),
+    )
+    edit(world, settings, NOW)
+
+    events = world.scalars(select(TimelineEvent).order_by(TimelineEvent.date)).all()
+    assert [(e.date, e.document_id) for e in events] == [
+        (date(2027, 1, 10), d1.id),
+        (date(2027, 1, 20), d2.id),
+    ]
+    posts = world.scalars(select(Post).order_by(Post.id)).all()
+    assert len(posts) == 2
+    assert all(p.kind == "new_notice" and p.status == "scheduled" for p in posts)
+
+
+def test_date_change_from_t2_originated_event_goes_to_date_change_review(world, settings):
+    # Original official event came from a T2-confirmed doc; newer T1 doc has a different date.
+    add_analyzed(
+        world,
+        make_result(
+            facts=[
+                ExtractedFact(
+                    event_type="exam", unit="Ka", date=date(2027, 2, 1),
+                    evidence="Exam 1 February 2027", display_bn="ভর্তি পরীক্ষা",
+                )
+            ],
+            links=Links(),
+        ),
+        source_name="News",
+        publishable=True,
+        confirmed_official=True,
+        published_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
+    )
+    edit(world, settings, NOW)
+
+    d2, _ = add_analyzed(
+        world,
+        make_result(
+            facts=[
+                ExtractedFact(
+                    event_type="exam", unit="Ka", date=date(2027, 2, 10),
+                    evidence="Exam 10 February 2027", display_bn="ভর্তি পরীক্ষা",
+                )
+            ],
+            links=Links(),
+        ),
+        published_at=datetime(2026, 12, 22, 10, 0, tzinfo=UTC),
+    )
+    edit(world, settings, NOW)
+    ev = world.scalars(select(TimelineEvent)).one()
+    assert ev.date == date(2027, 2, 1)  # not auto-overwritten
+    post = world.scalars(select(Post).where(Post.document_id == d2.id)).one()
+    assert post.status == "pending_approval" and "date_change_review" in (post.reason or "")
+
+
+def test_duplicate_circular_with_fee_not_reposted(world, settings):
+    res = make_result(fee_bn="আবেদন ফি ১০৫০ টাকা")
+    add_analyzed(world, res)
+    edit(world, settings, NOW)
+
+    add_analyzed(world, res)
+    stats = edit(world, settings, NOW)
+    assert stats["posts_scheduled"] == 0 and stats["posts_pending"] == 0
+    assert len(world.scalars(select(Post)).all()) == 1
+    assert len(world.scalars(select(Change).where(Change.field == "application_fee_bn")).all()) == 1
+
+
 @pytest.mark.parametrize(
     "display",
     [

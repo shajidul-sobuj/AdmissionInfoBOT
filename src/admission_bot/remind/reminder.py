@@ -12,6 +12,7 @@ from admission_bot.config import Settings
 from admission_bot.db.models import (
     AdmissionCycle,
     AppSetting,
+    Change,
     Document,
     Extraction,
     Institution,
@@ -51,6 +52,19 @@ def _create_reminders(session: Session, now_utc: datetime, today: date) -> int:
     for ev in events:
         key = f"reminded:{ev.id}"
         if session.get(AppSetting, key) is not None:
+            continue
+        has_pending_change = (
+            session.scalar(
+                select(Change.id).where(
+                    Change.entity == "timeline_event",
+                    Change.entity_id == ev.id,
+                    Change.field.in_(("date", "end_date")),
+                    Change.status == "pending",
+                )
+            )
+            is not None
+        )
+        if has_pending_change:
             continue
         cycle = session.get(AdmissionCycle, ev.cycle_id)
         if cycle is None:

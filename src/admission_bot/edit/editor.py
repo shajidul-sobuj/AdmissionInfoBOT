@@ -43,6 +43,9 @@ _LINK_FIELDS = (
     ("admit", "admit_url"),
     ("result", "result_url"),
 )
+SINGLE_INSTANCE_EVENT_TYPES = frozenset(
+    {"application_start", "application_deadline", "admit_card", "exam"}
+)
 _URL_OR_DOMAIN_RE = re.compile(
     r"(?:https?|ftp|tg)://|mailto:|www\."
     r"|(?<![A-Za-z0-9._%+-])[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
@@ -406,48 +409,63 @@ def _apply_facts(
                 duplicate_count += 1
             continue
 
-        # Lock check: any admin_approved event for the same (cycle, unit, event_type) blocks changes
-        # or new events (including undated facts) when the date differs.
-        admin_ev = session.scalar(
-            select(TimelineEvent)
-            .where(
-                TimelineEvent.cycle_id == cycle.id,
-                TimelineEvent.unit_key == unit_key,
-                TimelineEvent.event_type == fact.event_type,
-                TimelineEvent.verification == "admin_approved",
+        if fact.event_type in SINGLE_INSTANCE_EVENT_TYPES:
+            # Lock check: any admin_approved event for the same (cycle, unit, event_type) blocks changes
+            # or new events (including undated facts) when the date differs.
+            admin_ev = session.scalar(
+                select(TimelineEvent)
+                .where(
+                    TimelineEvent.cycle_id == cycle.id,
+                    TimelineEvent.unit_key == unit_key,
+                    TimelineEvent.event_type == fact.event_type,
+                    TimelineEvent.verification == "admin_approved",
+                )
+                .order_by(TimelineEvent.id.desc())
             )
-            .order_by(TimelineEvent.id.desc())
-        )
-        if admin_ev is not None and admin_ev.date != fact.date:
-            _record_change(
-                session,
-                entity="timeline_event",
-                entity_id=admin_ev.id,
-                cycle_id=cycle.id,
-                field="date",
-                old_value=admin_ev.date.isoformat() if admin_ev.date else None,
-                new_value=fact.date.isoformat() if fact.date else None,
-                document_id=doc.id,
-                status="pending",
-            )
-            stats["changes_pending"] += 1
-            conflict_reasons.append("admin_approved_conflict")
-            continue
+            if admin_ev is not None and admin_ev.date != fact.date:
+                _record_change(
+                    session,
+                    entity="timeline_event",
+                    entity_id=admin_ev.id,
+                    cycle_id=cycle.id,
+                    field="date",
+                    old_value=admin_ev.date.isoformat() if admin_ev.date else None,
+                    new_value=fact.date.isoformat() if fact.date else None,
+                    document_id=doc.id,
+                    status="pending",
+                )
+                stats["changes_pending"] += 1
+                conflict_reasons.append("admin_approved_conflict")
+                continue
 
-        prior = session.scalar(
-            select(TimelineEvent)
-            .where(
-                TimelineEvent.cycle_id == cycle.id,
-                TimelineEvent.unit_key == unit_key,
-                TimelineEvent.event_type == fact.event_type,
-                or_(TimelineEvent.document_id.is_(None), TimelineEvent.document_id != doc.id),
+            prior = session.scalar(
+                select(TimelineEvent)
+                .where(
+                    TimelineEvent.cycle_id == cycle.id,
+                    TimelineEvent.unit_key == unit_key,
+                    TimelineEvent.event_type == fact.event_type,
+                    or_(TimelineEvent.document_id.is_(None), TimelineEvent.document_id != doc.id),
+                )
+                .order_by(TimelineEvent.id.desc())
             )
-            .order_by(TimelineEvent.id.desc())
-        )
-        if prior is not None and fact.date is not None and prior.date != fact.date:
-            old_doc = session.get(Document, prior.document_id) if prior.document_id else None
-            if not trusted_for_profile or doc.tier != 1:
-                if prior.verification == "official":
+            if prior is not None and fact.date is not None and prior.date != fact.date:
+                old_doc = session.get(Document, prior.document_id) if prior.document_id else None
+                if not trusted_for_profile or doc.tier != 1:
+                    if prior.verification == "official":
+                        _record_change(
+                            session,
+                            entity="timeline_event",
+                            entity_id=prior.id,
+                            cycle_id=cycle.id,
+                            field="date",
+                            old_value=prior.date.isoformat() if prior.date else None,
+                            new_value=fact.date.isoformat(),
+                            document_id=doc.id,
+                            status="pending",
+                        )
+                        stats["changes_pending"] += 1
+                        conflict_reasons.append("t2_date_conflict" if doc.tier != 1 else "date_conflict")
+                elif old_doc is None or old_doc.tier != 1:
                     _record_change(
                         session,
                         entity="timeline_event",
@@ -460,48 +478,48 @@ def _apply_facts(
                         status="pending",
                     )
                     stats["changes_pending"] += 1
-                    conflict_reasons.append("t2_date_conflict" if doc.tier != 1 else "date_conflict")
-            elif prior.verification == "official" and not _is_newer_than(doc, old_doc):
-                _record_change(
-                    session,
-                    entity="timeline_event",
-                    entity_id=prior.id,
-                    cycle_id=cycle.id,
-                    field="date",
-                    old_value=prior.date.isoformat() if prior.date else None,
-                    new_value=fact.date.isoformat(),
-                    document_id=doc.id,
-                    status="pending",
-                )
-                stats["changes_pending"] += 1
-                conflict_reasons.append(_recency_reason(doc, old_doc))
-            else:
-                old_date, old_doc_id = prior.date, prior.document_id
-                prior.date = fact.date
-                prior.end_date = fact.end_date
-                prior.time_text = fact.time_text
-                prior.display_bn = fact.display_bn
-                prior.verification = "official"
-                prior.document_id = doc.id
-                session.flush()
-                if old_doc_id and old_doc_id != doc.id:
-                    _link_event_doc(session, prior.id, old_doc_id)
-                _record_change(
-                    session,
-                    entity="timeline_event",
-                    entity_id=prior.id,
-                    cycle_id=cycle.id,
-                    field="date",
-                    old_value=old_date.isoformat() if old_date else None,
-                    new_value=fact.date.isoformat(),
-                    document_id=doc.id,
-                    status="applied",
-                    decided_by="auto",
-                )
-                stats["events_updated"] += 1
-                stats["changes_applied"] += 1
-                date_changes.append((prior, fact, old_date, fact.date))
-            continue
+                    conflict_reasons.append("date_change_review")
+                elif not _is_newer_than(doc, old_doc):
+                    _record_change(
+                        session,
+                        entity="timeline_event",
+                        entity_id=prior.id,
+                        cycle_id=cycle.id,
+                        field="date",
+                        old_value=prior.date.isoformat() if prior.date else None,
+                        new_value=fact.date.isoformat(),
+                        document_id=doc.id,
+                        status="pending",
+                    )
+                    stats["changes_pending"] += 1
+                    conflict_reasons.append(_recency_reason(doc, old_doc))
+                else:
+                    old_date, old_doc_id = prior.date, prior.document_id
+                    prior.date = fact.date
+                    prior.end_date = fact.end_date
+                    prior.time_text = fact.time_text
+                    prior.display_bn = fact.display_bn
+                    prior.verification = "official"
+                    prior.document_id = doc.id
+                    session.flush()
+                    if old_doc_id and old_doc_id != doc.id:
+                        _link_event_doc(session, prior.id, old_doc_id)
+                    _record_change(
+                        session,
+                        entity="timeline_event",
+                        entity_id=prior.id,
+                        cycle_id=cycle.id,
+                        field="date",
+                        old_value=old_date.isoformat() if old_date else None,
+                        new_value=fact.date.isoformat(),
+                        document_id=doc.id,
+                        status="applied",
+                        decided_by="auto",
+                    )
+                    stats["events_updated"] += 1
+                    stats["changes_applied"] += 1
+                    date_changes.append((prior, fact, old_date, fact.date))
+                continue
 
         if trusted_for_profile:
             ev = TimelineEvent(
@@ -657,7 +675,7 @@ def _apply_cycle_fields(
                 status="pending",
             )
             stats["changes_pending"] += 1
-        pending_added += 1
+            pending_added += 1
     return pending_added
 
 
@@ -721,8 +739,8 @@ def _edit_one(
         if trusted_for_profile and (new_or_upgraded or date_changes):
             doc.public = True
         stats["baseline_skipped"] += 1
-    elif all_duplicates and not pending_profile:
-        pass  # duplicate event: already corroborated, no new post
+    elif all_duplicates:
+        pass  # duplicate event: already corroborated, never re-post
     elif inst is not None:
         if date_changes and not conflict_reasons and ex.publishable:
             auto_date_change = has_verified_fact and not unsafe_text and not paused
