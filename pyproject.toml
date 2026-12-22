@@ -1,0 +1,46 @@
+[project]
+name = "admission-bot"
+version = "0.1.0"
+description = "Telegram admin bot that collects, verifies and posts Bangladesh university admission news"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "python-telegram-bot>=22.8,<23",
+    "google-genai>=3.12",
+    "groq>=1.7",
+    "sqlalchemy>=2.1",
+    "alembic>=1.20",
+    "psycopg[binary]>=3.3",
+    "httpx>=0.27,<0.29",
+    "selectolax>=1.0.2",
+    "feedparser>=6.0.14",
+    "pypdf>=7.4",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.16",
+    "typer>=0.29",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+admission-bot = "admission_bot.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=9.2", "respx>=0.23", "ruff>=0.9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/admission_bot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

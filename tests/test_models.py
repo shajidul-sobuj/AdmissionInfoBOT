@@ -1,0 +1,116 @@
+import os
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+from sqlalchemy import create_engine, inspect
+from sqlalchemy.exc import IntegrityError
+
+from admission_bot.db.models import (
+    AdmissionCycle,
+    Base,
+    Document,
+    Institution,
+    Post,
+    Source,
+    TimelineEvent,
+    Unit,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_create_all_sqlite(db):
+    tables = set(inspect(db.get_bind()).get_table_names())
+    assert tables == {
+        "institutions", "admission_cycles", "units", "timeline_events", "documents", "changes",
+        "sources", "extractions", "posts", "worker_runs", "settings", "admins", "event_documents",
+    }  # fmt: skip
+
+
+@pytest.fixture
+def cycle(db):
+    inst = Institution(slug="du", name_bn="ঢাবি", name_en="DU", category="public")
+    db.add(inst)
+    db.flush()
+    c = AdmissionCycle(institution_id=inst.id, session="2026-27")
+    db.add(c)
+    db.flush()
+    return c
+
+
+def _event(cycle, unit_id=None, d=date(2027, 1, 24), etype="exam"):
+    return TimelineEvent(cycle_id=cycle.id, unit_id=unit_id, event_type=etype, date=d)
+
+
+def test_timeline_event_unique_key(db, cycle):
+    unit = Unit(cycle_id=cycle.id, code="C")
+    db.add(unit)
+    db.flush()
+    db.add(_event(cycle, unit.id))
+    db.add(_event(cycle, unit.id, etype="result"))  # different type: fine
+    db.flush()
+    db.add(_event(cycle, unit.id))
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_timeline_event_unique_with_null_unit(db, cycle):
+    db.add(_event(cycle, None))
+    db.flush()
+    db.add(_event(cycle, None))
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_timeline_event_undated_deduped(db, cycle):
+    e = _event(cycle, None, d=None)
+    db.add(e)
+    db.flush()
+    assert e.key_date == date(1900, 1, 1)
+    db.add(_event(cycle, None, d=None))
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_document_hash_unique(db):
+    src = Source(name="s", url="https://x.ac.bd", kind="html", tier=1)
+    db.add(src)
+    db.flush()
+    db.add(Document(source_id=src.id, url="https://x.ac.bd/1", title="a", content_hash="h", tier=1))
+    db.flush()
+    db.add(Document(source_id=src.id, url="https://x.ac.bd/2", title="b", content_hash="h", tier=1))
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_post_status_check(db):
+    db.add(Post(kind="manual", text="t", status="bogus"))
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_defaults(db):
+    src = Source(name="s", url="https://x.ac.bd", kind="html", tier=1)
+    db.add(src)
+    db.flush()
+    doc = Document(source_id=src.id, url="u", title="t", content_hash="h", tier=1)
+    post = Post(kind="manual", text="t", status="scheduled")
+    db.add_all([doc, post])
+    db.flush()
+    assert src.baseline_done is False and doc.baseline is False and doc.status == "new"
+    assert post.priority_level == "normal"
+
+
+def test_migration_matches_models(tmp_path):
+    db_file = tmp_path / "mig.db"
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{db_file}"}
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True)
+    engine = create_engine(f"sqlite:///{db_file}")
+    migrated = set(inspect(engine).get_table_names()) - {"alembic_version"}
+    assert migrated == set(Base.metadata.tables)
+    for name, table in Base.metadata.tables.items():
+        cols = {c["name"]: c["nullable"] for c in inspect(engine).get_columns(name)}
+        assert cols == {c.name: c.nullable for c in table.columns}, name

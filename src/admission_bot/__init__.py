@@ -1,0 +1,1 @@
+"""Admission news admin bot."""
