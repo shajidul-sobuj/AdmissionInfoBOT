@@ -63,7 +63,8 @@ def test_seed_preserves_runtime_state(seeded: Session) -> None:
 def test_seed_missing_institution_raises(db: Session, tmp_path: Path) -> None:
     bad = tmp_path / "seed.yaml"
     bad.write_text(
-        "institutions: []\nsources:\n  - {name: x, url: 'https://x.test/', kind: rss, trust_tier: 2, institution: nope}\n"
+        "institutions: []\nsources:\n"
+        "  - {name: x, url: 'https://x.test/', kind: rss, trust_tier: 2, institution: nope}\n"
     )
     with pytest.raises(ValueError, match="nope"):
         seed_registry(db, bad)
