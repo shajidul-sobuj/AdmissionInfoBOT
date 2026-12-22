@@ -1,1 +1,125 @@
-# admission-bot
+# Admission Info Bot (ভর্তি সংবাদ বট)
+
+বাংলাদেশের বিশ্ববিদ্যালয়, মেডিকেল/ডেন্টাল, প্রকৌশল, কৃষি গুচ্ছ, জাতীয় বিশ্ববিদ্যালয় ও অন্যান্য ভর্তি বিজ্ঞপ্তি স্বয়ংক্রিয়ভাবে সংগ্রহ, এআই দিয়ে বিশ্লেষণ, যাচাই এবং টেলিগ্রাম চ্যানেলে বাংলায় প্রকাশ করার বট (Python 3.12, `uv`, SQLAlchemy, Gemini + Groq ফ্রি টিয়ার, Supabase, GitHub Actions)।
+
+> [!CAUTION]
+> **`ADMISSION_BOT_FAKE` কখনোই প্রোডাকশনে (বা GitHub Actions-এ) সেট করবেন না।**
+> `ADMISSION_BOT_FAKE=1` শুধুমাত্র লোকাল/CI ইউনিট টেস্টের জন্য — এটি চালু থাকলে Collector কোনো ওয়েবসাইট থেকে নোটিশ সংগ্রহ করে না, Analyst ডামি ফলাফল দেয় এবং Publisher টেলিগ্রামে কোনো মেসেজ পাঠায় না।
+
+---
+
+## কীভাবে কাজ করে (আর্কিটেকচার)
+
+পাঁচটি স্বাধীন ব্যাচ ওয়ার্কার ডাটাবেস কিউয়ের মাধ্যমে ধাপে ধাপে চলে (`run-all`):
+
+1. **Collector** — অফিসিয়াল সাইট (Tier 1) ও সংবাদমাধ্যম (Tier 2) থেকে নতুন নোটিশ/PDF সংগ্রহ করে।
+2. **Analyst** — Gemini (প্রাইমারি, স্ক্যানড PDF-সহ) ও Groq (টেক্সট ফলব্যাক) দিয়ে তারিখ/তথ্য বের করে, evidence check ও validation চালায় এবং Tier 2 হলে অফিসিয়াল লিংক দিয়ে কনফার্ম করার চেষ্টা করে।
+3. **Editor** — যাচাইকৃত তারিখ থেকে `TimelineEvent`/`Unit` আপডেট করে, ডুপ্লিকেট বাদ দেয়, অগ্রাধিকার (urgent / normal / low) ঠিক করে এবং বাংলা HTML পোস্ট তৈরি করে।
+4. **Reminder** — আগামী ২৪ ঘণ্টার যাচাইকৃত ইভেন্টের রিমাইন্ডার, রাত ৮টার (Asia/Dhaka) দৈনিক ডাইজেস্ট, ২ ঘণ্টা পর জরুরি অনুমোদনের রি-অ্যালার্ট এবং ৭ দিন বা তারিখ পার হওয়া পেন্ডিং পোস্টের expiry চালায়।
+5. **Publisher** — নির্ধারিত পোস্ট চ্যানেলে পাঠায় (ঘণ্টায় সর্বোচ্চ `POSTS_PER_HOUR=8` টি), অ্যাডমিন অ্যালার্ট ও অনুমোদনের বাটন (`✅ Approve` / `✏️ Edit` / `❌ Reject`) অ্যাডমিনের কাছে পাঠায়।
+
+---
+
+## হাইব্রিড অ্যাপ্রুভাল নিয়ম (যাচাই ছাড়া অটো-পোস্ট নয়)
+
+একটি নোটিশ কেবল তখনই **অটো-পাবলিশ** হয় যখন সব শর্ত পূরণ হয়:
+- উৎস **Tier 1 অফিসিয়াল** (`*.ac.bd`, `*.gov.bd`, নিবন্ধিত পোর্টাল) অথবা **Tier 1 পেজ থেকে কনফার্মড** Tier 2।
+- স্ক্যানড PDF নয় (স্ক্যানড PDF সবসময় অ্যাডমিন অনুমোদনে যায়)।
+- প্রতিটি তারিখের verbatim evidence মূল ডকুমেন্টে মিলেছে এবং তারিখটি বৈধ (পুরনো বা অবাস্তব দূরের নয়)।
+- কোনো অযাচাইকৃত লিংক বা সন্দেহজনক টেক্সট (ইউআরএল/ডোমেইন/`@handle`/ফোন নম্বর) নেই, অন্তত একটি যাচাইকৃত ফ্যাক্ট আছে।
+- কনফিডেন্স `>= 0.8`, ডুপ্লিকেট নয়, বট `paused` নয় এবং সোর্সের প্রথম রান (`baseline`) নয়।
+
+বাকি সব পোস্ট `pending_approval` অবস্থায় থাকে এবং অ্যাডমিনের টেলিগ্রামে পাঠানো হয়। **অননুমোদিত কোনো পোস্ট কখনোই স্বয়ংক্রিয়ভাবে চ্যানেলে প্রকাশিত হয় না।**
+- **ফি, যোগ্যতা ও পরীক্ষার ধরন (fee / eligibility / exam pattern)** পরিবর্তন সবসময় `Change(status="pending")` থাকে।
+- **প্রথম রান (silent baseline):** কোনো সোর্সের প্রথম রানে প্রোফাইল আপডেট হয়, কিন্তু কোনো পোস্ট তৈরি হয় না।
+- **নিম্ন অগ্রাধিকার (low priority, যেমন private বিশ্ববিদ্যালয়):** রাত ৮টায় (`DIGEST_HOUR=20`, `Asia/Dhaka`) একটি দৈনিক ডাইজেস্ট পোস্টে একসাথে যায়।
+
+---
+
+## সেটআপ গাইড (Owner Steps)
+
+### ১. টেলিগ্রাম বট ও চ্যানেল তৈরি
+1. টেলিগ্রামে `@BotFather` থেকে নতুন বট বানিয়ে `TELEGRAM_BOT_TOKEN` নিন।
+2. প্রথমে একটি **প্রাইভেট টেস্ট চ্যানেল** তৈরি করুন (লাইভ চ্যানেলে যাওয়ার আগে ২–৩ দিন পরীক্ষা করার জন্য)।
+3. আপনার বটকে সেই চ্যানেলের **Admin** করুন (Post Messages অনুমতিসহ)।
+4. `TELEGRAM_CHANNEL_ID` সেট করুন: পাবলিক চ্যানেলের জন্য `@channel_username` অথবা প্রাইভেট চ্যানেলের জন্য নিউমেরিক আইডি `-100xxxxxxxxxx` (`t.me/...` লিংক নয়)।
+5. আপনার নিজের টেলিগ্রাম ইউজার আইডি (যেমন `@userinfobot` থেকে) `TELEGRAM_ADMIN_USER_ID`-এ বসান।
+
+### ২. ফ্রি এআই এপিআই কী (Gemini + Groq)
+- **Gemini (প্রাইমারি, স্ক্যানড PDF পড়তে পারে):** [Google AI Studio](https://aistudio.google.com/) থেকে ফ্রি API key নিয়ে `GEMINI_API_KEY` দিন।
+- **Groq (টেক্সট ফলব্যাক):** [Groq Console](https://console.groq.com/) থেকে ফ্রি API key নিয়ে `GROQ_API_KEY` দিন।
+
+### ৩. Supabase প্রজেক্ট ও স্টোরেজ
+1. আপনার Supabase অ্যাকাউন্টে নতুন প্রজেক্ট তৈরি করুন (ফ্রি প্ল্যানে সর্বোচ্চ ২টি অ্যাক্টিভ প্রজেক্ট)।
+2. **Database URL:** Project Settings → Database → Connection string (Transaction/Session Pooler বা Direct URI) থেকে `DATABASE_URL` নিন।
+3. **Storage & Service Key:** Project Settings → API থেকে `SUPABASE_URL` এবং `service_role` কী (`SUPABASE_SERVICE_KEY`, শুধু সার্ভার/GitHub Secrets-এ ব্যবহার হবে; কখনো ব্রাউজার বা কোডে নয়) নিন।
+4. Storage-এ `documents` নামে একটি প্রাইভেট বাকেট তৈরি করুন (`STORAGE_BUCKET=documents`)।
+
+### ৪. লোকাল এনভায়রনমেন্ট (`.env`)
+`.env.example` কপি করে `.env` বানান (`.env` গিটইগনোর করা আছে; **কখনো `.env.example`-এ আসল কী বসিয়ে কমিট করবেন না**):
+
+```bash
+cp .env.example .env
+# এরপর .env ফাইলে আপনার কীগুলো বসান
+uv sync
+uv run admission-bot init-db
+uv run admission-bot seed
+```
+
+### ৫. GitHub Actions (প্রতি ৩০ মিনিটে অটো রান)
+`.github/workflows/workers.yml` প্রতি ৩০ মিনিটে `uv run admission-bot run-all` চালায় (`concurrency: workers`, `timeout-minutes: 10`)।
+
+GitHub রিপোজিটরির **Settings → Secrets and variables → Actions → Secrets**-এ নিচের সিক্রেটগুলো যোগ করুন:
+- `DATABASE_URL`
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_CHANNEL_ID`
+- `TELEGRAM_ADMIN_USER_ID`
+- `GEMINI_API_KEY`
+- `GROQ_API_KEY`
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_KEY`
+
+ঐচ্ছিক **Variables** (না দিলে ডিফল্ট নেবে): `STORAGE_BUCKET` (`documents`), `LLM_MAX_CALLS_PER_RUN` (`15`), `POSTS_PER_HOUR` (`8`)।
+
+> [!WARNING]
+> **GitHub Actions ৬০ দিনের নিষ্ক্রিয়তা নিয়ম:** কোনো রিপোজিটরিতে টানা ৬০ দিন নতুন কমিট/অ্যাক্টিভিটি না থাকলে GitHub স্বয়ংক্রিয়ভাবে `schedule` (cron) ওয়ার্কফ্লো বন্ধ করে দেয়। প্রতি ৬০ দিনের মধ্যে অন্তত একবার কোনো কমিট পুশ করুন অথবা GitHub Actions ট্যাব থেকে ওয়ার্কফ্লো পুনরায় Enable করুন।
+
+---
+
+## CLI কমান্ডসমূহ
+
+```bash
+# ডাটাবেস মাইগ্রেশন (alembic upgrade head)
+uv run admission-bot init-db
+
+# প্রতিষ্ঠান ও সোর্স রেজিস্ট্রি সিড করা (পুনরায় চালানো নিরাপদ)
+uv run admission-bot seed
+
+# সব অ্যাক্টিভ সোর্স ঠিকমতো ফেচ হচ্ছে কি না পরীক্ষা (কোনোটি ফেল করলে exit 1)
+uv run admission-bot check-sources
+
+# ৫টি ওয়ার্কার একসাথে চালানো (dry-run দিলে টেলিগ্রামে না পাঠিয়ে প্রিন্ট করবে)
+uv run admission-bot run-all
+uv run admission-bot run-all --dry-run
+
+# নির্দিষ্ট একটি ওয়ার্কার চালানো (collector | analyst | editor | reminder | publisher)
+uv run admission-bot run collector
+uv run admission-bot run publisher --dry-run
+
+# VPS-এ লুপ মোডে চালানো (ডিফল্ট প্রতি ১৮০০ সেকেন্ড = ৩০ মিনিট)
+uv run admission-bot loop --interval 1800
+```
+
+ডেভেলপমেন্ট চেক:
+```bash
+uv run ruff check .
+uv run pytest -q
+```
+
+---
+
+## TODO (Owner Keys Required — Steps 6–7)
+
+- [ ] **Live Gemini dry-run & eval (`docs/extraction-eval.md`):** `.env`-এ আসল `GEMINI_API_KEY` বসিয়ে `uv run admission-bot run-all --dry-run` চালান এবং `docs/extraction-eval.md`-এর ২০টি নোটিশে ≥ ৯০% তারিখ নির্ভুলতা ও ০টি ভুল অটো-পাবলিশ যাচাই করুন।
+- [ ] **Step 6 — Supabase Postgres ও RLS যাচাই:** আসল Supabase `DATABASE_URL` দিয়ে `uv run admission-bot init-db` (`alembic upgrade head`, exit 0) ও `uv run admission-bot seed` চালান; Supabase `anon` key দিয়ে নিশ্চিত করুন যে `posts`, `extractions`, `sources`, `worker_runs`, `settings` টেবিলগুলো পাবলিকলি পড়া যাচ্ছে না (RLS কার্যকর)।
+- [ ] **Step 7 — প্রাইভেট টেস্ট চ্যানেলে ২–৩ দিন E2E পরীক্ষা:** `TELEGRAM_CHANNEL_ID` হিসেবে প্রথমে প্রাইভেট টেস্ট চ্যানেল দিন, একাধিক রানে কোনো ডুপ্লিকেট পোস্ট হচ্ছে না এবং অনুমোদন/রিমাইন্ডার/ডাইজেস্ট ঠিকমতো কাজ করছে তা নিশ্চিত হলে লাইভ চ্যানেলে সুইচ করুন।
