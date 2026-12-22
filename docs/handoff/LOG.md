@@ -63,3 +63,13 @@
   - **Daily digest:** Runs once per local day when `now_local.hour >= settings.digest_hour` (20, Asia/Dhaka), gated by `AppSetting("digest:<YYYY-MM-DD>")`. Combines `status="scheduled"`, `priority_level="low"`, `scheduled_for IS NULL` posts into one `kind="digest"` post scheduled for `now_utc`, marking absorbed posts `status="posted"`, `decided_by="digest"` (leaving `telegram_message_id=None` so they don't count against Publisher's hourly cap). Skips when empty and never touches `pending_approval`.
   - **Expiry (before re-alert):** Marks `pending_approval` posts as `expired` when `age >= settings.approval_expire_days` (7 d) or when their event date has passed (`< today`, checking `TimelineEvent.end_date or date`, and falling back to `Extraction.raw["facts"]` when `timeline_event_id` is None).
   - **Urgent re-alert:** For remaining `pending_approval` urgent posts older than `settings.approval_realert_hours` (2 h), creates one admin `kind="alert"` post tracked in `AppSetting("realerted:<post_id>")`. Never auto-publishes any unapproved post.
+
+## Step F — Task 11 (Worker runner + CLI)
+- **Commit:** `e78b3bc` (`Task 11: worker runner and Typer CLI`)
+- **Tests:** 336 passed (`uv run pytest -q`), `uv run ruff check .` clean.
+- **Summary & notes:**
+  - Added `src/admission_bot/workers.py` (`run_worker`, `run_one`, `run_all`, `build_worker_fns`, `WORKER_NAMES`):
+    - `run_worker` records start/finish/status (`success`, `partial` on `quota_exhausted` or failure counts `sources_failed`/`failed`/`errors`/`needs_review`, or `failed` on exception without re-raising), redacts secrets/bot tokens/DB passwords from `errors` and alert text, and queues at most one admin `kind="alert"` post per worker per 6 h (tracked in `AppSetting("worker_alert:<worker>")`) on `failed` or `partial` with `quota_exhausted` (skipped on `dry_run=True`).
+    - `run_all` executes in order `collector`, `analyst`, `editor`, `reminder`, `publisher`. When `ADMISSION_BOT_FAKE=1` is set, injects `_RepeatingFakeProvider`, offline `MockTransport`, no-op fake collector, and `FakeTelegram` so end-to-end CLI tests make zero network calls.
+  - Added `src/admission_bot/cli.py` (`admission-bot` Typer CLI): `init-db` (`alembic upgrade head`, clearing `get_settings`/`get_engine` caches so env overrides apply), `seed`, `run-all [--dry-run]`, `run <worker> [--dry-run]`, `loop [--interval 1800] [--dry-run] [--max-runs N]`, and `check-sources` (read-only fetch of enabled sources handling `insecure_tls`, prints link count or error, exits 1 if any fail).
+  - Added `tests/test_workers.py` (5 tests) and `tests/test_cli.py` (4 tests); verified `uv run admission-bot --help`.
