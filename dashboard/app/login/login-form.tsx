@@ -93,7 +93,7 @@ export function LoginForm({ initialError, nextPath }: LoginFormProps) {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form method="post" onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-zinc-800 dark:text-zinc-200">
             অ্যাডমিন ইমেইল <span className="text-zinc-500">(Admin email)</span>
