@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
+from telegram.error import BadRequest
 
 from admission_bot.config import Settings
 from admission_bot.db.models import Post
@@ -117,14 +118,21 @@ def publish(
             continue
         try:
             msg_id = tg.send_channel(post.text)
-        except Exception as e:  # noqa: BLE001 - mark failed and keep sending other posts
+        except BadRequest as e:  # permanent: Telegram rejected this message (bad HTML, too long, ...)
             err = _safe_error(e, settings)
-            log.error("failed to send channel post %s: %s", post.id, err)
+            log.error("channel rejected post %s: %s", post.id, err)
             post.status = "failed"
             post.error = err
             session.commit()
             stats["failed"] += 1
             continue
+        except Exception as e:  # noqa: BLE001 - transient (network, rate limit, config): retry next run
+            err = _safe_error(e, settings)
+            log.warning("channel send failed for post %s, will retry: %s", post.id, err)
+            post.error = err  # stays "scheduled", so it is not lost
+            session.commit()
+            stats["retry_later"] = stats.get("retry_later", 0) + 1
+            break  # the channel is unreachable now; don't hammer it with the rest
         post.status = "posted"
         post.telegram_message_id = msg_id
         post.posted_at = now_utc

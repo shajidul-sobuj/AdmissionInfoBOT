@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from telegram import InlineKeyboardMarkup, LinkPreviewOptions
 from telegram.constants import ParseMode
+from telegram.error import BadRequest
 
 from admission_bot.config import Settings
 from admission_bot.db.models import Post
@@ -82,10 +83,7 @@ def test_due_posts_sent_and_marked(db: Session, settings: Settings):
 
 
 def test_hourly_cap_8(db: Session, settings: Settings):
-    posts = [
-        add_post(db, text=f"post-{i}", scheduled_for=NOW - timedelta(minutes=10 - i))
-        for i in range(10)
-    ]
+    posts = [add_post(db, text=f"post-{i}", scheduled_for=NOW - timedelta(minutes=10 - i)) for i in range(10)]
     tg = FakeTelegram()
     stats = publish(db, tg, settings, NOW, dry_run=False)
 
@@ -121,8 +119,12 @@ def test_digest_subposts_and_old_posts_do_not_consume_hourly_cap(db: Session, se
             posted_at=NOW - timedelta(hours=2), telegram_message_id=100 + i,
         )  # fmt: skip
     add_post(
-        db, text="recent-digest", kind="digest", status="posted",
-        scheduled_for=NOW - timedelta(minutes=10), posted_at=NOW - timedelta(minutes=10),
+        db,
+        text="recent-digest",
+        kind="digest",
+        status="posted",
+        scheduled_for=NOW - timedelta(minutes=10),
+        posted_at=NOW - timedelta(minutes=10),
         telegram_message_id=200,
     )
     due = [add_post(db, text=f"due-{i}", scheduled_for=NOW) for i in range(9)]
@@ -195,7 +197,7 @@ def test_send_error_marks_failed(db: Session, settings: Settings):
     class FlakyTelegram(FakeTelegram):
         def send_channel(self, text: str) -> int:
             if text == "boom-post":
-                raise RuntimeError("Telegram 400 Bad Request")
+                raise BadRequest("Telegram 400 Bad Request")
             return super().send_channel(text)
 
     tg = FlakyTelegram()
@@ -308,6 +310,25 @@ def test_send_error_redacts_bot_token(db: Session):
 
     publish(db, LeakyTelegram(), cfg, NOW, dry_run=False)
     db.refresh(p)
-    assert p.status == "failed"
+    assert p.status == "scheduled"  # transient error: kept for the next run
     assert "SECRET_TOKEN_ABC" not in (p.error or "")
     assert "REDACTED" in (p.error or "")
+
+
+def test_transient_send_error_keeps_post_scheduled_and_stops(db: Session, settings: Settings):
+    from telegram.error import NetworkError
+
+    p1 = add_post(db, text="urgent", scheduled_for=NOW - timedelta(minutes=2))
+    p2 = add_post(db, text="next", scheduled_for=NOW - timedelta(minutes=1))
+
+    class DownTelegram(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            raise NetworkError("connection reset")
+
+    stats = publish(db, DownTelegram(), settings, NOW, dry_run=False)
+    db.refresh(p1), db.refresh(p2)
+    assert p1.status == "scheduled" and "connection reset" in (p1.error or "")
+    assert p2.status == "scheduled" and stats["channel_sent"] == 0 and stats["retry_later"] == 1
+    stats = publish(db, FakeTelegram(), settings, NOW, dry_run=False)  # next run: channel back
+    db.refresh(p1)
+    assert p1.status == "posted" and stats["channel_sent"] == 2

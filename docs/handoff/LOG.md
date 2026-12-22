@@ -40,3 +40,16 @@
   - **3. `admin_approved` lock:** Before choosing `prior` or creating a new event (including undated facts), checks for any `admin_approved` `TimelineEvent` matching `(cycle_id, unit_key, event_type)`. If one exists with a different date, records `Change(status="pending")`, adds `admin_approved_conflict`, and neither creates nor updates any event.
   - **4. Fail closed on recency:** `_is_newer_than` returns `True` only when both `published_at` values exist and `doc.published_at > old_doc.published_at` (no `doc.id` tiebreak). Missing or equal timestamps record `Change(status="pending")` and route to `pending_approval` with reason `recency_unknown`.
   - Added tests in `tests/test_editor.py` covering isolation, savepoint rollback, and all 4 security items.
+
+## Step D — Task 9 (Publisher worker + Telegram client)
+- **Commit:** `05879c8` (`Task 9: publisher worker and Telegram client`)
+- **Tests:** 319 passed (`uv run pytest -q`), `uv run ruff check .` clean.
+- **Summary & notes:**
+  - Added `src/admission_bot/publish/telegram.py` (`Telegram` protocol, `TelegramClient` wrapping `telegram.Bot` 22.8 with `ParseMode.HTML` and `LinkPreviewOptions(is_disabled=True)` via per-call `async with Bot(...)` inside `asyncio.run` to avoid closed-event-loop issues across calls, plus `FakeTelegram`).
+  - Added `src/admission_bot/publish/publisher.py` (`publish(session, tg, settings, now, dry_run=False) -> dict`):
+    - Normalizes `now` to UTC before SQL comparisons (`scheduled_for <= now_utc`, 1-hour window) so non-UTC aware datetimes compare accurately on SQLite as well as PostgreSQL.
+    - Sends only `status="scheduled"`, `kind != "alert"`, non-null `scheduled_for <= now` posts to the channel (urgent first, then oldest `scheduled_for`), capped at `settings.posts_per_hour - posted_last_hour` (where `posted_last_hour` counts only channel posts with `telegram_message_id IS NOT NULL`, so absorbed digest sub-posts do not consume channel rate slots). Commits after each send so a later failure never double-posts an earlier item.
+    - Sends `kind="alert"` posts to admin (`send_admin`), never the channel.
+    - Notifies admin once for `status="pending_approval"` posts with `admin_message_id IS NULL`, appending escaped `reason` (capped within 4096 chars) and buttons `[("✅ Approve", "ap:<id>"), ("✏️ Edit", "ed:<id>"), ("❌ Reject", "rj:<id>")]`. On admin-send failure for a pending approval, keeps `status="pending_approval"` and `admin_message_id=None` so it retries notification rather than disappearing from the queue; channel/alert send errors mark `status="failed"` with token-redacted `error`.
+    - `dry_run=True` prints to stdout with zero Telegram calls and zero DB status mutations.
+  - Added `tests/test_publisher.py` (11 tests, all using `FakeTelegram` / stub `Bot`, zero network). (Note: Step C-fix2 was already committed at `01fc29b` before Step D.)
