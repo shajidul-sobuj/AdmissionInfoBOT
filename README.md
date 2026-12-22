@@ -69,7 +69,7 @@ uv run admission-bot seed
 ### ৫. GitHub Actions (প্রতি ৩০ মিনিটে অটো রান)
 `.github/workflows/workers.yml` প্রতি ৩০ মিনিটে `uv run admission-bot run-all` চালায় (`concurrency: workers`, `timeout-minutes: 10`)।
 
-GitHub রিপোজিটরির **Settings → Secrets and variables → Actions → Secrets**-এ নিচের সিক্রেটগুলো যোগ করুন:
+GitHub রিপোজিটরির **Settings → Environments**-এ `production` নামে একটি Environment বানান, **Deployment branches**-এ শুধু ডিফল্ট ব্রাঞ্চ (`main`) রাখুন, তারপর সেই Environment-এর **Environment secrets**-এ নিচের সিক্রেটগুলো যোগ করুন (রিপোজিটরি-লেভেল Secrets-এ নয়):
 - `DATABASE_URL`
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHANNEL_ID`
