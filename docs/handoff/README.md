@@ -1,0 +1,56 @@
+# Handoff: remaining bot-core work (for Antigravity or any coding agent)
+
+Project: admission news Telegram bot (Python 3.12, uv, SQLAlchemy, pytest).
+Branch: `bot-core`. Tasks 1–5 are done and reviewed. Task 6 is done except for round 2 below.
+Spec: `docs/superpowers/specs/2026-12-22-admission-bot-design.md`
+Plan: `docs/superpowers/plans/2026-12-22-bot-core.md`
+Each `task-N.md` here = plan header (Global Constraints bind every task) + that task's full text.
+
+## How to work (every step)
+1. Read the task file, then the existing code it touches. Do not redesign earlier tasks.
+2. TDD: write the failing tests named in the task, run `uv run pytest <file> -q` (see them fail), implement, run again.
+3. Run `uv run pytest -q` (whole suite must pass) and `uv run ruff check .`.
+4. One commit per step on `bot-core`, message `Task N: <what>`. Never push, never merge.
+5. Append a short note to `docs/handoff/LOG.md`: task, commit hash, test count, anything you were unsure about.
+6. No network in tests (use `respx` / fakes). Never put secrets in code; settings come from env via `config.py`.
+
+Do the steps in this order. Stop after each one so Claude can check it.
+
+## Step A: Task 6 round 2 (file: `src/admission_bot/analyze/analyst.py`, `analyze/llm.py`, `tests/test_analyst.py`, `tests/test_llm.py`)
+Fix these, each with a test:
+- **SEC20.** Links on tier-2 (news) docs: a link counts as verified only if its host is official for that institution (`is_official_host`) or it appears in the fetched official page. A link that is merely verbatim in the news text no longer counts. Compare whole URL tokens, not substrings (`http://a.com` must not match inside `http://a.com.evil`).
+- **SEC21.** Before any host comparison, reject URLs containing a backslash, whitespace, control characters, or userinfo (`@` in the netloc). Keep the URL rebuilt from parsed parts.
+- **SEC22.** `official_notice_url` goes through the same link checks as `links.*`.
+- **SEC23.** In the bare-date evidence check, weekday names (Bangla and English), am/pm, and time words (e.g. টা, ঘটিকা, সকাল, বিকাল) count as date words. So "রবিবার ২৪ জানুয়ারি ২০২৭ সকাল ১০টা" is still bare-date.
+- **SEC24.** In `llm.py`, add `class Deferred(QuotaExhausted)`. Raise it when some provider is exhausted and the rest failed only with `UnsupportedInput`. In `analyze()`, `Deferred` leaves that doc `fetched` and continues to the next doc. Plain `QuotaExhausted` still stops the loop.
+
+## Step B: Task 7 (`task-7.md`)
+No extra notes. Bangla text must be HTML-escaped (`text.html_escape`).
+
+## Step C: Task 8 Editor (`task-8.md`). Important extra rules
+The Analyst writes NO TimelineEvent/Unit rows (ruling R12). The Editor owns all of these:
+- Create `Unit` and `TimelineEvent` rows from publishable extractions (`verification="official"`). Facts are in `Extraction.raw` (ExtractionResult JSON).
+- The match key is (cycle, unit_key, event_type, key_date). The same key with the same values means a duplicate: no new post, and the doc is linked as `EventDocument`.
+- An existing `unverified` event matched by an official fact is upgraded to `official`. Overwrite its non-key fields, and keep the old doc as an `EventDocument`.
+- The same (cycle, unit, event_type) with a different date from a newer official notice means: update, `Change(status="applied")`, and a `date_change` post. If the existing event is `admin_approved`, or the new source is T2, it becomes `Change(status="pending")` and no auto post.
+- Fee/eligibility/exam-pattern changes always become `Change(status="pending")`.
+- Unpublishable facts can be stored as `verification="unverified"` events (public RLS hides them) or left only in the Extraction. Pick one and say which in LOG.md.
+- Low priority means `status="scheduled"` with `scheduled_for=NULL` (ruling R5). The Reminder digest picks these up.
+- Baseline docs (`Document.baseline=True`) create no posts.
+
+## Step D: Task 9 Publisher (`task-9.md`)
+It sends only posts with `status="scheduled"` and a non-null `scheduled_for <= now`, with a hard cap of `settings.posts_per_hour` (8) sent in the last hour. Admin buttons use callback data `ap:<id>`, `ed:<id>`, `rj:<id>`. Tests use `FakeTelegram`; no real Telegram calls.
+
+## Step E: Task 10 Reminder (`task-10.md`)
+Digest = posts with low priority and null `scheduled_for`, sent at `settings.digest_hour` (20, Asia/Dhaka). An unactioned approval re-alerts after 2 h and expires after the event date or 7 days. Nothing unapproved is ever auto-published.
+
+## Step F: Task 11 runner + CLI (`task-11.md`)
+
+## Step G: Task 12 workflow + docs (`task-12.md`)
+Do steps 1–5 only. Steps 6–7 need the owner's Supabase/Telegram keys; leave them as TODO in README.
+
+## Known leftovers (do NOT do unless asked; Claude handles them in the final pass)
+- page_watch overflow lines are lost.
+- `canonical_url` keeps `utm_*`.
+- `text` stays with no `server_default`.
+- Others are listed in `.superpowers/sdd/2026-12-22-bot-core/progress.md`.
