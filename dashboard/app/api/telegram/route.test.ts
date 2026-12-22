@@ -70,6 +70,27 @@ describe("POST /api/telegram", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("ignores admin commands sent inside a group chat", async () => {
+    const res = await POST(
+      makeRequest(
+        {
+          update_id: 12,
+          message: {
+            message_id: 52,
+            from: { id: TEST_ADMIN_ID },
+            chat: { id: -1001234, type: "supergroup" },
+            text: "/pending",
+          },
+        },
+        TEST_SECRET,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, ignored: true });
+    expect(createClientMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("ignores callback queries and messages from non-admin users with 200", async () => {
     const cbRes = await POST(
       makeRequest(
@@ -121,7 +142,7 @@ describe("POST /api/telegram", () => {
             id: "cb-12",
             from: { id: TEST_ADMIN_ID },
             data: "ap:12",
-            message: { message_id: 77, chat: { id: TEST_ADMIN_ID } },
+            message: { message_id: 77, chat: { id: TEST_ADMIN_ID, type: "private" } },
           },
         },
         TEST_SECRET,
@@ -169,7 +190,7 @@ describe("POST /api/telegram", () => {
             id: "cb-rj",
             from: { id: TEST_ADMIN_ID },
             data: "rj:12",
-            message: { message_id: 78, chat: { id: TEST_ADMIN_ID } },
+            message: { message_id: 78, chat: { id: TEST_ADMIN_ID, type: "private" } },
           },
         },
         TEST_SECRET,
@@ -202,7 +223,7 @@ describe("POST /api/telegram", () => {
             id: "cb-dup",
             from: { id: TEST_ADMIN_ID },
             data: "ap:12",
-            message: { message_id: 78, chat: { id: TEST_ADMIN_ID } },
+            message: { message_id: 78, chat: { id: TEST_ADMIN_ID, type: "private" } },
           },
         },
         TEST_SECRET,
@@ -224,7 +245,7 @@ describe("POST /api/telegram", () => {
             id: "cb-ed",
             from: { id: TEST_ADMIN_ID },
             data: "ed:12",
-            message: { message_id: 80, chat: { id: TEST_ADMIN_ID } },
+            message: { message_id: 80, chat: { id: TEST_ADMIN_ID, type: "private" } },
           },
         },
         TEST_SECRET,

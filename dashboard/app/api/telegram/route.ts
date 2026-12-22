@@ -397,7 +397,11 @@ export async function POST(request: NextRequest) {
   }
 
   if (update.callback_query) {
-    if (update.callback_query.from?.id !== adminUserId) {
+    const cbChat = update.callback_query.message?.chat;
+    if (
+      update.callback_query.from?.id !== adminUserId ||
+      (cbChat && (cbChat.type !== "private" || cbChat.id !== adminUserId))
+    ) {
       return NextResponse.json({ ok: true, ignored: true });
     }
     const supabase = createServiceSupabase();
@@ -411,7 +415,12 @@ export async function POST(request: NextRequest) {
   }
 
   if (update.message) {
-    if (update.message.from?.id !== adminUserId) {
+    // Only the admin's private chat with the bot: never answer inside groups or channels.
+    if (
+      update.message.from?.id !== adminUserId ||
+      update.message.chat.type !== "private" ||
+      update.message.chat.id !== adminUserId
+    ) {
       return NextResponse.json({ ok: true, ignored: true });
     }
     const supabase = createServiceSupabase();
