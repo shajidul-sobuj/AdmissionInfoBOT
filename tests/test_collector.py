@@ -1,3 +1,4 @@
+import ipaddress
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -8,7 +9,7 @@ import respx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from admission_bot.collect.collector import collect
+from admission_bot.collect.collector import MAX_TEXT_CHARS, collect, extract_pdf_text
 from admission_bot.collect.http import make_http_client
 from admission_bot.config import Settings
 from admission_bot.db.models import AppSetting, Document, Institution, Post, Source
@@ -54,9 +55,22 @@ def storage(tmp_path) -> Storage:
     return Storage(local_dir=tmp_path / "store")
 
 
+PUBLIC_IP = "93.184.216.34"
+FAKE_DNS = {"internal.nu.ac.bd": "10.0.0.5", "metadata.nu.ac.bd": "169.254.169.254"}
+
+
+def fake_resolver(host: str) -> list[str]:
+    """No real DNS in tests: IP literals map to themselves, known names to fake IPs, others are public."""
+    try:
+        ipaddress.ip_address(host)
+        return [host]
+    except ValueError:
+        return [FAKE_DNS.get(host, PUBLIC_IP)]
+
+
 @pytest.fixture
 def client(settings):
-    with make_http_client(settings) as c:
+    with make_http_client(settings, resolver=fake_resolver) as c:
         yield c
 
 
@@ -320,9 +334,9 @@ def test_insecure_tls_source_uses_verify_false_client(db, client, storage, setti
 
     real = mod.make_http_client
 
-    def spy(s, verify=True):
+    def spy(s, verify=True, **kw):
         seen.append(verify)
-        return real(s, verify=verify)
+        return real(s, verify=verify, **kw)
 
     monkeypatch.setattr(mod, "make_http_client", spy)
     with respx.mock(assert_all_called=False) as router:
@@ -365,3 +379,93 @@ def test_storage_local_and_supabase(tmp_path):
 def test_http_client_defaults(settings):
     with make_http_client(settings) as c:
         assert "Mozilla" in c.headers["user-agent"] and c.timeout.read == settings.http_timeout_seconds
+
+
+def html_with_links(*hrefs: str) -> str:
+    return (
+        "<html><body>"
+        + "".join(f'<a href="{h}">ভর্তি বিজ্ঞপ্তি {i}</a>' for i, h in enumerate(hrefs))
+        + "</body></html>"
+    )
+
+
+@pytest.mark.parametrize("host", ["169.254.169.254", "127.0.0.1", "internal.nu.ac.bd", "metadata.nu.ac.bd"])
+def test_rejects_private_ip_link(db, client, storage, settings, host):
+    """Even when the host is explicitly allowed, private/loopback/link-local targets are never requested."""
+    add_source(db, parser_config={"link_contains": "uploads/notices/", "allowed_hosts": [host]})
+    url = f"http://{host}/uploads/notices/a.pdf"
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=html_with_links(url))
+        trap = router.get(url__regex=r"http://.*/uploads/notices/a\.pdf").respond(200, content=make_pdf("x"))
+        stats = collect(db, client, storage, settings, NOW)
+    assert trap.call_count == 0
+    d = db.scalars(select(Document)).one()
+    assert d.status == "error" and "non-public" in d.error and stats["sources_ok"] == 1
+
+
+def test_non_http_scheme_skipped(db, client, storage, settings):
+    add_source(db, parser_config={"link_contains": "a.pdf"})
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=html_with_links("ftp://www.nu.ac.bd/a.pdf", "file:///etc/a.pdf"))
+        stats = collect(db, client, storage, settings, NOW)
+    assert doc_count(db) == 0 and stats["new_documents"] == 0
+
+
+def test_redirect_to_private_ip_blocked(db, client, storage, settings):
+    add_source(db)
+    url = "https://www.nu.ac.bd/uploads/notices/a.pdf"
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=html_with_links(url))
+        router.get(url).respond(302, headers={"location": "http://169.254.169.254/latest/meta-data/"})
+        trap = router.get("http://169.254.169.254/latest/meta-data/").respond(200, text="secret")
+        collect(db, client, storage, settings, NOW)
+    assert trap.call_count == 0
+    d = db.scalars(select(Document)).one()
+    assert d.status == "error" and "non-public" in d.error
+
+
+def test_offsite_link_skipped_unless_allowed(db, client, storage, settings):
+    src = add_source(db)
+    offsite = "https://evil.example.com/uploads/notices/a.pdf"
+    same_reg = "https://admission.nu.ac.bd/uploads/notices/b.pdf"
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=html_with_links(offsite, same_reg))
+        evil = router.get(offsite).respond(200, content=make_pdf("evil"))
+        router.get(same_reg).respond(200, content=make_pdf("ok"))
+        collect(db, client, storage, settings, NOW)
+        assert evil.call_count == 0
+        assert [d.url for d in db.scalars(select(Document))] == [same_reg]  # subdomain of nu.ac.bd allowed
+        src.parser_config = {**src.parser_config, "allowed_hosts": ["evil.example.com"]}
+        db.commit()
+        collect(db, client, storage, settings, NOW + timedelta(minutes=30))
+    assert evil.call_count == 1
+    assert db.scalar(select(Document).where(Document.url == offsite)).status == "fetched"
+
+
+def test_oversize_download_aborts(db, client, storage, settings):
+    settings.max_download_bytes = 100_000
+    add_source(db)
+    big = make_pdf("x") + b"0" * 300_000
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=(FIX / "nu_notices.html").read_text(encoding="utf-8"))
+        router.get(url__regex=r".*\.pdf").respond(
+            200, content=big, headers={"content-type": "application/pdf"}
+        )
+        stats = collect(db, client, storage, settings, NOW)
+    assert stats["sources_ok"] == 1
+    docs = db.scalars(select(Document)).all()
+    assert docs and all(d.status == "error" and "exceeds" in d.error and d.storage_path is None for d in docs)
+
+
+def test_text_capped(db, client, storage, settings):
+    assert MAX_TEXT_CHARS == 50_000
+    pdf_text = extract_pdf_text(make_pdf("A" * 80_000))
+    assert len(pdf_text) == MAX_TEXT_CHARS
+    add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=html_with_links("https://www.nu.ac.bd/uploads/notices/a.html"))
+        router.get("https://www.nu.ac.bd/uploads/notices/a.html").respond(
+            200, text="<html><body><article>" + "ভ" * 120_000 + "</article></body></html>"
+        )
+        collect(db, client, storage, settings, NOW)
+    assert len(db.scalars(select(Document)).one().text) == MAX_TEXT_CHARS

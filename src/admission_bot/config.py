@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     source_fail_alert_threshold: int = 3
     timezone: str = "Asia/Dhaka"
     http_timeout_seconds: float = 25.0
+    max_download_bytes: int = Field(default=20_000_000, ge=1)
 
     @property
     def tz(self) -> ZoneInfo:

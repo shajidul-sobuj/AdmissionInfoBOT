@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 PDF_PAGES = 5
-MAX_TEXT_CHARS = 20_000
+MAX_TEXT_CHARS = 50_000
 MAX_TITLE_CHARS = 300
 
 
@@ -40,14 +40,21 @@ class NoLinksError(Exception):
 
 
 def extract_pdf_text(data: bytes) -> str:
-    """Text of the first pages; "" for scanned / unreadable PDFs."""
+    """Text of the first pages, capped at MAX_TEXT_CHARS; "" for scanned / unreadable PDFs."""
+    parts: list[str] = []
+    total = 0
     try:
-        reader = PdfReader(BytesIO(data))
-        parts = [(page.extract_text() or "") for page in reader.pages[:PDF_PAGES]]
+        for page in PdfReader(BytesIO(data)).pages[:PDF_PAGES]:
+            text = (page.extract_text() or "").strip()
+            if text:
+                parts.append(text)
+                total += len(text)
+            if total >= MAX_TEXT_CHARS:
+                break
     except Exception:
         log.warning("pdf text extraction failed", exc_info=True)
         return ""
-    return "\n".join(p.strip() for p in parts if p.strip())
+    return "\n".join(parts)[:MAX_TEXT_CHARS]
 
 
 def extract_html_text(html: str) -> str:
@@ -59,21 +66,57 @@ def extract_html_text(html: str) -> str:
     return root.text(separator="\n", strip=True)[:MAX_TEXT_CHARS]
 
 
-def _is_pdf(url: str, resp: httpx.Response) -> bool:
+class DownloadTooLarge(Exception):
+    pass
+
+
+def _get_capped(client: httpx.Client, url: str, settings: Settings) -> tuple[bytes, httpx.Response]:
+    """GET with streaming; aborts once the decompressed body exceeds settings.max_download_bytes."""
+    limit = settings.max_download_bytes
+    with client.stream("GET", url) as resp:
+        resp.raise_for_status()
+        buf = bytearray()
+        for chunk in resp.iter_bytes():
+            buf += chunk
+            if len(buf) > limit:
+                raise DownloadTooLarge(f"download exceeds {limit} bytes: {url}")
+        return bytes(buf), resp
+
+
+def _decode(content: bytes, resp: httpx.Response) -> str:
+    return content.decode(resp.charset_encoding or "utf-8", errors="replace")
+
+
+def _is_pdf(url: str, resp: httpx.Response, content: bytes) -> bool:
     ctype = resp.headers.get("content-type", "").lower()
-    return "pdf" in ctype or urlsplit(url).path.lower().endswith(".pdf") or resp.content[:5] == b"%PDF-"
+    return "pdf" in ctype or urlsplit(url).path.lower().endswith(".pdf") or content[:5] == b"%PDF-"
 
 
 def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings: Settings) -> None:
-    resp = client.get(doc.url)
-    resp.raise_for_status()
-    if _is_pdf(doc.url, resp):
-        doc.storage_path = storage.put(
-            f"{doc.source_id}/{doc.content_hash}.pdf", resp.content, "application/pdf"
-        )
-        doc.text = extract_pdf_text(resp.content)
+    content, resp = _get_capped(client, doc.url, settings)
+    if _is_pdf(doc.url, resp, content):
+        doc.storage_path = storage.put(f"{doc.source_id}/{doc.content_hash}.pdf", content, "application/pdf")
+        doc.text = extract_pdf_text(content)
     else:
-        doc.text = extract_html_text(resp.text)
+        doc.text = extract_html_text(_decode(content, resp))
+
+
+def _registrable(host: str) -> str:
+    labels = host.lower().rstrip(".").split(".")
+    second_level = {"ac", "gov", "com", "edu", "org", "net", "co", "mil"}
+    n = 3 if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in second_level else 2
+    return ".".join(labels[-n:])
+
+
+def host_allowed(url: str, source_url: str, cfg: dict[str, Any]) -> bool:
+    """http(s) only; host must be the source's host, share its registrable domain, or be allow-listed."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return False
+    host, source_host = parts.hostname.lower(), (urlsplit(source_url).hostname or "").lower()
+    if host == source_host or host in {h.lower() for h in cfg.get("allowed_hosts") or []}:
+        return True
+    return bool(source_host) and _registrable(host) == _registrable(source_host)
 
 
 def _attempt_body(
@@ -90,19 +133,19 @@ def _attempt_body(
 
 
 def _discover(
-    source: Source, client: httpx.Client, session: Session
+    source: Source, client: httpx.Client, session: Session, settings: Settings
 ) -> tuple[list[FoundLink], list[str] | None]:
     """Candidate links of a source; for page_watch also the full current lines to persist after success."""
     cfg = source.parser_config or {}
-    resp = client.get(source.url)
-    resp.raise_for_status()
+    content, resp = _get_capped(client, source.url, settings)
     if source.kind == "rss":
-        if not rss_has_entries(resp.content):
+        if not rss_has_entries(content):
             raise NoLinksError("feed has no entries")
-        return parse_rss(resp.content, cfg), None
+        return parse_rss(content, cfg), None
+    html = _decode(content, resp)
     if source.kind == "page_watch":
         state = session.get(AppSetting, f"page_watch:{source.id}")
-        new, current = page_watch_diff(resp.text, list(state.value) if state else [])
+        new, current = page_watch_diff(html, list(state.value) if state else [])
         if not current:
             raise NoLinksError("page has no text")
         links = [
@@ -112,10 +155,10 @@ def _discover(
             for line in new
         ]
         return links, current
-    if not html_has_links(resp.text):
+    if not html_has_links(html):
         raise NoLinksError("page has no links (layout may have changed)")
     # Links all filtered out by keywords is a healthy run, not a failure.
-    return parse_html_links(resp.text, source.url, cfg), None
+    return parse_html_links(html, source.url, cfg), None
 
 
 def _collect_source(
@@ -126,7 +169,9 @@ def _collect_source(
     settings: Settings,
     now: datetime,
 ) -> int:
-    links, watch_lines = _discover(source, client, session)
+    links, watch_lines = _discover(source, client, session, settings)
+    if source.kind != "page_watch":  # off-site / non-http links are skipped, never fetched
+        links = [x for x in links if host_allowed(x.url, source.url, source.parser_config or {})]
     links = links[: settings.max_items_per_source]
     baseline = not source.baseline_done
     new_docs = 0
@@ -204,7 +249,9 @@ def collect(
             source = session.get(Source, source_id)
             use = client
             if (source.parser_config or {}).get("insecure_tls"):
-                insecure_client = insecure_client or make_http_client(settings, verify=False)
+                insecure_client = insecure_client or make_http_client(
+                    settings, verify=False, resolver=getattr(client, "resolver", None)
+                )
                 use = insecure_client
             try:
                 stats["new_documents"] += _collect_source(session, source, use, storage, settings, now)

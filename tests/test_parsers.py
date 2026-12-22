@@ -97,3 +97,13 @@ def test_page_watch_diff_returns_only_new_admission_lines():
 def test_found_link_dataclass():
     link = FoundLink(url="u", title="t", published_at=None)
     assert link.url == "u"
+
+
+def test_link_contains_matches_path_only():
+    html = (
+        '<a href="https://x.test/news?next=/uploads/notices/a.pdf">ভর্তি এক</a>'
+        '<a href="https://uploads-notices.test/uploads/notices.php">ভর্তি দুই</a>'
+        '<a href="https://x.test/uploads/notices/c.pdf?dl=1">ভর্তি তিন</a>'
+    )
+    links = parse_html_links(html, "https://x.test/", {"link_contains": "uploads/notices/"})
+    assert [link.url for link in links] == ["https://x.test/uploads/notices/c.pdf?dl=1"]

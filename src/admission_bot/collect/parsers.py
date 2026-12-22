@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import struct_time
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 import feedparser
@@ -62,7 +62,7 @@ def parse_html_links(html: str, base_url: str, cfg: dict[str, Any]) -> list[Foun
         if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
             continue
         url = urljoin(base_url, href)
-        if link_contains and link_contains not in url:
+        if link_contains and link_contains not in urlsplit(url).path:
             continue
         title = " ".join((a.text(separator=" ") or "").split())
         if not title:
