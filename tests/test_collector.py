@@ -1,0 +1,321 @@
+from datetime import UTC, datetime, timedelta
+from io import BytesIO
+from pathlib import Path
+
+import httpx
+import pytest
+import respx
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from admission_bot.collect.collector import collect
+from admission_bot.collect.http import make_http_client
+from admission_bot.config import Settings
+from admission_bot.db.models import AppSetting, Document, Institution, Post, Source
+from admission_bot.storage import Storage
+
+FIX = Path(__file__).parent / "fixtures"
+NU_URL = "https://www.nu.ac.bd/admission-notice.php"
+NOW = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
+
+
+def make_pdf(text: str) -> bytes:
+    """Minimal one-page PDF with a text line (hand-built so no binary fixture is committed)."""
+    stream = f"BT /F1 18 Tf 50 700 Td ({text}) Tj ET".encode()
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    buf = BytesIO()
+    buf.write(b"%PDF-1.4\n")
+    offsets = []
+    for i, body in enumerate(objs, 1):
+        offsets.append(buf.tell())
+        buf.write(f"{i} 0 obj\n".encode() + body + b"\nendobj\n")
+    xref = buf.tell()
+    buf.write(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode())
+    for off in offsets:
+        buf.write(f"{off:010d} 00000 n \n".encode())
+    buf.write(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    return buf.getvalue()
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return Settings(_env_file=None, max_items_per_source=5)
+
+
+@pytest.fixture
+def storage(tmp_path) -> Storage:
+    return Storage(local_dir=tmp_path / "store")
+
+
+@pytest.fixture
+def client(settings):
+    with make_http_client(settings) as c:
+        yield c
+
+
+def add_source(db: Session, **kw) -> Source:
+    inst = db.scalar(select(Institution).where(Institution.slug == "nu"))
+    if inst is None:
+        inst = Institution(slug="nu", name_bn="জাবি", name_en="NU", category="public")
+        db.add(inst)
+        db.flush()
+    defaults = dict(
+        name="NU", url=NU_URL, kind="html", tier=1, institution_id=inst.id,
+        parser_config={"link_contains": "uploads/notices/"},
+    )  # fmt: skip
+    defaults.update(kw)
+    src = Source(**defaults)
+    db.add(src)
+    db.commit()
+    return src
+
+
+def mock_nu(router: respx.MockRouter, html: str | None = None):
+    router.get(NU_URL).respond(200, text=html or (FIX / "nu_notices.html").read_text(encoding="utf-8"))
+    router.get(url__regex=r"https://www\.nu\.ac\.bd/uploads/notices/.*\.pdf").respond(
+        200, content=make_pdf("Admission notice 2026"), headers={"content-type": "application/pdf"}
+    )
+
+
+def doc_count(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(Document))
+
+
+def test_new_links_become_documents(db, client, storage, settings):
+    src = add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        mock_nu(router)
+        stats = collect(db, client, storage, settings, NOW)
+    assert stats == {"sources_ok": 1, "sources_failed": 0, "new_documents": 5, "alerts": 0}
+    docs = db.scalars(select(Document)).all()
+    assert len(docs) == 5  # capped at max_items_per_source
+    d = docs[0]
+    assert d.url.startswith("https://www.nu.ac.bd/uploads/notices/")
+    assert d.status == "fetched" and d.tier == 1 and d.institution_id == src.institution_id
+    assert d.baseline is True  # source not yet baselined
+    assert d.fetched_at is not None and d.title
+    db.refresh(src)
+    assert src.baseline_done is True and src.fail_count == 0 and src.last_success_at is not None
+
+
+def test_seen_link_not_duplicated(db, client, storage, settings):
+    add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        mock_nu(router)
+        collect(db, client, storage, settings, NOW)
+        first = doc_count(db)
+        stats = collect(db, client, storage, settings, NOW + timedelta(minutes=30))
+    assert first == 5 and doc_count(db) == 5
+    assert stats["new_documents"] == 0
+
+
+def test_documents_after_baseline_are_not_baseline(db, client, storage, settings):
+    add_source(db)
+    html = (FIX / "nu_notices.html").read_text(encoding="utf-8")
+    new_row = (
+        '<tr><td><a href="uploads/notices/notice_9999_pub_date_22122026.pdf">নতুন ভর্তি বিজ্ঞপ্তি</a></td></tr>'
+    )
+    with respx.mock(assert_all_called=False) as router:
+        mock_nu(router)
+        collect(db, client, storage, settings, NOW)
+        mock_nu(router, html.replace("<tbody>", "<tbody>" + new_row, 1))
+        stats = collect(db, client, storage, settings, NOW + timedelta(minutes=30))
+    assert stats["new_documents"] == 1
+    newest = db.scalar(select(Document).where(Document.title == "নতুন ভর্তি বিজ্ঞপ্তি"))
+    assert newest.baseline is False
+
+
+def test_failing_source_counts_and_alerts_at_3(db, client, storage, settings):
+    bad = add_source(db, name="Bad", url="https://down.test/notices", parser_config={"link_contains": "x"})
+    good = add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        mock_nu(router)
+        router.get("https://down.test/notices").respond(500)
+        for i in range(3):
+            stats = collect(db, client, storage, settings, NOW + timedelta(minutes=30 * i))
+            assert stats["sources_failed"] == 1 and stats["sources_ok"] == 1
+        db.refresh(bad)
+        assert bad.fail_count == 3 and "500" in bad.last_error
+        alerts = db.scalars(select(Post).where(Post.kind == "alert")).all()
+        assert len(alerts) == 1 and stats["alerts"] == 1
+        assert alerts[0].status == "scheduled" and alerts[0].scheduled_for is not None
+        assert "Bad" in alerts[0].text and "500" in alerts[0].text
+        stats = collect(db, client, storage, settings, NOW + timedelta(hours=3))
+        assert stats["alerts"] == 0
+        assert db.scalar(select(func.count()).select_from(Post).where(Post.kind == "alert")) == 1
+    db.refresh(good)
+    assert good.fail_count == 0 and doc_count(db) == 5  # other source still collected
+
+
+def test_success_resets_fail_count(db, client, storage, settings):
+    src = add_source(db, fail_count=2, last_error="old")
+    with respx.mock(assert_all_called=False) as router:
+        mock_nu(router)
+        collect(db, client, storage, settings, NOW)
+    db.refresh(src)
+    assert src.fail_count == 0 and src.last_error is None
+
+
+def test_zero_links_counts_as_failure(db, client, storage, settings):
+    src = add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text="<html><body><a href='/about'>About</a></body></html>")
+        stats = collect(db, client, storage, settings, NOW)
+    assert stats["sources_failed"] == 1 and stats["new_documents"] == 0
+    db.refresh(src)
+    assert src.fail_count == 1 and "no matching links" in src.last_error.lower()
+    assert src.baseline_done is False
+
+
+def test_pdf_stored_and_text_extracted(db, client, storage, settings, tmp_path):
+    add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        mock_nu(router)
+        collect(db, client, storage, settings, NOW)
+    d = db.scalars(select(Document)).first()
+    assert "Admission notice 2026" in d.text
+    assert d.storage_path
+    assert (tmp_path / "store" / d.storage_path).read_bytes().startswith(b"%PDF")
+
+
+def test_scanned_pdf_has_empty_text(db, client, storage, settings):
+    add_source(db)
+    blank = make_pdf("")
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=(FIX / "nu_notices.html").read_text(encoding="utf-8"))
+        router.get(url__regex=r".*\.pdf").respond(
+            200, content=blank, headers={"content-type": "application/pdf"}
+        )
+        collect(db, client, storage, settings, NOW)
+    d = db.scalars(select(Document)).first()
+    assert d.text == "" and d.status == "fetched" and d.storage_path
+
+
+def test_body_fetch_failure_marks_document_error_not_source(db, client, storage, settings):
+    src = add_source(db)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=(FIX / "nu_notices.html").read_text(encoding="utf-8"))
+        router.get(url__regex=r".*\.pdf").respond(404)
+        stats = collect(db, client, storage, settings, NOW)
+    assert stats["sources_ok"] == 1 and stats["new_documents"] == 5
+    docs = db.scalars(select(Document)).all()
+    assert all(d.status == "error" and "404" in d.error for d in docs)
+    db.refresh(src)
+    assert src.fail_count == 0
+
+
+def test_rss_source_collects_matching_items_and_html_text(db, client, storage, settings):
+    add_source(
+        db, name="PA", url="https://www.prothomalo.com/stories.rss", kind="rss", tier=2,
+        parser_config={"require_keywords": ["ভর্তি", "গুচ্ছ", "admission"]},
+    )  # fmt: skip
+    with respx.mock(assert_all_called=False) as router:
+        router.get("https://www.prothomalo.com/stories.rss").respond(
+            200, content=(FIX / "prothomalo.rss").read_bytes()
+        )
+        router.get(url__regex=r"https://www\.prothomalo\.com/(?!stories\.rss).*").respond(
+            200, text="<html><head><style>.a{}</style><script>var x=1</script></head>"
+            "<body><article><p>ভর্তি পরীক্ষা সংবাদ</p></article></body></html>",
+        )  # fmt: skip
+        stats = collect(db, client, storage, settings, NOW)
+    assert stats["new_documents"] >= 3
+    d = db.scalars(select(Document)).first()
+    assert d.tier == 2 and "ভর্তি পরীক্ষা সংবাদ" in d.text and "var x" not in d.text and ".a{}" not in d.text
+
+
+def test_empty_rss_feed_is_failure_but_no_admission_items_is_not(db, client, storage, settings):
+    src = add_source(
+        db, name="PA", url="https://news.test/feed.rss", kind="rss", tier=2,
+        parser_config={"require_keywords": ["zzzz-nomatch"]},
+    )  # fmt: skip
+    with respx.mock(assert_all_called=False) as router:
+        router.get("https://news.test/feed.rss").respond(200, content=(FIX / "prothomalo.rss").read_bytes())
+        stats = collect(db, client, storage, settings, NOW)
+        assert stats["sources_ok"] == 1 and stats["new_documents"] == 0
+        router.get("https://news.test/feed.rss").respond(200, content=b"<html>maintenance</html>")
+        stats = collect(db, client, storage, settings, NOW)
+        assert stats["sources_failed"] == 1
+    db.refresh(src)
+    assert src.fail_count == 1
+
+
+def test_page_watch_creates_documents_for_new_lines_only(db, client, storage, settings):
+    src = add_source(db, name="DU", url="https://admission.du.test/", kind="page_watch", parser_config={})
+    html = (FIX / "du_portal.html").read_text(encoding="utf-8")
+    with respx.mock(assert_all_called=False) as router:
+        router.get("https://admission.du.test/").respond(200, text=html)
+        collect(db, client, storage, settings, NOW)
+        first = db.scalars(select(Document)).all()
+        assert first and all(d.url.startswith("https://admission.du.test/#") for d in first)
+        assert all(d.title == d.text and len(d.title) <= 300 for d in first)
+        assert db.get(AppSetting, f"page_watch:{src.id}") is not None
+        stats = collect(db, client, storage, settings, NOW + timedelta(minutes=30))
+        assert stats["new_documents"] == 0 and stats["sources_ok"] == 1
+        router.get("https://admission.du.test/").respond(
+            200, text=html.replace("</body>", "<p>ভর্তি পরীক্ষার ফলাফল প্রকাশিত</p></body>")
+        )
+        stats = collect(db, client, storage, settings, NOW + timedelta(hours=1))
+    assert stats["new_documents"] == 1
+    newest = db.scalar(select(Document).where(Document.title == "ভর্তি পরীক্ষার ফলাফল প্রকাশিত"))
+    assert newest.baseline is False and newest.status == "fetched"
+
+
+def test_insecure_tls_source_uses_verify_false_client(db, client, storage, settings, monkeypatch):
+    add_source(db, parser_config={"link_contains": "uploads/notices/", "insecure_tls": True})
+    seen: list[bool] = []
+    import admission_bot.collect.collector as mod
+
+    real = mod.make_http_client
+
+    def spy(s, verify=True):
+        seen.append(verify)
+        return real(s, verify=verify)
+
+    monkeypatch.setattr(mod, "make_http_client", spy)
+    with respx.mock(assert_all_called=False) as router:
+        mock_nu(router)
+        collect(db, client, storage, settings, NOW)
+    assert seen == [False]
+
+
+def test_disabled_source_skipped(db, client, storage, settings):
+    add_source(db, enabled=False)
+    stats = collect(db, client, storage, settings, NOW)
+    assert stats == {"sources_ok": 0, "sources_failed": 0, "new_documents": 0, "alerts": 0}
+
+
+def test_storage_local_and_supabase(tmp_path):
+    local = Storage(local_dir=tmp_path / "s")
+    key = local.put("a/b.pdf", b"%PDF-x", "application/pdf")
+    assert (tmp_path / "s" / key).read_bytes() == b"%PDF-x"
+    with pytest.raises(ValueError):
+        local.put("../evil.pdf", b"x", "application/pdf")
+
+    s = Settings(_env_file=None, supabase_url="https://abc.supabase.co", supabase_service_key="secret-key")
+    remote = Storage.from_settings(s)
+    with respx.mock() as router:
+        route = router.post("https://abc.supabase.co/storage/v1/object/documents/a/b.pdf").respond(
+            200, json={}
+        )
+        assert remote.put("a/b.pdf", b"%PDF-x", "application/pdf") == "a/b.pdf"
+        req = route.calls.last.request
+        assert req.headers["authorization"] == "Bearer secret-key"
+        assert req.headers["x-upsert"] == "true" and req.headers["content-type"] == "application/pdf"
+        router.post("https://abc.supabase.co/storage/v1/object/documents/c.pdf").respond(
+            400, json={"m": "bad"}
+        )
+        with pytest.raises(httpx.HTTPStatusError) as ei:
+            remote.put("c.pdf", b"x", "application/pdf")
+        assert "secret-key" not in str(ei.value)
+
+
+def test_http_client_defaults(settings):
+    with make_http_client(settings) as c:
+        assert "Mozilla" in c.headers["user-agent"] and c.timeout.read == settings.http_timeout_seconds

@@ -1,0 +1,200 @@
+"""Collector worker: sources -> candidate links -> `Document` rows (status new -> fetched | error)."""
+
+import hashlib
+import logging
+from datetime import datetime
+from io import BytesIO
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+from pypdf import PdfReader
+from selectolax.lexbor import LexborHTMLParser
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from admission_bot.collect.http import make_http_client
+from admission_bot.collect.parsers import (
+    FoundLink,
+    page_watch_diff,
+    parse_html_links,
+    parse_rss,
+    rss_has_entries,
+)
+from admission_bot.config import Settings
+from admission_bot.db.models import AppSetting, Document, Post, Source
+from admission_bot.storage import Storage
+from admission_bot.text import content_hash, html_escape
+
+log = logging.getLogger(__name__)
+
+PDF_PAGES = 5
+MAX_TEXT_CHARS = 20_000
+MAX_TITLE_CHARS = 300
+
+
+class NoLinksError(Exception):
+    pass
+
+
+def extract_pdf_text(data: bytes) -> str:
+    """Text of the first pages; "" for scanned / unreadable PDFs."""
+    try:
+        reader = PdfReader(BytesIO(data))
+        parts = [(page.extract_text() or "") for page in reader.pages[:PDF_PAGES]]
+    except Exception:
+        log.warning("pdf text extraction failed", exc_info=True)
+        return ""
+    return "\n".join(p.strip() for p in parts if p.strip())
+
+
+def extract_html_text(html: str) -> str:
+    tree = LexborHTMLParser(html)
+    tree.strip_tags(["script", "style", "noscript", "template", "svg"])
+    root = tree.css_first("article") or tree.css_first("main") or tree.body or tree.root
+    if root is None:
+        return ""
+    return root.text(separator="\n", strip=True)[:MAX_TEXT_CHARS]
+
+
+def _is_pdf(url: str, resp: httpx.Response) -> bool:
+    ctype = resp.headers.get("content-type", "").lower()
+    return "pdf" in ctype or urlsplit(url).path.lower().endswith(".pdf") or resp.content[:5] == b"%PDF-"
+
+
+def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings: Settings) -> None:
+    resp = client.get(doc.url)
+    resp.raise_for_status()
+    if _is_pdf(doc.url, resp):
+        doc.storage_path = storage.put(
+            f"{doc.source_id}/{doc.content_hash}.pdf", resp.content, "application/pdf"
+        )
+        doc.text = extract_pdf_text(resp.content)
+    else:
+        doc.text = extract_html_text(resp.text)
+
+
+def _discover(
+    source: Source, client: httpx.Client, session: Session
+) -> tuple[list[FoundLink], list[str] | None]:
+    """Candidate links of a source; for page_watch also the full current lines to persist after success."""
+    cfg = source.parser_config or {}
+    resp = client.get(source.url)
+    resp.raise_for_status()
+    if source.kind == "rss":
+        if not rss_has_entries(resp.content):
+            raise NoLinksError("feed has no entries")
+        return parse_rss(resp.content, cfg), None
+    if source.kind == "page_watch":
+        state = session.get(AppSetting, f"page_watch:{source.id}")
+        new, current = page_watch_diff(resp.text, list(state.value) if state else [])
+        if not current:
+            raise NoLinksError("page has no text")
+        links = [
+            FoundLink(
+                f"{source.url}#{hashlib.sha256(line.encode()).hexdigest()[:12]}", line[:MAX_TITLE_CHARS], None
+            )
+            for line in new
+        ]
+        return links, current
+    links = parse_html_links(resp.text, source.url, cfg)
+    if not links:
+        raise NoLinksError("no matching links found (page layout may have changed)")
+    return links, None
+
+
+def _collect_source(
+    session: Session,
+    source: Source,
+    client: httpx.Client,
+    storage: Storage,
+    settings: Settings,
+    now: datetime,
+) -> int:
+    links, watch_lines = _discover(source, client, session)
+    links = links[: settings.max_items_per_source]
+    baseline = not source.baseline_done
+    new_docs = 0
+    for link in links:
+        chash = content_hash(link.url, link.title)
+        if session.scalar(select(Document.id).where(Document.content_hash == chash)):
+            continue
+        doc = Document(
+            source_id=source.id, institution_id=source.institution_id, url=link.url,
+            title=link.title, published_at=link.published_at, content_hash=chash,
+            tier=source.tier, status="new", baseline=baseline,
+        )  # fmt: skip
+        session.add(doc)
+        session.flush()
+        new_docs += 1
+        if source.kind == "page_watch":
+            doc.text = link.title
+        else:
+            try:
+                _fetch_body(doc, client, storage, settings)
+            except Exception as e:  # one bad document must not fail the source
+                doc.status, doc.error = "error", _describe(e)
+                continue
+        doc.status, doc.fetched_at = "fetched", now
+    if watch_lines is not None:
+        state = session.get(AppSetting, f"page_watch:{source.id}")
+        if state:
+            state.value = watch_lines
+        else:
+            session.add(AppSetting(key=f"page_watch:{source.id}", value=watch_lines))
+    source.fail_count, source.last_error = 0, None
+    source.last_checked_at = source.last_success_at = now
+    source.baseline_done = True
+    session.commit()
+    return new_docs
+
+
+def _describe(e: Exception) -> str:
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"HTTP {e.response.status_code} for {e.request.url}"[:500]
+    return f"{type(e).__name__}: {e}"[:500]
+
+
+def _record_failure(session: Session, source_id: int, error: str, settings: Settings, now: datetime) -> bool:
+    """Count the failure; queue an admin alert exactly when the threshold is reached."""
+    source = session.get(Source, source_id)
+    source.fail_count += 1
+    source.last_error, source.last_checked_at = error, now
+    alerted = source.fail_count == settings.source_fail_alert_threshold
+    if alerted:
+        session.add(
+            Post(
+                kind="alert", status="scheduled", scheduled_for=now, reason="source_failure",
+                text=(
+                    f"Source failing: <b>{html_escape(source.name)}</b> ({html_escape(source.url)}) - "
+                    f"{source.fail_count} consecutive failures. Last error: {html_escape(error)}"
+                ),
+            )
+        )  # fmt: skip
+    session.commit()
+    return alerted
+
+
+def collect(
+    session: Session, client: httpx.Client, storage: Storage, settings: Settings, now: datetime
+) -> dict[str, Any]:
+    stats = {"sources_ok": 0, "sources_failed": 0, "new_documents": 0, "alerts": 0}
+    insecure_client: httpx.Client | None = None
+    try:
+        for source_id in session.scalars(select(Source.id).where(Source.enabled).order_by(Source.id)).all():
+            source = session.get(Source, source_id)
+            use = client
+            if (source.parser_config or {}).get("insecure_tls"):
+                insecure_client = insecure_client or make_http_client(settings, verify=False)
+                use = insecure_client
+            try:
+                stats["new_documents"] += _collect_source(session, source, use, storage, settings, now)
+                stats["sources_ok"] += 1
+            except Exception as e:
+                session.rollback()
+                stats["sources_failed"] += 1
+                stats["alerts"] += _record_failure(session, source_id, _describe(e), settings, now)
+    finally:
+        if insecure_client:
+            insecure_client.close()
+    return stats
