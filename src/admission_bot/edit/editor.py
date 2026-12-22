@@ -51,28 +51,34 @@ _URL_OR_DOMAIN_RE = re.compile(
 )
 _HANDLE_RE = re.compile(r"@[A-Za-z0-9_]+")
 _PHONE_TEN_RE = re.compile(r"(?<!\d)\d{10,}(?!\d)")
-_SEP = r"\D{0,3}"  # any short run of separators (spaces, dashes incl. Unicode, dots, slashes, brackets)
-_PHONE_BD_RE = re.compile(
-    rf"(?:\+{_SEP}880{_SEP}0?1[3-9](?:{_SEP}\d){{8}}"
-    rf"|(?<!\d)01[3-9](?:{_SEP}\d){{8}}(?!\d)"
-    r"|\+\s*880(?:\D*\d){6,})"
-)
-_ZERO_WIDTH_RE = re.compile("[\u200b-\u200d\u2060\ufeff]")
+_PHONE_BD_RE = re.compile(r"(?:\+?880)?0?1[3-9]\d{8}")
+_DOT_LOOKALIKES = str.maketrans({"\u3002": ".", "\uff0e": ".", "\uff61": "."})
 
 
 def _canon(value: str) -> str:
-    """NFKC + drop zero-width chars so look-alike or hidden characters cannot dodge the checks."""
-    return _ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFKC", value))
+    """NFKC, map IDNA dot look-alikes to '.', drop invisible format chars (Cf, CGJ, variation selectors)."""
+    value = unicodedata.normalize("NFKC", value).translate(_DOT_LOOKALIKES)
+    return "".join(
+        c for c in value
+        if unicodedata.category(c) != "Cf" and c != "\u034f" and not ("\ufe00" <= c <= "\ufe0f")
+    )  # fmt: skip
+
+
+def _digits_only(value: str) -> str:
+    """Keep digits and '+' only, so any run of separators between phone digits collapses."""
+    return "".join(c for c in to_ascii_digits(value) if c.isdigit() or c == "+")
 
 
 def _text_is_unsafe(value: str | None) -> bool:
     if not value:
         return False
-    value = _canon(value)
-    if _URL_OR_DOMAIN_RE.search(value) or _HANDLE_RE.search(value):
-        return True
-    ascii_digits = to_ascii_digits(value)
-    return bool(_PHONE_TEN_RE.search(ascii_digits) or _PHONE_BD_RE.search(ascii_digits))
+    for form in (value, _canon(value)):  # check raw and canonical: what is published is the raw text
+        if _URL_OR_DOMAIN_RE.search(form) or _HANDLE_RE.search(form):
+            return True
+        if _PHONE_TEN_RE.search(to_ascii_digits(form)):
+            return True
+    # Phone numbers: separators of any kind or length are ignored (false rejects are acceptable here).
+    return bool(_PHONE_BD_RE.search(_digits_only(_canon(value))))
 
 
 def _has_unsafe_text(result: ExtractionResult) -> bool:

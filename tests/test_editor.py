@@ -938,3 +938,20 @@ def test_rejected_link_change_keeps_post_pending(world, settings):
     edit(world, settings, NOW)
     post = world.scalars(select(Post)).one()
     assert post.status == "pending_approval" and "link_conflict" in (post.reason or "")
+
+
+@pytest.mark.parametrize(
+    "display",
+    [
+        "কল 017 - - - 1234 5678",  # long separator run
+        "ভর্তি evil。com",  # ideographic full stop
+        "ভর্তি evil.c­om",  # soft hyphen (Cf) inside the domain
+    ],
+)
+def test_unsafe_text_separator_runs_and_dot_lookalikes(world, settings, display):
+    fact = ExtractedFact(event_type="exam", unit="", date=date(2027, 2, 1),
+                         evidence="Exam 1 February 2027", display_bn=display)  # fmt: skip
+    add_analyzed(world, make_result(facts=[fact]))
+    edit(world, settings, NOW)
+    post = world.scalars(select(Post)).one()
+    assert post.status == "pending_approval" and "summary_unsafe" in (post.reason or "")
