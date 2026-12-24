@@ -1,0 +1,104 @@
+{
+ "status": true,
+ "message": "success",
+ "code": 200,
+ "data": [
+  {
+   "id": 7,
+   "type": "notice",
+   "title_bn": "২০২৬-২০২৭ শিক্ষাবর্ষে প্রথম বর্ষ স্নাতক (সম্মান) শ্রেণিতে ভর্তি পরীক্ষার সময়সূচি ও নির্দেশিকা",
+   "title_en": null,
+   "unit": null,
+   "subtitle": null,
+   "url": "https://api.juadmission.org/storage/uploads/2026-2027/notice/notice_7_1797916487a976.pdf",
+   "published_at": "2026-12-21T16:34:10.000000Z",
+   "show_on_home": true,
+   "is_scrolling": true
+  },
+  {
+   "id": 9,
+   "type": "circular",
+   "title_bn": "২০২৬-২০২৭ শিক্ষাবর্ষে প্রথম বর্ষ স্নাতক (সম্মান) শ্রেণিতে ভর্তি পরীক্ষার সময়সূচি ও নির্দেশিকা",
+   "title_en": null,
+   "unit": null,
+   "subtitle": null,
+   "url": "https://api.juadmission.org/storage/uploads/2026-2027/circular/notice_9_179787132419d0.pdf",
+   "published_at": "2026-12-21T16:42:04.000000Z",
+   "show_on_home": true,
+   "is_scrolling": false
+  },
+  {
+   "id": 1,
+   "type": "circular",
+   "title_bn": "২০২৬–২০২৭ শিক্ষাবর্ষে প্রথম বর্ষ স্নাতক (সম্মান) শ্রেণিতে ভর্তির সংশোধিত বিজ্ঞপ্তি",
+   "title_en": null,
+   "unit": null,
+   "subtitle": null,
+   "url": "https://api.juadmission.org/storage/uploads/2026-2027/circular/notice_1_1795929159993e.pdf",
+   "published_at": "2026-11-28T18:00:00.000000Z",
+   "show_on_home": true,
+   "is_scrolling": false
+  },
+  {
+   "id": 2,
+   "type": "notice",
+   "title_bn": "২০২৬–২০২৭ শিক্ষাবর্ষে প্রথম বর্ষ স্নাতক (সম্মান) শ্রেণিতে ভর্তি বিজ্ঞপ্তি",
+   "title_en": null,
+   "unit": null,
+   "subtitle": null,
+   "url": "https://api.juadmission.org/storage/uploads/2026-2027/notice/notice_2_17952717680783.pdf",
+   "published_at": "2026-11-21T14:36:08.000000Z",
+   "show_on_home": false,
+   "is_scrolling": false
+  },
+  {
+   "id": 3,
+   "type": "notice",
+   "title_bn": "ভর্তি পরীক্ষায় অংশগ্রহণের ক্ষেত্রে ২০২৩ সাল ও তার পরবর্তী বছরসমূহের মাধ্যমিক/সমমানের পরীক্ষা এবং ২০২৫ ও ২০২৬ সালের উচ্চমাধ্যমিক/সমমানের পরীক্ষায় উত্তীর্ণ শিক্ষার্থীরা আবেদন করতে পারবে",
+   "title_en": null,
+   "unit": null,
+   "subtitle": null,
+   "url": "https://api.juadmission.org/storage/uploads/2026-2027/notice/notice_3_1795940191a845.pdf",
+   "published_at": "2026-11-29T08:16:31.000000Z",
+   "show_on_home": true,
+   "is_scrolling": false
+  },
+  {
+   "id": 4,
+   "type": "notice",
+   "title_bn": "২০২৬–২০২৭ শিক্ষাবর্ষে প্রথম বর্ষ স্নাতক (সম্মান) শ্রেণিতে ভর্তির সংশোধিত বিজ্ঞপ্তি",
+   "title_en": null,
+   "unit": null,
+   "subtitle": null,
+   "url": "https://api.juadmission.org/storage/uploads/2026-2027/notice/notice_4_1795941072bfb2.pdf",
+   "published_at": "2026-11-29T08:31:12.000000Z",
+   "show_on_home": true,
+   "is_scrolling": false
+  },
+  {
+   "id": 5,
+   "type": "notice",
+   "title_bn": "২০২৬–২০২৭ শিক্ষাবর্ষে প্রথম বর্ষ স্নাতক (সম্মান) শ্রেণিতে ভর্তির সংশোধিত বিজ্ঞপ্তি",
+   "title_en": null,
+   "unit": null,
+   "subtitle": null,
+   "url": "https://api.juadmission.org/storage/uploads/2026-2027/notice/notice_5_1797332679ece7.pdf",
+   "published_at": "2026-12-15T11:04:38.000000Z",
+   "show_on_home": false,
+   "is_scrolling": false
+  },
+  {
+   "id": 6,
+   "type": "notice",
+   "title_bn": "২০২৬-২০২৭ শিক্ষাবর্ষে ১ম বর্ষ স্নাতক (সম্মান) শ্রেণির ভর্তি পরীক্ষায় অংশগ্রহণের জন্য অনলাইন আবেদনের সময়সীমা ১৫-১২-২০২৬ এর পরিবর্তে ১৮-১২-২০২৬ তারিখ রাত ১১.৫৯ পর্যন্ত ৩ (তিন) দিন বৃদ্ধি করা হলো। বিজ্ঞপ্তির অন্যান্য শর্তাবলী অপরিবর্তীত থাকবে ।",
+   "title_en": null,
+   "unit": null,
+   "subtitle": null,
+   "url": "https://api.juadmission.org/storage/uploads/2026-2027/notice/notice_6_1797332775ab91.pdf",
+   "published_at": "2026-12-15T11:06:15.000000Z",
+   "show_on_home": true,
+   "is_scrolling": false
+  }
+ ],
+ "version": "v1"
+}

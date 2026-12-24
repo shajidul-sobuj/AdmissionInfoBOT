@@ -658,3 +658,33 @@ def test_source_failure_logs_warning_and_strips_nul(db, client, storage, setting
     assert "\x00" not in (src.last_error or "")
     assert "boom" in (src.last_error or "")
     assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+KU_API = "https://admission.ku.ac.bd/api/public/notices"
+KU_JSON_CFG = {"json_items": "notices", "json_title": ["title_bn", "title"], "json_url": "document_url",
+               "json_date": "published_on"}  # fmt: skip
+
+
+def test_json_api_source_collects_notice_pdfs(db, client, storage, settings):
+    add_source(db, name="KU", url=KU_API, parser_config=KU_JSON_CFG)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(KU_API).respond(200, text=(FIX / "ku_notices.json").read_text(encoding="utf-8"))
+        router.get(url__regex=r"https://admission\.ku\.ac\.bd/api/public/(notices/\d+/document|circulars/\w)").respond(
+            200, content=make_pdf("KU admission 2026-27"), headers={"content-type": "application/pdf"}
+        )
+        stats = collect(db, client, storage, settings, NOW)
+    assert stats["sources_ok"] == 1 and stats["new_documents"] == 5  # capped at max_items_per_source
+    d = db.scalars(select(Document).order_by(Document.id)).first()
+    assert d.url == "https://admission.ku.ac.bd/api/public/notices/8/document"
+    assert d.status == "fetched" and d.storage_path and "KU admission 2026-27" in d.text
+    assert d.published_at is not None
+
+
+def test_json_api_source_with_empty_list_is_a_failure(db, client, storage, settings):
+    src = add_source(db, name="KU", url=KU_API, parser_config=KU_JSON_CFG)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(KU_API).respond(200, json={"ok": True, "notices": []})
+        stats = collect(db, client, storage, settings, NOW)
+    assert stats["sources_failed"] == 1
+    db.refresh(src)
+    assert src.fail_count == 1 and "no items" in (src.last_error or "")

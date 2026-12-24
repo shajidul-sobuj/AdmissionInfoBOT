@@ -1,6 +1,7 @@
 """Collector worker: sources -> candidate links -> `Document` rows (status new -> fetched | error)."""
 
 import hashlib
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -21,6 +22,7 @@ from admission_bot.collect.parsers import (
     html_has_links,
     page_watch_diff,
     parse_html_links,
+    parse_json_links,
     parse_rss,
     rss_has_entries,
 )
@@ -162,6 +164,15 @@ def _attempt_body(
         doc.status, doc.error = "error", strip_nul(_describe(e))
 
 
+def _json_has_items(content: bytes, cfg: dict[str, Any]) -> bool:
+    try:
+        data = json.loads(content)
+    except ValueError:
+        return False
+    items = data.get(cfg["json_items"]) if isinstance(data, dict) else data
+    return isinstance(items, list) and bool(items)
+
+
 def _discover(
     source: Source, client: httpx.Client, session: Session, settings: Settings
 ) -> tuple[list[FoundLink], list[str] | None]:
@@ -172,6 +183,11 @@ def _discover(
         if not rss_has_entries(content):
             raise NoLinksError("feed has no entries")
         return parse_rss(content, cfg), None
+    if cfg.get("json_items"):  # notice board served as a JSON API (JavaScript portals)
+        links = parse_json_links(content, source.url, cfg)
+        if not links and not _json_has_items(content, cfg):
+            raise NoLinksError("JSON API returned no items (format may have changed)")
+        return links, None
     html = _decode(content, resp)
     if source.kind == "page_watch":
         state = session.get(AppSetting, f"page_watch:{source.id}")

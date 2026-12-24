@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -18,6 +19,7 @@ import {
   VERIFICATION_LABELS,
 } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
+import { localLogo } from "@/lib/logos";
 
 export type CycleWithChildren = AdmissionCycleRow & {
   units: UnitRow[];
@@ -417,7 +419,17 @@ export function InstitutionCard({
   return (
     <article className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
+        <div className="flex items-start gap-3">
+          {localLogo(institution.logo_url) && (
+            <Image
+              src={localLogo(institution.logo_url)!}
+              alt=""
+              width={40}
+              height={40}
+              className="size-10 shrink-0 rounded-lg bg-white object-contain p-0.5"
+            />
+          )}
+          <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold text-zinc-950 dark:text-zinc-50">
               {institution.name_bn}
@@ -449,6 +461,7 @@ export function InstitutionCard({
               </>
             )}
           </p>
+          </div>
         </div>
 
         <button

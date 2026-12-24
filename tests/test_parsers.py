@@ -5,6 +5,7 @@ from admission_bot.collect.parsers import (
     FoundLink,
     page_watch_diff,
     parse_html_links,
+    parse_json_links,
     parse_rss,
     rss_has_entries,
 )
@@ -119,3 +120,50 @@ def test_canonical_url_strips_tracking_params():
         == "https://www.du.ac.bd/notice?id=42"
     )
     assert canonical_url("https://www.du.ac.bd/notice/?UTM_CAMPAIGN=test") == "https://www.du.ac.bd/notice"
+
+
+KU_CFG = {
+    "json_items": "notices",
+    "json_title": ["title_bn", "title"],
+    "json_url": "document_url",
+    "json_date": "published_on",
+}
+JU_CFG = {
+    "json_items": "data",
+    "json_title": ["title_bn", "title_en"],
+    "json_url": "url",
+    "json_date": "published_at",
+}
+
+
+def test_ku_json_api_yields_notice_pdfs_with_absolute_urls_and_dates():
+    links = parse_json_links(read("ku_notices.json"), "https://admission.ku.ac.bd/api/public/notices", KU_CFG)
+    assert len(links) == 9
+    first = links[0]
+    assert first.url == "https://admission.ku.ac.bd/api/public/notices/8/document"
+    assert first.title.startswith("A ইউনিটের MCQ অংশের সংশোধিত নম্বর বণ্টন")
+    assert first.published_at is not None and first.published_at.date().isoformat() == "2026-12-22"
+    assert links[-1].url == "https://admission.ku.ac.bd/api/public/circulars/D"
+
+
+def test_ju_json_api_yields_notices():
+    links = parse_json_links(read("ju_notices.json"), "https://api.juadmission.org/api/v1/notices", JU_CFG)
+    assert len(links) == 8
+    assert all(x.url.startswith("https://api.juadmission.org/storage/uploads/") for x in links)
+    assert all(x.title for x in links) and all(x.published_at for x in links)
+
+
+def test_json_links_skip_items_without_url_or_title_and_apply_keywords():
+    content = (
+        '{"data": [{"title": "ভর্তি বিজ্ঞপ্তি", "url": "/a.pdf"}, {"title": "", "url": "/b.pdf"},'
+        ' {"title": "নিয়োগ বিজ্ঞপ্তি", "url": "/c.pdf"}, {"title": "ভর্তি ফলাফল"}, "junk"]}'
+    )
+    cfg = {"json_items": "data", "json_title": "title", "json_url": "url", "exclude_keywords": ["নিয়োগ"]}
+    links = parse_json_links(content, "https://x.ac.bd/api/n", cfg)
+    assert [x.url for x in links] == ["https://x.ac.bd/a.pdf"]
+    assert links[0].published_at is None
+
+
+def test_json_links_empty_for_wrong_shape():
+    assert parse_json_links('{"other": 1}', "https://x.ac.bd/api", {"json_items": "data"}) == []
+    assert parse_json_links("not json", "https://x.ac.bd/api", {"json_items": "data"}) == []

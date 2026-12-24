@@ -1,5 +1,6 @@
 """Turn fetched pages / feeds into candidate links. Pure functions, no I/O."""
 
+import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -104,6 +105,51 @@ def parse_rss(content: bytes, cfg: dict[str, Any]) -> list[FoundLink]:
             continue
         if _passes_keywords(f"{title} {e.get('summary') or ''}", cfg):
             out.append(FoundLink(url=url, title=title, published_at=_entry_date(e)))
+    return out
+
+
+def _json_date(value: Any) -> datetime | None:
+    """ISO date or datetime ('2026-12-22', '2026-12-21T16:34:10.000000Z'); a bare date is Dhaka local."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=_DHAKA)
+
+
+def _first_str(item: dict[str, Any], keys: Any) -> str:
+    for key in [keys] if isinstance(keys, str) else list(keys or []):
+        val = item.get(key)
+        if isinstance(val, str) and val.strip():
+            return val
+    return ""
+
+
+def parse_json_links(content: bytes | str, base_url: str, cfg: dict[str, Any]) -> list[FoundLink]:
+    """Notice links from a JSON API (portals whose notice board is a JavaScript app).
+
+    cfg: json_items = top-level key holding the list; json_title / json_url = key or list of keys
+    (first non-empty wins); json_date = key with an ISO date. Keyword filters apply as for HTML.
+    """
+    try:
+        data = json.loads(content)
+    except ValueError:
+        return []
+    items = data.get(cfg.get("json_items", "data")) if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return []
+    out: list[FoundLink] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = strip_nul(" ".join(_first_str(item, cfg.get("json_title", "title")).split()))
+        href = _first_str(item, cfg.get("json_url", "url")).strip()
+        if not title or not href or not _passes_keywords(title, cfg):
+            continue
+        published = _json_date(item.get(cfg.get("json_date", "")))
+        out.append(FoundLink(strip_nul(urljoin(base_url, href)), title, published))
     return out
 
 
