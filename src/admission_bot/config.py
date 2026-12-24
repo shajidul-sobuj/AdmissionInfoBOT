@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     approval_expire_days: int = Field(default=7, ge=1)
 
     llm_max_calls_per_run: int = Field(default=15, ge=0)
+    # Old notices found when a source was added never become posts; keep most of the daily quota for new ones.
+    llm_baseline_calls_per_run: int = Field(default=5, ge=0)
     auto_post_min_confidence: float = Field(default=0.8, ge=0, le=1)
     max_items_per_source: int = Field(default=30, ge=1)
     digest_hour: int = Field(default=20, ge=0, le=23)

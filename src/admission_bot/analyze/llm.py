@@ -2,6 +2,8 @@
 
 import json
 import logging
+import time
+from collections.abc import Callable
 from typing import Any, Protocol
 
 import httpx
@@ -15,10 +17,18 @@ from admission_bot.config import Settings
 log = logging.getLogger(__name__)
 
 GEMINI_TIMEOUT_MS = 60_000
+MAX_COOLDOWN_S = 65.0  # a longer retry delay means a daily quota: give up on that provider for the run
+MAX_TOTAL_WAIT_S = 240.0  # per run
 
 
 class QuotaExhausted(Exception):
-    """A provider's quota (HTTP 429) or the per-run call cap is used up."""
+    """A provider's quota (HTTP 429) or the per-run call cap is used up.
+
+    `retry_after` (seconds) is set when the provider said the limit is short, e.g. per minute."""
+
+    def __init__(self, message: str = "", *, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class Deferred(QuotaExhausted):
@@ -27,6 +37,10 @@ class Deferred(QuotaExhausted):
 
 class UnsupportedInput(Exception):
     """The provider cannot handle this kind of input (e.g. PDF-only on a text model)."""
+
+
+class InputTooLarge(UnsupportedInput):
+    """The provider refused the input after a real request, so the call still counts."""
 
 
 class AllProvidersFailed(Exception):
@@ -61,6 +75,22 @@ def _is_transient_provider_error(exc: Exception) -> bool:
     except ImportError:  # pragma: no cover
         pass
     return False
+
+
+def gemini_retry_after(e: genai_errors.APIError) -> float | None:
+    """Seconds to wait for a per-minute limit; None for a daily quota or when Google gives no delay."""
+    body = e.details if isinstance(e.details, dict) else {}
+    details = (body.get("error") or body).get("details") or []
+    if "PerDay" in json.dumps(details):
+        return None
+    for d in details:
+        delay = d.get("retryDelay") if isinstance(d, dict) else None
+        if isinstance(delay, str) and delay.endswith("s"):
+            try:
+                return float(delay[:-1])
+            except ValueError:
+                return None
+    return None
 
 
 class LLMProvider(Protocol):
@@ -107,7 +137,9 @@ class GeminiProvider:
             )
         except genai_errors.APIError as e:
             if e.code == 429 or e.status == "RESOURCE_EXHAUSTED":
-                raise QuotaExhausted(f"gemini: {e.status or e.code}") from e
+                raise QuotaExhausted(
+                    f"gemini: {e.status or e.code}", retry_after=gemini_retry_after(e)
+                ) from e
             raise
         parsed = getattr(response, "parsed", None)
         if isinstance(parsed, ExtractionResult):
@@ -123,7 +155,7 @@ class GroqProvider:
         if client is None:
             import groq
 
-            client = groq.Groq(api_key=api_key)
+            client = groq.Groq(api_key=api_key, max_retries=0)  # the router does the waiting
         self._client = client
         self._model = model
         self.model = model
@@ -146,7 +178,15 @@ class GroqProvider:
                 temperature=0,
             )
         except groq.RateLimitError as e:
-            raise QuotaExhausted("groq: rate limited") from e
+            try:
+                retry_after = float(e.response.headers.get("retry-after", ""))
+            except ValueError:
+                retry_after = None
+            raise QuotaExhausted("groq: rate limited", retry_after=retry_after) from e
+        except groq.APIStatusError as e:
+            if e.status_code == 413:  # over the free plan's tokens-per-minute size
+                raise InputTooLarge("groq: input too large") from e
+            raise
         return ExtractionResult.model_validate_json(completion.choices[0].message.content or "")
 
 
@@ -167,7 +207,17 @@ class FakeProvider:
 
 
 class LLMRouter:
-    def __init__(self, providers: list[LLMProvider], max_calls: int):
+    def __init__(
+        self,
+        providers: list[LLMProvider],
+        max_calls: int,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self._clock, self._sleep = clock, sleep
+        self._cooling: dict[str, float] = {}  # provider name -> when its short rate limit ends
+        self._waited = 0.0
         self.providers = providers
         self.max_calls = max_calls
         self.calls_used = 0
@@ -179,14 +229,37 @@ class LLMRouter:
         return frozenset(self._exhausted)
 
     def extract(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
+        """Try each provider; if only short rate limits stand in the way, wait them out and retry."""
+        # Providers that already failed on this input: kept across waits, never tried twice.
+        errors: dict[str, str] = {}
+        hard_excs: list[Exception] = []  # failures other than UnsupportedInput
+        while True:
+            try:
+                return self._extract_once(text, pdf, errors, hard_excs)
+            except (QuotaExhausted, AllProvidersFailed):
+                if not self._cooling or self.calls_used >= self.max_calls:
+                    raise
+                wait = max(min(self._cooling.values()) - self._clock(), 0) + 1
+                if self._waited + wait > MAX_TOTAL_WAIT_S:
+                    self._exhausted.update(self._cooling)
+                    self._cooling.clear()
+                    raise
+                log.info("LLM rate limit: waiting %.0fs", wait)
+                self._waited += wait
+                self._sleep(wait)
+
+    def _extract_once(
+        self, text: str | None, pdf: bytes | None, errors: dict[str, str], hard_excs: list[Exception]
+    ) -> ExtractionResult:
         if not self.providers:
             raise AllProvidersFailed("no LLM providers configured")
-        errors: list[str] = []
-        hard_excs: list[Exception] = []  # failures other than UnsupportedInput
         capped = False
         for provider in self.providers:
-            if provider.name in self._exhausted:
+            if provider.name in self._exhausted or provider.name in errors:
                 continue
+            if self._cooling.get(provider.name, 0) > self._clock():
+                continue
+            self._cooling.pop(provider.name, None)
             if self.calls_used >= self.max_calls:
                 capped = True
                 break
@@ -195,23 +268,30 @@ class LLMRouter:
                 result = provider.extract(text, pdf)
                 self.last_provider = provider
                 return result
-            except QuotaExhausted:
+            except QuotaExhausted as e:
+                if e.retry_after is not None and e.retry_after <= MAX_COOLDOWN_S:
+                    self.calls_used -= 1  # turned away, nothing was spent
+                    self._cooling[provider.name] = self._clock() + e.retry_after
+                    continue
                 self._exhausted.add(provider.name)
                 log.warning("LLM provider %s quota exhausted for this run", provider.name)
             except UnsupportedInput as e:
-                self.calls_used -= 1  # rejected locally, no real call was made
-                errors.append(f"{provider.name}: UnsupportedInput: {e}")
+                if not isinstance(e, InputTooLarge):
+                    self.calls_used -= 1  # rejected locally, no real call was made
+                errors[provider.name] = f"UnsupportedInput: {e}"
             except Exception as e:  # noqa: BLE001 - any provider failure falls through
                 hard_excs.append(e)
-                errors.append(f"{provider.name}: {type(e).__name__}: {str(e)[:150]}")
+                errors[provider.name] = f"{type(e).__name__}: {str(e)[:150]}"
                 log.warning("LLM provider %s failed: %s", provider.name, type(e).__name__)
         # Quota somewhere and the rest merely cannot take this input: defer this doc for the next run.
         if capped or not errors:
             raise QuotaExhausted("LLM call cap reached" if capped else "all LLM providers exhausted")
-        if self._exhausted and not hard_excs:
+        limited = bool(self._exhausted or self._cooling)
+        if limited and not hard_excs:
             raise Deferred("all capable LLM providers exhausted")
-        all_transient = bool(hard_excs) and all(_is_transient_provider_error(e) for e in hard_excs)
-        raise AllProvidersFailed("; ".join(errors), transient=all_transient)
+        # A rate-limited provider never saw this input, so it deserves another run.
+        transient = limited or any(_is_transient_provider_error(e) for e in hard_excs)
+        raise AllProvidersFailed("; ".join(f"{n}: {m}" for n, m in errors.items()), transient=transient)
 
 
 def build_router(settings: Settings) -> LLMRouter:

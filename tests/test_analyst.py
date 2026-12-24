@@ -630,7 +630,10 @@ def test_deferred_leaves_doc_fetched_and_continues_to_next_doc(world, settings, 
     assert stats["analyzed"] == 1 and stats["processed"] == 1 and stats["quota_exhausted"] is True
 
 
-def test_transient_5xx_and_storage_errors_retry_up_to_3_attempts(world, settings, storage, client):
+def test_transient_5xx_and_storage_errors_retry_until_the_attempt_limit(
+    world, settings, storage, client, monkeypatch
+):
+    monkeypatch.setattr("admission_bot.analyze.analyst.MAX_ANALYZE_ATTEMPTS", 3)
     from google.genai import errors as genai_errors
 
     doc = add_doc(world, title="Admission notice flaky")
@@ -718,3 +721,36 @@ def test_call_cap_does_not_touch_health(world, settings, storage, client):
     add_doc(world, title="Admission notice two")
     analyze(world, LLMRouter([FakeProvider([result(), result()])], 1), storage, client, settings, TODAY)
     assert world.query(ServiceHealth).all() == []
+
+
+def test_baseline_backlog_only_gets_a_few_calls_per_run(world, settings, storage, client):
+    old = [add_doc(world, baseline=True, title=f"Admission notice {i}") for i in range(4)]
+    new = add_doc(world, title="Admission notice new")
+    capped = settings.model_copy(update={"llm_baseline_calls_per_run": 2})
+    stats, provider = run(world, [result() for _ in range(5)], capped, storage, client)
+    for d in [*old, new]:
+        world.refresh(d)
+    assert new.status == "analyzed" and [d.status for d in old].count("analyzed") == 2
+    assert provider.calls == 3 and not stats["quota_exhausted"]
+
+
+def test_overloaded_provider_does_not_park_a_notice_after_three_runs(world, settings, storage, client):
+    doc = add_doc(world, attempts=2)
+    run(world, [httpx.ReadTimeout("busy")], settings, storage, client)
+    world.refresh(doc)
+    assert doc.status == "fetched" and doc.attempts == 3
+
+
+def test_repeatedly_failing_notice_does_not_block_newer_ones(world, settings, storage, client):
+    flaky = add_doc(world, title="Admission notice flaky", attempts=2)
+    fresh = add_doc(world, title="Admission notice fresh")
+    run(world, [result()], settings, storage, client, max_calls=1)
+    world.refresh(flaky), world.refresh(fresh)
+    assert fresh.status == "analyzed" and flaky.status == "fetched"
+
+
+def test_bad_model_output_mentioning_500_is_not_retried(world, settings, storage, client):
+    doc = add_doc(world)
+    run(world, [ValueError("fee 500 taka")], settings, storage, client)
+    world.refresh(doc)
+    assert doc.status == "needs_review"

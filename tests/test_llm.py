@@ -379,3 +379,151 @@ def test_build_router_adds_gemini_lite_fallback():
 
     r = build_router(Settings(_env_file=None, gemini_api_key=SecretStr("k"), groq_api_key=SecretStr("g")))
     assert [p.name for p in r.providers] == ["gemini", "gemini-lite", "groq"]
+
+
+# --- short rate limits (per minute) vs a spent daily quota ---------------------------------------
+
+
+class Clock:
+    def __init__(self):
+        self.now, self.sleeps = 0.0, []
+
+    def time(self):
+        return self.now
+
+    def sleep(self, s):
+        self.sleeps.append(s)
+        self.now += s
+
+
+def limited_router(providers, max_calls=15):
+    clock = Clock()
+    return LLMRouter(providers, max_calls, clock=clock.time, sleep=clock.sleep), clock
+
+
+def test_router_uses_next_provider_during_a_short_rate_limit_then_returns():
+    a = FakeProvider([QuotaExhausted("429", retry_after=30), make_result()], name="a")
+    b = FakeProvider([make_result()], name="b")
+    router, clock = limited_router([a, b])
+    router.extract("x", None)
+    assert router.last_provider is b and clock.sleeps == []
+    clock.now = 40
+    router.extract("x", None)
+    assert router.last_provider is a and router.exhausted_providers == frozenset()
+
+
+def test_router_waits_out_a_short_rate_limit_when_nothing_else_can_answer():
+    a = FakeProvider([QuotaExhausted("429", retry_after=30), make_result()], name="a")
+    router, clock = limited_router([a])
+    router.extract("x", None)
+    assert 30 <= sum(clock.sleeps) <= 35 and router.calls_used == 1
+
+
+def test_router_does_not_wait_for_a_daily_quota():
+    a = FakeProvider([QuotaExhausted("429", retry_after=7200)], name="a")
+    router, clock = limited_router([a])
+    with pytest.raises(QuotaExhausted):
+        router.extract("x", None)
+    assert clock.sleeps == [] and router.exhausted_providers == {"a"}
+
+
+def test_router_total_waiting_is_bounded():
+    a = FakeProvider([QuotaExhausted("429", retry_after=50)] * 50, name="a")
+    router, clock = limited_router([a])
+    with pytest.raises(QuotaExhausted):
+        router.extract("x", None)
+    assert sum(clock.sleeps) <= 240 and router.exhausted_providers == {"a"}
+
+
+def _gemini_429(quota_id):
+    details = [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{"quotaId": quota_id}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "37.5s"},
+    ]
+    body = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "q", "details": details}}
+    return genai_errors.ClientError(429, body)
+
+
+def test_gemini_retry_delay_only_for_per_minute_limits():
+    from admission_bot.analyze.llm import gemini_retry_after
+
+    assert gemini_retry_after(_gemini_429("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")) == 37.5
+    assert gemini_retry_after(_gemini_429("GenerateRequestsPerDayPerProjectPerModel-FreeTier")) is None
+    plain = genai_errors.ClientError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}})
+    assert gemini_retry_after(plain) is None
+
+
+def test_groq_retry_after_header_and_too_large_input():
+    import groq
+
+    class Client:
+        def __init__(self, exc):
+            self.chat = self.completions = self
+            self.exc = exc
+
+        def create(self, **_):
+            raise self.exc
+
+    req = httpx.Request("POST", "https://api.groq.com/x")
+    limited = groq.RateLimitError(
+        "r", response=httpx.Response(429, headers={"retry-after": "12"}, request=req), body=None
+    )
+    with pytest.raises(QuotaExhausted) as ei:
+        GroqProvider("k", "m", client=Client(limited)).extract("x", None)
+    assert ei.value.retry_after == 12
+    large = groq.APIStatusError("big", response=httpx.Response(413, request=req), body=None)
+    with pytest.raises(UnsupportedInput):
+        GroqProvider("k", "m", client=Client(large)).extract("x", None)
+
+
+def test_input_too_large_was_a_real_call_and_counts():
+    from admission_bot.analyze.llm import InputTooLarge
+
+    router, _ = limited_router([FakeProvider([InputTooLarge("413")], name="groq")])
+    with pytest.raises(AllProvidersFailed):
+        router.extract("x", None)
+    assert router.calls_used == 1
+
+
+def test_provider_that_failed_on_this_input_is_not_called_again_after_a_wait():
+    a = FakeProvider([QuotaExhausted("429", retry_after=30), make_result()], name="a")
+    b = FakeProvider([ValueError("bad json"), make_result()], name="b")
+    router, _ = limited_router([a, b])
+    router.extract("x", None)
+    assert router.last_provider is a and b.calls == 1
+
+
+def test_transient_is_decided_by_error_type_not_message_text():
+    a = FakeProvider([ValueError("fee 500 taka, timeout")], name="a")
+    with pytest.raises(AllProvidersFailed) as ei:
+        LLMRouter([a], 5).extract("x", None)
+    assert ei.value.transient is False
+    mixed = [FakeProvider([httpx.ReadTimeout("t")], name="a"), FakeProvider([ValueError("bad")], name="b")]
+    with pytest.raises(AllProvidersFailed) as ei:
+        LLMRouter(mixed, 5).extract("x", None)
+    assert ei.value.transient is True  # the busy provider may still manage it next run
+
+
+def test_failure_is_retryable_while_another_provider_was_only_rate_limited():
+    for limit in (QuotaExhausted("429", retry_after=50), QuotaExhausted("daily")):
+        a = FakeProvider([limit] * 20, name="a")
+        b = FakeProvider([ValueError("bad json")], name="b")
+        router, _ = limited_router([a, b])
+        with pytest.raises(AllProvidersFailed) as ei:
+            router.extract("x", None)
+        assert ei.value.transient is True and "bad json" in str(ei.value)
+        assert b.calls == 1
+
+
+def test_one_bad_input_after_a_wait_does_not_look_like_all_quota_gone():
+    a = FakeProvider([QuotaExhausted("429", retry_after=30), QuotaExhausted("daily")], name="a")
+    b = FakeProvider([ValueError("bad"), make_result()], name="b")
+    router, _ = limited_router([a, b])
+    with pytest.raises(AllProvidersFailed):  # not QuotaExhausted, which would end the whole run
+        router.extract("x", None)
+    router.extract("y", None)
+    assert router.last_provider is b
+
+
+def test_groq_sdk_does_not_wait_on_its_own():
+    assert GroqProvider("k", "m")._client.max_retries == 0
