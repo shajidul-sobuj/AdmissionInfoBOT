@@ -275,3 +275,34 @@ def test_migration_0005_admin_changes_page_sql(monkeypatch):
     sig = "public.admin_changes_page(text, integer, integer)"
     assert f"revoke all on function {sig} from public, anon" in joined
     assert f"grant execute on function {sig} to authenticated" in joined
+
+
+def test_migration_0006_public_recent_posts_sql(monkeypatch):
+    """The public site reads recent posted updates through a narrow security definer function that
+    exposes only the post text and posted_at (no ids, no admin/telegram fields)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0006", ROOT / "alembic/versions/0006_public_posts.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    assert mig.down_revision == "0005"
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s)), raising=False)
+    mig._create_pg_objects()
+    joined = "\n".join(sql).lower()
+    stmt = next(s.lower() for s in sql if "function public.public_recent_posts(" in s.lower())
+    assert "returns table(text text, posted_at timestamptz)" in stmt
+    assert "security definer" in stmt and "set search_path = public" in stmt
+    assert "status = 'posted'" in stmt and "kind in ('new', 'correction')" in stmt
+    assert "order by p.posted_at desc" in stmt and "limit 50" in stmt
+    for hidden in ("telegram", "admin_message", "decided_by", "document_id", "reason"):
+        assert hidden not in stmt
+    sig = "public.public_recent_posts()"
+    assert f"revoke execute on function {sig} from public" in joined
+    assert f"grant execute on function {sig} to anon, authenticated" in joined
+    sql.clear()
+    monkeypatch.setattr(
+        mig.op, "get_bind", lambda: type("B", (), {"dialect": type("D", (), {"name": "postgresql"})})()
+    )
+    mig.downgrade()
+    assert sql == [f"drop function if exists {sig}"]
