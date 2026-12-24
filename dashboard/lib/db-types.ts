@@ -1,11 +1,13 @@
 export const PAGE_SIZE = 50;
 
 export const WORKER_NAMES = [
+  "health",
   "collector",
   "analyst",
   "editor",
   "reminder",
   "publisher",
+  "cleanup",
 ] as const;
 export type WorkerName = (typeof WORKER_NAMES)[number];
 
@@ -49,6 +51,7 @@ export const RUN_STATUSES = [
   "success",
   "partial",
   "failed",
+  "skipped",
 ] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
@@ -230,4 +233,21 @@ export interface AppSettingRow {
   key: string;
   value: unknown;
   updated_at: string;
+}
+
+export interface ServiceHealthRow {
+  service: string;
+  status: "ok" | "degraded" | "down" | "unknown";
+  detail: string | null;
+  latency_ms: number | null;
+  checked_at: string;
+}
+
+export interface ActivityRow {
+  at: string;
+  agent: string;
+  level: "info" | "warn" | "error";
+  title: string | null;
+  ref_type: string | null;
+  ref_id: number | null;
 }

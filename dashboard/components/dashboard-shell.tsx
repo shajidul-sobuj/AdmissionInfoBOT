@@ -3,24 +3,40 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import {
+  Activity,
+  Bot,
+  Building2,
+  Ellipsis,
+  FileText,
+  GitCompare,
+  HeartPulse,
+  LayoutDashboard,
+  Radio,
+  Send,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
 
 type NavItem = {
   href: string;
   labelBn: string;
   labelEn: string;
   shortBn: string;
-  icon: string;
+  icon: LucideIcon;
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/", labelBn: "ওভারভিউ", labelEn: "Overview", shortBn: "ওভারভিউ", icon: "◉" },
-  { href: "/posts", labelBn: "পোস্ট", labelEn: "Posts", shortBn: "পোস্ট", icon: "✉" },
-  { href: "/changes", labelBn: "পরিবর্তন", labelEn: "Changes", shortBn: "পরিবর্তন", icon: "⇄" },
-  { href: "/documents", labelBn: "ডকুমেন্ট", labelEn: "Documents", shortBn: "ডকুমেন্ট", icon: "▤" },
-  { href: "/workers", labelBn: "ওয়ার্কার", labelEn: "Workers", shortBn: "ওয়ার্কার", icon: "⚙" },
-  { href: "/institutions", labelBn: "প্রতিষ্ঠান ও সেশন", labelEn: "Institutions", shortBn: "প্রতিষ্ঠান", icon: "🏛" },
-  { href: "/sources", labelBn: "সোর্স", labelEn: "Sources", shortBn: "সোর্স", icon: "◎" },
-  { href: "/settings", labelBn: "সেটিংস", labelEn: "Settings", shortBn: "সেটিংস", icon: "☰" },
+  { href: "/", labelBn: "ওভারভিউ", labelEn: "Overview", shortBn: "ওভারভিউ", icon: LayoutDashboard },
+  { href: "/agents", labelBn: "এজেন্ট", labelEn: "Agents", shortBn: "এজেন্ট", icon: Bot },
+  { href: "/posts", labelBn: "পোস্ট", labelEn: "Posts", shortBn: "পোস্ট", icon: Send },
+  { href: "/activity", labelBn: "কার্যকলাপ", labelEn: "Activity", shortBn: "কার্যকলাপ", icon: Activity },
+  { href: "/health", labelBn: "লাইভ স্ট্যাটাস", labelEn: "Live status", shortBn: "স্ট্যাটাস", icon: HeartPulse },
+  { href: "/changes", labelBn: "পরিবর্তন", labelEn: "Changes", shortBn: "পরিবর্তন", icon: GitCompare },
+  { href: "/documents", labelBn: "ডকুমেন্ট", labelEn: "Documents", shortBn: "ডকুমেন্ট", icon: FileText },
+  { href: "/institutions", labelBn: "প্রতিষ্ঠান ও সেশন", labelEn: "Institutions", shortBn: "প্রতিষ্ঠান", icon: Building2 },
+  { href: "/sources", labelBn: "সোর্স", labelEn: "Sources", shortBn: "সোর্স", icon: Radio },
+  { href: "/settings", labelBn: "সেটিংস", labelEn: "Settings", shortBn: "সেটিংস", icon: Settings },
 ];
 
 const MOBILE_PRIMARY = NAV_ITEMS.slice(0, 4);
@@ -72,9 +88,7 @@ export function DashboardShell({
                 }`}
               >
                 <span className="flex items-center gap-2.5">
-                  <span className="w-4 text-center text-sm" aria-hidden="true">
-                    {item.icon}
-                  </span>
+                  <item.icon className="size-4 shrink-0" aria-hidden="true" />
                   <span>{item.labelBn}</span>
                 </span>
                 <span
@@ -172,7 +186,7 @@ export function DashboardShell({
                         : "border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
                     }`}
                   >
-                    <span aria-hidden="true">{item.icon}</span>
+                    <item.icon className="size-4 shrink-0" aria-hidden="true" />
                     <span>{item.labelBn}</span>
                   </Link>
                 );
@@ -200,9 +214,7 @@ export function DashboardShell({
                   : "text-zinc-500 dark:text-zinc-400"
               }`}
             >
-              <span className="text-base leading-none" aria-hidden="true">
-                {item.icon}
-              </span>
+              <item.icon className="size-5" aria-hidden="true" />
               <span className="truncate">{item.shortBn}</span>
             </Link>
           );
@@ -217,9 +229,7 @@ export function DashboardShell({
               : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
-          <span className="text-base leading-none" aria-hidden="true">
-            ⋯
-          </span>
+          <Ellipsis className="size-5" aria-hidden="true" />
           <span>আরও</span>
         </button>
       </nav>

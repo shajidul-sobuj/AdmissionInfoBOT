@@ -119,11 +119,13 @@ export function firstParam(
 }
 
 export const WORKER_LABELS: Record<WorkerName, string> = {
-  collector: "কালেক্টর (Collector)",
-  analyst: "অ্যানালিস্ট (Analyst)",
-  editor: "এডিটর (Editor)",
+  health: "স্বাস্থ্য পরীক্ষক (Health)",
+  collector: "সংগ্রাহক (Collector)",
+  analyst: "বিশ্লেষক (Analyst)",
+  editor: "সম্পাদক (Editor)",
   reminder: "রিমাইন্ডার (Reminder)",
-  publisher: "পাবলিশার (Publisher)",
+  publisher: "প্রকাশক (Publisher)",
+  cleanup: "পরিচ্ছন্নতা (Cleanup)",
 };
 
 export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
@@ -131,6 +133,7 @@ export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
   success: "সফল (success)",
   partial: "আংশিক (partial)",
   failed: "ব্যর্থ (failed)",
+  skipped: "বন্ধ ছিল (skipped)",
 };
 
 export const POST_STATUS_LABELS: Record<PostStatus, string> = {
