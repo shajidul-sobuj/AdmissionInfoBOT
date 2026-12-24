@@ -413,3 +413,96 @@ def test_unsafe_fact_unit_is_dropped_from_schedule_box():
         ]
     )
     assert "spamchannel" not in out and "• B ইউনিট: ৭ জানুয়ারি ২০২৭" in out
+
+
+def test_enrolment_window_is_not_called_an_application_window():
+    out = post(
+        [
+            make_fact(
+                event_type="registration",
+                date=date(2027, 1, 1),
+                end_date=date(2027, 1, 4),
+                display_bn="এম.ফার্ম ভর্তি গ্রহণ",
+            )
+        ]
+    )
+    assert "ভর্তি ও রেজিস্ট্রেশন শুরু হবে ১ জানুয়ারি ২০২৭।" in out
+    assert "🗓 এম.ফার্ম ভর্তি গ্রহণ: ১ জানুয়ারি ২০২৭ থেকে ৪ জানুয়ারি ২০২৭" in out
+    assert "আবেদনের" not in out
+
+
+def test_enrolment_next_to_a_result_keeps_its_own_label():
+    out = post(
+        [
+            make_fact(event_type="result", date=TODAY, display_bn="ফলাফল প্রকাশ"),
+            make_fact(
+                event_type="registration",
+                date=date(2027, 1, 3),
+                end_date=date(2027, 1, 17),
+                display_bn="ফি জমা দিয়ে ভর্তি",
+            ),
+        ]
+    )
+    assert "🗓 ফি জমা দিয়ে ভর্তি: ৩ জানুয়ারি ২০২৭ থেকে ১৭ জানুয়ারি ২০২৭" in out
+    assert "আবেদনের সময়সীমা" not in out
+
+
+def test_each_unit_keeps_its_own_application_deadline():
+    out = post(
+        [
+            make_fact(
+                event_type="application_deadline",
+                unit="A",
+                date=date(2026, 12, 20),
+                display_bn="আবেদনের শেষ তারিখ",
+            ),
+            make_fact(
+                event_type="application_deadline",
+                unit="B",
+                date=date(2027, 1, 9),
+                display_bn="আবেদনের শেষ তারিখ",
+            ),
+        ]
+    )
+    assert "২০ ডিসেম্বর ২০২৬" in out and "৯ জানুয়ারি ২০২৭" in out
+    assert "সময় শেষ হয়েছে" not in out  # B is still open
+
+
+def test_application_deadline_time_is_kept():
+    out = post(
+        [
+            make_fact(event_type="application_start", date=date(2027, 1, 1), display_bn="আবেদন শুরু"),
+            make_fact(event_type="application_deadline", date=date(2027, 1, 9), time_text="5:00 pm"),
+        ]
+    )
+    assert "১ জানুয়ারি ২০২৭ থেকে ৯ জানুয়ারি ২০২৭ (বিকাল ৫:০০টা) পর্যন্ত।" in out
+
+
+def test_enrolment_reminder_does_not_offer_the_application_link():
+    ev = make_event(event_type="registration", display_bn="ভর্তি গ্রহণ")
+    links = PostLinks(apply="https://admission.du.ac.bd/apply")
+    out = render_reminder(ev, make_inst(), today=TODAY, links=links, footer="")
+    assert "আবেদন লিংক" not in out and "অফিসিয়াল ওয়েবসাইট" in out
+
+
+def test_headline_never_hides_the_programme_named_in_the_title():
+    fact = make_fact(event_type="application_start", date=date(2027, 1, 6), display_bn="আবেদন শুরু")
+    for title in ("এমফিল ও পিএইচডি প্রোগ্রামে ভর্তি", "স্কিল-বেইজড পিজিডি ভর্তি", "মাস্টার্স (প্রফেশনাল) ভর্তি"):
+        head = post([fact], title_bn=title).split("</b>")[0]
+        assert title in head and "শুরু হবে" not in head
+    # ordinary undergraduate title, or a programme already given as the unit: the standard headline
+    assert "ভর্তি আবেদন শুরু হবে" in post([fact], title_bn="১ম বর্ষ স্নাতক (সম্মান) ভর্তি")
+    assert "ভর্তি আবেদন শুরু হবে" in post([fact], unit="M. Pharm.", title_bn="এম.ফার্ম ভর্তি")
+
+
+def test_programme_headline_still_shows_the_date():
+    fact = make_fact(event_type="application_start", date=date(2027, 1, 6), display_bn="আবেদন শুরু")
+    out = post([fact], title_bn="এমফিল প্রোগ্রামে ভর্তি")
+    assert "<blockquote>⏰ আবেদন শুরু: ৬ জানুয়ারি ২০২৭</blockquote>" in out
+
+
+def test_title_folding_handles_locative_and_never_splits_a_word():
+    out = post([], title_bn="ঢাকা বিশ্ববিদ্যালয়ে পিজিডি প্রোগ্রামে ভর্তি")
+    assert out.startswith("📌 <b>ঢাকা বিশ্ববিদ্যালয়ে (ঢাবি) পিজিডি প্রোগ্রামে ভর্তি</b>")
+    out = post([], title_bn="ঢাকা বিশ্ববিদ্যালয়গুলোর ভর্তি")
+    assert ": ঢাকা বিশ্ববিদ্যালয়গুলোর ভর্তি</b>" in out

@@ -1093,7 +1093,7 @@ def test_post_details_leave_out_eligibility():
         fee_bn="৮০০ টাকা", eligibility_bn="মূল সনদ আনতে হবে", exam_pattern_bn="১০০ MCQ",
     )  # fmt: skip
     labels = [label for label, _ in _post_details(r)]
-    assert labels == ["🔎 <u>ভর্তি পরীক্ষার নিয়ম ও মানবণ্টন</u>", "💳 আবেদন ফি"]
+    assert labels == ["🔎 <u>ভর্তি পরীক্ষার নিয়ম ও মানবণ্টন</u>", "💳 ফি"]
 
 
 def test_trusted_url_keeps_official_and_portal_links_only():

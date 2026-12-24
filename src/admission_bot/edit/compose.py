@@ -41,7 +41,7 @@ EVENT_LABELS_BN: dict[str, str] = {
 FACT_EMOJI: dict[str, str] = {
     "application_start": "⏰",
     "application_deadline": "⏰",
-    "registration": "⏰",
+    "registration": "🗓",
     "admit_card": "🪪",
     "exam": "📝",
     "seat_plan": "🪑",
@@ -51,7 +51,8 @@ FACT_EMOJI: dict[str, str] = {
     "other": "•",
 }
 
-APPLICATION_TYPES = frozenset({"application_start", "application_deadline", "registration"})
+# "registration" is not here: in notices it is mostly enrolment of already selected students.
+APPLICATION_TYPES = frozenset({"application_start", "application_deadline"})
 NICKNAME_CATEGORIES = frozenset({"public", "engineering"})  # private aliases are name fragments
 
 
@@ -255,24 +256,40 @@ def _first(facts: list[ExtractedFact], types: set[str] | frozenset[str]) -> Extr
     return dated[0] if dated else None
 
 
+def _one_window(facts: list[ExtractedFact]) -> bool:
+    """True when the application facts describe a single window (not one per unit)."""
+    types = [f.event_type for f in facts if f.event_type in APPLICATION_TYPES]
+    return len(types) == len(set(types))
+
+
 def _headline_phrase(shape: str, facts: list[ExtractedFact], today: date) -> tuple[str, bool, bool]:
     """(phrase after the subject, deadline-today warning, whether the phrase states the date)."""
+    if shape == "application" and not _one_window(facts):
+        return "ভর্তি আবেদনের সময়সূচি প্রকাশিত।", False, False
     if shape == "application":
         deadline = _first(facts, {"application_deadline"})
-        start = _first(facts, {"application_start", "registration"})
+        start = _first(facts, {"application_start"})
         if deadline and deadline.date == today:
             return "আজই আবেদনের শেষ দিন!", True, True
         closes = (deadline.date if deadline else None) or (start.end_date if start else None)
         if closes and closes < today:
             return "আবেদনের সময় শেষ হয়েছে।", False, False
         if start and start.date:
-            word = "রেজিস্ট্রেশন" if start.event_type == "registration" else "ভর্তি আবেদন"
             if start.date > today:
-                return f"{word} শুরু হবে {bn_date(start.date)}।", False, True
-            return f"{word} শুরু হয়েছে।", False, start.date == today
+                return f"ভর্তি আবেদন শুরু হবে {bn_date(start.date)}।", False, True
+            return "ভর্তি আবেদন শুরু হয়েছে।", False, start.date == today
         if deadline and deadline.date and not start:
             return f"আবেদনের শেষ তারিখ {bn_date(deadline.date)}।", False, True
         return "ভর্তি আবেদনের সময়সূচি প্রকাশিত।", False, False
+    if shape == "registration":
+        f = facts[0] if len(facts) == 1 else None
+        if f is None or not f.date:
+            return "ভর্তি ও রেজিস্ট্রেশনের সময়সূচি প্রকাশিত।", False, False
+        if f.date > today:
+            return f"ভর্তি ও রেজিস্ট্রেশন শুরু হবে {bn_date(f.date)}।", False, True
+        if f.end_date and f.end_date < today:
+            return "ভর্তি ও রেজিস্ট্রেশনের সময় শেষ হয়েছে।", False, False
+        return "ভর্তি ও রেজিস্ট্রেশন শুরু হয়েছে।", False, f.date == today
     if shape == "admit_card":
         f = _first(facts, {"admit_card"})
         if f and f.date and f.date > today:
@@ -311,17 +328,18 @@ def _box_lines(shape: str, facts: list[ExtractedFact], post_unit: str, headline_
     lines: list[str] = []
     rest = facts
     app = [f for f in facts if f.event_type in APPLICATION_TYPES]
-    if app:
-        start = _first(app, {"application_start", "registration"})
+    if app and _one_window(app):
+        start = _first(app, {"application_start"})
         deadline = _first(app, {"application_deadline"})
         s = start.date if start else None
         e = (deadline.date if deadline else None) or (start.end_date if start else None)
+        time = html_escape(_safe_time((deadline or start).time_text if (deadline or start) else None))
         if s and e and s != e:
-            lines.append(f"⏰ আবেদনের সময়সীমা: {bn_date(s)} থেকে {bn_date(e)} পর্যন্ত।")
-        elif s:
-            lines.append(f"⏰ আবেদন শুরু: {bn_date(s)}")
-        elif e:
-            lines.append(f"⏰ আবেদনের শেষ তারিখ: {bn_date(e)}")
+            until = f" ({time})" if time else ""
+            lines.append(f"⏰ আবেদনের সময়সীমা: {bn_date(s)} থেকে {bn_date(e)}{until} পর্যন্ত।")
+        elif s or e:
+            label = "আবেদন শুরু" if s and not deadline else "আবেদনের শেষ তারিখ"
+            lines.append(f"⏰ {label}: {bn_date(s or e)}{f', {time}' if time else ''}")
         rest = [f for f in facts if f.event_type not in APPLICATION_TYPES]
     schedule = shape == "exam" and len(rest) > 1
     for f in rest:
@@ -366,20 +384,27 @@ def _links_block(shape: str, links: PostLinks, fallback_notice: str | None) -> s
     return "\n".join(line for line in lines if line)
 
 
+# Programmes a reader would mistake for first-year undergraduate admission if the headline omitted them.
+_PROGRAMME_RE = re.compile(
+    r"এম\.?\s?ফিল|পিএইচ\.?\s?ডি|পিজিডি|ডিপ্লোমা|মাস্টার্স|স্নাতকোত্তর|এমবিএ|এমএফএ|এম\.?\s?ফার্ম|এমএড|বি\.?এড|প্রফেশনাল"
+    r"|\(পাস\)|সান্ধ্য|M\.?\s?Phil|Ph\.?\s?D|PGD|Diploma|Masters?\b|MBA|MFA|M\.?\s?Pharm|M\.?Ed\b|B\.?Ed\b",
+    re.IGNORECASE,
+)
+
+
 def _title_headline(inst: Institution, title: str) -> str:
     """Model title as headline, without repeating the institution name it often starts with."""
     if inst.slug == OTHER_SLUG:
         return _fit_escaped(title, 300)
     name = unicodedata.normalize("NFC", (inst.name_bn or "").strip())
     title = unicodedata.normalize("NFC", title)  # য় may be one code point or য + nukta
-    if name and title.startswith(genitive(name)):
-        rest = title[len(genitive(name)) :].strip()
-        if rest:
-            return f"{_subject(inst, possessive=True)} {_fit_escaped(rest, 300)}"
-    if name and title.startswith(name):
-        rest = title[len(name) :].lstrip(" :—–-,|").strip()
-        if rest:
-            title = rest
+    nick = nickname(inst)
+    for form in (genitive(name), name + "ে") if name else ():
+        if title.startswith(form + " "):
+            subject = html_escape(f"{form} ({nick})" if nick else form)
+            return f"{subject} {_fit_escaped(title[len(form) :].strip(), 300)}"
+    if name and title.startswith(name) and not "\u0980" <= title[len(name) :][:1] <= "\u09ff":
+        title = title[len(name) :].lstrip(" :—–-,|").strip() or title
     return f"{_subject(inst, possessive=False)}: {_fit_escaped(title, 300)}"
 
 
@@ -415,6 +440,8 @@ def render_post(
     warn = shows_date = False
     if institution.slug == OTHER_SLUG:
         shape = "title"  # no institution name to build a headline around
+    elif not unit_raw and _PROGRAMME_RE.search(title_bn or ""):
+        shape = "title"  # the standard headline would hide which programme this is
     if kind == "date_change":
         label = EVENT_LABELS_BN.get(facts[0].event_type, "ভর্তি কার্যক্রম") if facts else "ভর্তি কার্যক্রম"
         phrase = f"{genitive(label)} তারিখ পরিবর্তন করা হয়েছে।"
@@ -470,7 +497,7 @@ def render_post(
 
 REMINDER_PHRASES: dict[str, str] = {
     "application_start": "ভর্তি আবেদন শুরু",
-    "registration": "রেজিস্ট্রেশন শুরু",
+    "registration": "ভর্তি ও রেজিস্ট্রেশন শুরু",
     "application_deadline": "আবেদনের শেষ দিন",
     "admit_card": "প্রবেশপত্র ডাউনলোড শুরু",
     "exam": "ভর্তি পরীক্ষা",
