@@ -1,0 +1,230 @@
+import { cacheLife } from "next/cache";
+import { getSupabase } from "./supabase";
+import type {
+  PublicChange,
+  PublicCycle,
+  PublicEvent,
+  PublicInstitution,
+  PublicUnit,
+} from "./types";
+
+export type Loaded<T> = { ok: true; data: T } | { ok: false };
+
+export type PublicDocument = {
+  id: number;
+  url: string;
+  title: string | null;
+  published_at: string | null;
+};
+
+export type PublicPost = { text: string; posted_at: string };
+
+/** Turns a Supabase result into Loaded<T>; never throws. */
+export async function settle<T>(
+  p: PromiseLike<{ data: T | null; error: unknown }>,
+): Promise<Loaded<T>> {
+  try {
+    const { data, error } = await p;
+    if (error || data === null || data === undefined) {
+      console.error("supabase read failed", error ?? "no data");
+      return { ok: false };
+    }
+    return { ok: true, data };
+  } catch (err) {
+    console.error("supabase read threw", err);
+    return { ok: false };
+  }
+}
+
+// Explicit column lists. documents and changes MUST NOT use "*": anon has
+// column-level grants only on these.
+const INSTITUTION_COLS =
+  "id,slug,name_bn,name_en,short,category,aliases,official_url,logo_url";
+const CYCLE_COLS =
+  "id,institution_id,session,active,apply_url,admit_url,result_url,application_fee_bn,eligibility_bn,exam_pattern_bn,negative_marking_bn,second_time_bn,exam_centers_bn,verified_at";
+const UNIT_COLS = "id,cycle_id,code,name_bn";
+const EVENT_COLS =
+  "id,cycle_id,unit_id,event_type,date,end_date,time_text,display_bn,verification,document:documents!document_id(url,title)";
+const CHANGE_COLS = "id,entity,entity_id,field,old_value,new_value,created_at";
+const DOC_COLS = "id,url,title,published_at";
+
+// PostgREST builders are untyped here; the column lists above define the shape.
+const as = <T>(q: PromiseLike<unknown>) =>
+  q as PromiseLike<{ data: T | null; error: unknown }>;
+
+function institutions() {
+  return as<PublicInstitution[]>(
+    getSupabase().from("institutions").select(INSTITUTION_COLS).order("id"),
+  );
+}
+function cycles() {
+  return as<PublicCycle[]>(
+    getSupabase().from("admission_cycles").select(CYCLE_COLS).order("id"),
+  );
+}
+function units() {
+  return as<PublicUnit[]>(getSupabase().from("units").select(UNIT_COLS).order("id"));
+}
+function events() {
+  return as<PublicEvent[]>(
+    getSupabase().from("timeline_events").select(EVENT_COLS).order("id"),
+  );
+}
+function changes() {
+  return as<PublicChange[]>(
+    getSupabase()
+      .from("changes")
+      .select(CHANGE_COLS)
+      .eq("status", "applied")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(500),
+  );
+}
+
+export async function getSeason(): Promise<
+  Loaded<{
+    institutions: PublicInstitution[];
+    cycles: PublicCycle[];
+    units: PublicUnit[];
+    events: PublicEvent[];
+    changes: PublicChange[];
+  }>
+> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+
+  const [i, c, u, e, ch] = await Promise.all([
+    settle(institutions()),
+    settle(cycles()),
+    settle(units()),
+    settle(events()),
+    settle(changes()),
+  ]);
+  if (!i.ok || !c.ok || !u.ok || !e.ok || !ch.ok) return { ok: false };
+  return {
+    ok: true,
+    data: {
+      institutions: i.data,
+      cycles: c.data,
+      units: u.data,
+      events: e.data,
+      changes: ch.data,
+    },
+  };
+}
+
+export async function getInstitution(slug: string): Promise<
+  Loaded<{
+    inst: PublicInstitution;
+    cycles: PublicCycle[];
+    units: PublicUnit[];
+    events: PublicEvent[];
+    changes: PublicChange[];
+    documents: PublicDocument[];
+  }>
+> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+
+  const db = getSupabase();
+  const inst = await settle(
+    as<PublicInstitution>(
+      db.from("institutions").select(INSTITUTION_COLS).eq("slug", slug).maybeSingle(),
+    ),
+  );
+  if (!inst.ok) return { ok: false };
+
+  const cyc = await settle(
+    as<PublicCycle[]>(
+      db
+        .from("admission_cycles")
+        .select(CYCLE_COLS)
+        .eq("institution_id", inst.data.id)
+        .order("id"),
+    ),
+  );
+  if (!cyc.ok) return { ok: false };
+  const cycleIds = cyc.data.map((x) => x.id);
+
+  const [u, e, ch, d] = await Promise.all([
+    settle(
+      as<PublicUnit[]>(
+        db.from("units").select(UNIT_COLS).in("cycle_id", cycleIds).order("id"),
+      ),
+    ),
+    settle(
+      as<PublicEvent[]>(
+        db.from("timeline_events").select(EVENT_COLS).in("cycle_id", cycleIds).order("id"),
+      ),
+    ),
+    settle(
+      as<PublicChange[]>(
+        db
+          .from("changes")
+          .select(CHANGE_COLS)
+          .eq("status", "applied")
+          .in("cycle_id", cycleIds)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(500),
+      ),
+    ),
+    settle(
+      as<PublicDocument[]>(
+        db
+          .from("documents")
+          .select(DOC_COLS)
+          .eq("institution_id", inst.data.id)
+          .order("published_at", { ascending: false, nullsFirst: false })
+          .order("id", { ascending: false })
+          .limit(20),
+      ),
+    ),
+  ]);
+  if (!u.ok || !e.ok || !ch.ok || !d.ok) return { ok: false };
+  return {
+    ok: true,
+    data: {
+      inst: inst.data,
+      cycles: cyc.data,
+      units: u.data,
+      events: e.data,
+      changes: ch.data,
+      documents: d.data,
+    },
+  };
+}
+
+export async function getUpdates(): Promise<
+  Loaded<{
+    documents: PublicDocument[];
+    changes: PublicChange[];
+    posts: PublicPost[];
+  }>
+> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+
+  const db = getSupabase();
+  const [d, ch, p] = await Promise.all([
+    settle(
+      as<PublicDocument[]>(
+        db
+          .from("documents")
+          .select(DOC_COLS)
+          .order("published_at", { ascending: false, nullsFirst: false })
+          .order("id", { ascending: false })
+          .limit(50),
+      ),
+    ),
+    settle(changes()),
+    settle(as<PublicPost[]>(db.rpc("public_recent_posts"))),
+  ]);
+  if (!d.ok || !ch.ok) return { ok: false };
+  // The RPC arrives in Task 5; until then (or on any RPC error) show no posts.
+  return {
+    ok: true,
+    data: { documents: d.data, changes: ch.data, posts: p.ok ? p.data : [] },
+  };
+}
