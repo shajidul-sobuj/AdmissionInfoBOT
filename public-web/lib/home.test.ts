@@ -39,12 +39,34 @@ describe("selectApplying", () => {
   it("includes a deadline today, once", () => {
     expect(ids([row(2, "application_deadline", today)])).toEqual([2]);
   });
-  it("matches start to deadline by institution, cycle and unit", () => {
+  it("a unit deadline uses same-unit starts; a null-unit deadline uses any start in the cycle", () => {
     const rs = [
       row(1, "application_start", "2026-12-28", null, { unit: 5 }),
       row(2, "application_deadline", "2027-01-10", null, { unit: 5 }),
       row(3, "application_deadline", "2027-01-10", null, { unit: null }),
     ];
-    expect(ids(rs)).toEqual([3]);
+    expect(ids(rs)).toEqual([]);
+  });
+  it("excludes a null-unit deadline when the only start is a future unit start", () => {
+    const rs = [
+      row(1, "application_start", "2026-12-28", null, { unit: 5 }),
+      row(3, "application_deadline", "2027-01-10", null, { unit: null }),
+    ];
+    expect(ids(rs)).toEqual([]);
+  });
+  it("includes a unit deadline when a null-unit start is already past", () => {
+    const rs = [
+      row(1, "application_start", "2026-12-20", null, { unit: null }),
+      row(2, "application_deadline", "2027-01-10", null, { unit: 5 }),
+    ];
+    expect(ids(rs)).toEqual([2]);
+  });
+  it("a unit deadline prefers same-unit starts over a null-unit start", () => {
+    const rs = [
+      row(1, "application_start", "2026-12-20", null, { unit: null }),
+      row(2, "application_start", "2026-12-28", null, { unit: 5 }),
+      row(3, "application_deadline", "2027-01-10", null, { unit: 5 }),
+    ];
+    expect(ids(rs)).toEqual([]);
   });
 });
