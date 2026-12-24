@@ -199,7 +199,7 @@ def _post_links(result: ExtractionResult, doc: Document, inst: Institution | Non
 def _post_details(result: ExtractionResult) -> list[tuple[str, str]]:
     pairs = [
         ("🔎 <u>ভর্তি পরীক্ষার নিয়ম ও মানবণ্টন</u>", result.exam_pattern_bn),
-        ("💳 আবেদন ফি", result.fee_bn),
+        ("💳 ফি", result.fee_bn),
     ]  # eligibility is left out: model text there is long and often not eligibility at all
     return [(label, text.strip()) for label, text in pairs if text and text.strip()]
 
