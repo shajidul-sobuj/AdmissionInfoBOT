@@ -3,13 +3,14 @@
 import { useEffect } from "react";
 import { EmptyState } from "@/components/empty-state";
 
-export default function Error({ error, retry }: { error: unknown; retry: () => void }) {
+export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error(error);
   }, [error]);
   return (
     <main>
       <EmptyState
+        loadError
         title="তথ্য আনতে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করুন"
         body="পেজটি দেখানো যায়নি। আবার চেষ্টা করুন, অথবা চ্যানেলে আপডেট দেখুন।"
       />

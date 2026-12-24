@@ -15,25 +15,45 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-async function networkFirst(request) {
-  const cache = await caches.open(PAGES);
+// Outage pages are HTTP 200 with the error state; they carry this marker and
+// must never replace the last good cached copy.
+const ERROR_MARKER = "data-load-error";
+
+async function cacheIfGood(cacheName, request, response) {
+  if (!response.ok) return;
+  const copy = response.clone();
+  if (copy.headers.get("content-type")?.includes("text/html")) {
+    const body = await copy.clone().text();
+    if (body.includes(ERROR_MARKER)) return;
+  }
+  const cache = await caches.open(cacheName);
+  await cache.put(request, copy);
+}
+
+function cacheInBackground(event, cacheName, request, response) {
+  event.waitUntil(cacheIfGood(cacheName, request, response).catch(() => {}));
+}
+
+async function networkFirst(event) {
+  const { request } = event;
+  let res;
   try {
-    const res = await fetch(request);
-    if (res.ok) await cache.put(request, res.clone());
-    return res;
+    res = await fetch(request);
   } catch (err) {
-    const cached = await cache.match(request);
+    const cached = await (await caches.open(PAGES)).match(request);
     if (cached) return cached;
     throw err;
   }
+  cacheInBackground(event, PAGES, request, res);
+  return res;
 }
 
-async function cacheFirst(request) {
-  const cache = await caches.open(ASSETS);
-  const cached = await cache.match(request);
+async function cacheFirst(event) {
+  const { request } = event;
+  const cached = await (await caches.open(ASSETS)).match(request);
   if (cached) return cached;
   const res = await fetch(request);
-  if (res.ok) await cache.put(request, res.clone());
+  cacheInBackground(event, ASSETS, request, res);
   return res;
 }
 
@@ -44,8 +64,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(networkFirst(request));
+    event.respondWith(networkFirst(event));
   } else if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/logos/")) {
-    event.respondWith(cacheFirst(request));
+    event.respondWith(cacheFirst(event));
   }
 });
