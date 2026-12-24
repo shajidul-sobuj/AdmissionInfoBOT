@@ -52,6 +52,18 @@ def record_health(
     session.flush()
 
 
+USAGE_WARN, USAGE_FULL = 0.80, 0.95
+MB = 1024 * 1024
+
+
+def usage_result(service: str, used_bytes: int, limit_mb: int, extra: str | None = None) -> CheckResult:
+    """How full a free-plan quota is: ok below 80%, degraded from 80%, down from 95%."""
+    share = used_bytes / (limit_mb * MB)
+    status = "down" if share >= USAGE_FULL else "degraded" if share >= USAGE_WARN else "ok"
+    detail = f"{round(used_bytes / MB)} MB / {limit_mb} MB ({round(share * 100)}%)"
+    return CheckResult(service, status, f"{detail} · {extra}" if extra else detail)
+
+
 def _secret(value: Any) -> str | None:
     return value.get_secret_value() if value is not None else None
 
@@ -143,13 +155,27 @@ def run_health_checks(
             return CheckResult("channel", "degraded", "পোস্ট করার অনুমতি নেই")
         return CheckResult("channel", "down", NOT_ADMIN)
 
+    postgres = session.get_bind().dialect.name == "postgresql"
+
     def database() -> CheckResult:
         session.execute(text("select 1"))
-        return CheckResult("database", "ok")
+        if not postgres:
+            return CheckResult("database", "ok")
+        used = session.execute(text("select pg_database_size(current_database())")).scalar_one()
+        return usage_result("database", int(used), settings.db_limit_mb)
 
     def storage_check() -> CheckResult:
         storage.ping()
-        return CheckResult("storage", "ok", storage.bucket if storage.remote else "local")
+        if not (postgres and storage.remote):
+            return CheckResult("storage", "ok", storage.bucket if storage.remote else "local")
+        files, used = session.execute(
+            text(
+                "select count(*), coalesce(sum((metadata->>'size')::bigint), 0) "
+                "from storage.objects where bucket_id = :bucket"
+            ),
+            {"bucket": storage.bucket},
+        ).one()
+        return usage_result("storage", int(used), settings.storage_limit_mb, f"{files} ফাইল")
 
     checks: list[tuple[str, Callable[[], CheckResult]]] = [
         ("gemini", lambda: gemini("gemini", settings.gemini_model)),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS, agentStatus, cronStatus, healthFreshness, worstStatus } from "./agents";
+import { AGENTS, agentStatus, cronStatus, healthFreshness, usagePercent, worstStatus } from "./agents";
 import type { WorkerRunRow } from "./db-types";
 
 const NOW = new Date("2026-12-24T06:00:00Z");
@@ -81,4 +81,16 @@ describe("worstStatus", () => {
     expect(worstStatus(["ok", "down", "degraded"])).toBe("down");
     expect(worstStatus([])).toBe("unknown");
   });
+});
+
+describe("usagePercent", () => {
+  it("reads the share from a usage detail line", () => {
+    expect(usagePercent("48 MB / 1024 MB (5%) · 77 ফাইল")).toBe(5);
+    expect(usagePercent("19 MB / 500 MB (4%)")).toBe(4);
+  });
+  it("is null for other detail text", () => {
+    expect(usagePercent("documents")).toBeNull();
+    expect(usagePercent("")).toBeNull();
+  });
+  it("caps at 100", () => expect(usagePercent("600 MB / 500 MB (120%)")).toBe(100));
 });

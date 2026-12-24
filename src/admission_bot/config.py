@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     max_items_per_source: int = Field(default=30, ge=1)
     digest_hour: int = Field(default=20, ge=0, le=23)
     source_fail_alert_threshold: int = 3
+    # Free-plan limits used by the health agent to show how full storage and the database are.
+    storage_limit_mb: int = Field(default=1024, ge=1)
+    db_limit_mb: int = Field(default=500, ge=1)
     timezone: str = "Asia/Dhaka"
     http_timeout_seconds: float = 25.0
     max_download_bytes: int = Field(default=20_000_000, ge=1)

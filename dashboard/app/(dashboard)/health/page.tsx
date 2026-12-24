@@ -6,6 +6,7 @@ import {
   SERVICE_LABELS,
   cronStatus,
   healthFreshness,
+  usagePercent,
   worstStatus,
   type HealthStatus,
 } from "@/lib/agents";
@@ -87,9 +88,10 @@ async function HealthContent() {
           <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
             {g.rows.map((r) => (
               <li key={r.service} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
+                <div className="min-w-0 sm:flex-1">
                   <p className="font-medium text-zinc-950 dark:text-zinc-50">{SERVICE_LABELS[r.service] ?? r.service}</p>
                   {r.detail && <p className="text-sm break-words text-zinc-600 dark:text-zinc-400">{r.detail}</p>}
+                  <UsageBar detail={r.detail} status={r.status} />
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                   {r.latency !== null && <span className="font-mono">{r.latency}ms</span>}
@@ -101,6 +103,31 @@ async function HealthContent() {
           </ul>
         </section>
       ))}
+    </div>
+  );
+}
+
+const BAR_COLOR: Record<HealthStatus, string> = {
+  ok: "bg-emerald-500",
+  degraded: "bg-amber-500",
+  down: "bg-red-500",
+  unknown: "bg-zinc-400",
+};
+
+/** Free-plan usage as a bar; the text above already states the numbers. */
+function UsageBar({ detail, status }: { detail: string; status: HealthStatus }) {
+  const pct = usagePercent(detail);
+  if (pct === null) return null;
+  return (
+    <div
+      role="progressbar"
+      aria-label="ফ্রি সীমার কতটা ব্যবহার হয়েছে"
+      aria-valuenow={pct}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+    >
+      <div className={`h-full rounded-full ${BAR_COLOR[status]}`} style={{ width: `${Math.max(pct, 2)}%` }} />
     </div>
   );
 }

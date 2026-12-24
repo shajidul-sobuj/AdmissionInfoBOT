@@ -135,3 +135,31 @@ def test_record_health_upserts(db):
     db.commit()
     rows = db.query(ServiceHealth).filter_by(service="groq").all()
     assert len(rows) == 1 and rows[0].status == "degraded"
+
+
+def test_usage_result_reports_share_of_free_limit():
+    from admission_bot.maintain.health import usage_result
+
+    r = usage_result("storage", used_bytes=50_590_086, limit_mb=1024, extra="77 ফাইল")
+    assert r.status == "ok"
+    assert r.detail == "48 MB / 1024 MB (5%) · 77 ফাইল"
+
+
+def test_usage_result_warns_near_and_at_the_limit():
+    from admission_bot.maintain.health import usage_result
+
+    mb = 1024 * 1024
+    assert usage_result("database", used_bytes=399 * mb, limit_mb=500).status == "ok"
+    assert usage_result("database", used_bytes=400 * mb, limit_mb=500).status == "degraded"
+    assert usage_result("database", used_bytes=475 * mb, limit_mb=500).status == "down"
+
+
+def test_usage_limits_come_from_settings(monkeypatch):
+    monkeypatch.setenv("STORAGE_LIMIT_MB", "2048")
+    monkeypatch.setenv("DB_LIMIT_MB", "8192")
+    from admission_bot.config import Settings
+
+    s = Settings(_env_file=None)
+    assert (s.storage_limit_mb, s.db_limit_mb) == (2048, 8192)
+    fields = Settings.model_fields
+    assert (fields["storage_limit_mb"].default, fields["db_limit_mb"].default) == (1024, 500)

@@ -187,3 +187,9 @@ export const SERVICE_GROUPS: { titleBn: string; services: string[] }[] = [
   { titleBn: "টেলিগ্রাম", services: ["telegram", "channel"] },
   { titleBn: "ইনফ্রাস্ট্রাকচার", services: ["database", "storage", "cron"] },
 ];
+
+/** Share of a free-plan limit from a health detail like "48 MB / 1024 MB (5%) · 77 ফাইল". */
+export function usagePercent(detail: string): number | null {
+  const m = /MB \/ \d+ MB \((\d+)%\)/.exec(detail);
+  return m ? Math.min(Number(m[1]), 100) : null;
+}
