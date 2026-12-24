@@ -20,6 +20,7 @@ import {
 } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { localLogo } from "@/lib/logos";
+import { UnitEditor } from "./unit-editor";
 
 export type CycleWithChildren = AdmissionCycleRow & {
   units: UnitRow[];
@@ -281,27 +282,11 @@ function CyclePanel({ cycle }: { cycle: CycleWithChildren }) {
             )}
           </div>
 
-          {/* Units (read-only) */}
-          <div>
-            <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              ইউনিটসমূহ (Units — Read-only)
-            </p>
-            {cycle.units.length === 0 ? (
-              <p className="mt-1 text-xs text-zinc-500">কোনো ইউনিট নেই।</p>
-            ) : (
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {cycle.units.map((u) => (
-                  <span
-                    key={u.id}
-                    className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900"
-                  >
-                    <strong className="font-mono">{u.code}</strong>
-                    {u.name_bn ? ` — ${u.name_bn}` : ""}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
+          <UnitEditor
+            cycleId={cycle.id}
+            units={cycle.units}
+            events={cycle.timeline_events}
+          />
 
           {/* Timeline events (read-only) */}
           <div>
