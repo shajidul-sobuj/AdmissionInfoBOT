@@ -7,7 +7,7 @@ import { Check, ExternalLink } from "lucide-react";
 import { EmptyState, LoadError } from "@/components/empty-state";
 import { SaveButton } from "@/components/save-button";
 import { getInstitution, type InstitutionDetail } from "@/lib/data";
-import { bnDigits, dhakaToday, formatDayBn, STATUS_LABELS } from "@/lib/dates";
+import { bnDigits, dhakaDateOf, dhakaToday, formatDayBn, STATUS_LABELS } from "@/lib/dates";
 import { CATEGORY_LABELS, EVENT_GROUPS, eventLabel } from "@/lib/labels";
 import { localLogo } from "@/lib/logos";
 import { buildTimeline, newestActiveCycles, safeExternalUrl, type TimelineRow } from "@/lib/timeline";
@@ -288,7 +288,7 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
               return (
                 <li key={d.id} className="border-b border-rule py-1">
                   {href ? <ExtLink href={href}>{d.title ?? "নোটিশ"}</ExtLink> : <p>{d.title ?? "নোটিশ"}</p>}
-                  {d.published_at && <p className="text-sm text-muted">{formatDayBn(d.published_at.slice(0, 10)).full}</p>}
+                  {dhakaDateOf(d.published_at) && <p className="text-sm text-muted">{formatDayBn(dhakaDateOf(d.published_at)!).full}</p>}
                 </li>
               );
             })}
