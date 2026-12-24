@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     telegram_channel_id: str | None = None  # e.g. "@my_channel" or "-100123..."
     telegram_admin_user_id: int | None = None
+    # Post footer: "🎓 <channel_name>" linking to the channel (t.me/<id> when the id is an @username).
+    channel_name: str = "Admission Info Lagbe"
+    channel_url: str | None = None
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-flash-latest"
@@ -51,6 +54,13 @@ class Settings(BaseSettings):
     @property
     def tz(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)
+
+    @property
+    def channel_link(self) -> str | None:
+        if self.channel_url:
+            return self.channel_url
+        cid = (self.telegram_channel_id or "").strip()
+        return f"https://t.me/{cid[1:]}" if cid.startswith("@") and len(cid) > 1 else None
 
     @property
     def telegram_enabled(self) -> bool:

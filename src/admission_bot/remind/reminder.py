@@ -18,8 +18,10 @@ from admission_bot.db.models import (
     Institution,
     Post,
     TimelineEvent,
+    Unit,
 )
-from admission_bot.edit.compose import _fit_escaped, render_digest, render_reminder
+from admission_bot.edit.compose import PostLinks, _fit_escaped, channel_footer, render_digest, render_reminder
+from admission_bot.edit.editor import _trusted_url
 from admission_bot.registry.loader import OTHER_SLUG
 from admission_bot.text import to_bn_digits
 
@@ -34,7 +36,21 @@ def _to_utc(dt: datetime) -> datetime:
     return dt.astimezone(UTC)
 
 
-def _create_reminders(session: Session, now_utc: datetime, today: date) -> int:
+def _cycle_links(cycle: AdmissionCycle, inst: Institution) -> PostLinks:
+    """Cycle URLs can come from auto-applied extractions, so keep only official/portal hosts."""
+    return PostLinks(
+        apply=_trusted_url(cycle.apply_url, inst),
+        admit=_trusted_url(cycle.admit_url, inst),
+        result=_trusted_url(cycle.result_url, inst),
+    )
+
+
+def _unit_code(session: Session, ev: TimelineEvent) -> str:
+    unit = session.get(Unit, ev.unit_id) if ev.unit_id else None
+    return unit.code if unit is not None else ""
+
+
+def _create_reminders(session: Session, now_utc: datetime, today: date, footer: str = "") -> int:
     tomorrow = today + timedelta(days=1)
     events = session.scalars(
         select(TimelineEvent)
@@ -77,7 +93,14 @@ def _create_reminders(session: Session, now_utc: datetime, today: date) -> int:
         session.add(
             Post(
                 kind="reminder",
-                text=render_reminder(ev, inst),
+                text=render_reminder(
+                    ev,
+                    inst,
+                    today=today,
+                    links=_cycle_links(cycle, inst),
+                    unit=_unit_code(session, ev),
+                    footer=footer,
+                ),
                 status="scheduled",
                 priority_level=prio,
                 document_id=ev.document_id,
@@ -101,9 +124,7 @@ def _digest_item(session: Session, post: Post) -> tuple[Institution, str]:
             if doc.institution_id is not None:
                 inst = session.get(Institution, doc.institution_id)
             ex = session.scalar(
-                select(Extraction)
-                .where(Extraction.document_id == doc.id)
-                .order_by(Extraction.id.desc())
+                select(Extraction).where(Extraction.document_id == doc.id).order_by(Extraction.id.desc())
             )
             if ex is not None and isinstance(ex.raw, dict) and isinstance(ex.raw.get("title_bn"), str):
                 summary = ex.raw["title_bn"].strip() or None
@@ -154,7 +175,9 @@ def _create_digest(
     session.add(
         Post(
             kind="digest",
-            text=render_digest(items, today),
+            text=render_digest(
+                items, today, footer=channel_footer(settings.channel_name, settings.channel_link)
+            ),
             status="scheduled",
             priority_level="low",
             scheduled_for=now_utc,
@@ -268,7 +291,9 @@ def remind(session: Session, settings: Settings, now: datetime) -> dict[str, Any
     now_local = now_utc.astimezone(settings.tz)
     today = now_local.date()
 
-    reminders_created = _create_reminders(session, now_utc, today)
+    reminders_created = _create_reminders(
+        session, now_utc, today, footer=channel_footer(settings.channel_name, settings.channel_link)
+    )
     digest_created, digest_items = _create_digest(session, settings, now_utc, now_local)
     expired = _expire_pending(session, settings, now_utc, today)
     realerts_created = _realert_urgent_pending(session, settings, now_utc)
