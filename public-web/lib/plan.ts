@@ -22,7 +22,7 @@ export const DEFAULT_PLAN: PlanState = { v: 1, saved: [], group: null, ssc: null
 const BN_TO_ASCII: Record<string, string> = {};
 [..."০১২৩৪৫৬৭৮৯"].forEach((c, i) => (BN_TO_ASCII[c] = String(i)));
 
-function toAscii(s: string): string {
+export function toAscii(s: string): string {
   return s.replace(/[০-৯]/g, (c) => BN_TO_ASCII[c]);
 }
 
