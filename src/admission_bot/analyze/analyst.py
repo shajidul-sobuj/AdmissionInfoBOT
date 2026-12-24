@@ -401,7 +401,7 @@ def _process(
     stats["publishable"] += int(publishable)
 
 
-MAX_ANALYZE_ATTEMPTS = 3
+MAX_ANALYZE_ATTEMPTS = 12  # overloaded free AI models can stay busy for hours; runs are 30 min apart
 _TRANSIENT_HINTS = (
     "servererror", "500", "502", "503", "504", "timeout", "timed out",
     "connectionerror", "networkerror", "apiconnectionerror",
@@ -438,8 +438,14 @@ def analyze(
         .where(Document.status == "fetched")
         .order_by(Document.baseline.asc(), Document.id.asc())
     ).all()
+    baseline_from: int | None = None  # calls used when the baseline backlog began
     for doc_id in ids:
         doc = session.get(Document, doc_id)
+        if doc.baseline:
+            if baseline_from is None:
+                baseline_from = router.calls_used
+            if router.calls_used - baseline_from >= settings.llm_baseline_calls_per_run:
+                break
         before = dict(stats)
         try:
             with session.begin_nested():  # one bad document must not roll back the run
