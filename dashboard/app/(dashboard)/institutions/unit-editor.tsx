@@ -3,9 +3,9 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import type { TimelineEventRow, UnitRow } from "@/lib/db-types";
+import type { UnitRow } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/client";
-import { buildUnitRow, dbErrorMessage } from "@/lib/timeline-form";
+import { buildUnitRow, dbErrorMessage, unitGuardMessage } from "@/lib/timeline-form";
 
 export const inputClass =
   "mt-1 w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900";
@@ -18,15 +18,16 @@ export const iconButtonClass =
 
 type Editing = { id: number | null; code: string; name_bn: string };
 
-export function UnitEditor({
-  cycleId,
-  units,
-  events,
-}: {
-  cycleId: number;
-  units: UnitRow[];
-  events: TimelineEventRow[];
-}) {
+/** Events using the unit, counted fresh (the page's list may be older than a bot run). */
+async function usedBy(unitId: number): Promise<{ count: number } | { error: string }> {
+  const { count, error } = await createClient()
+    .from("timeline_events")
+    .select("id", { count: "exact", head: true })
+    .eq("unit_id", unitId);
+  return error ? { error: dbErrorMessage(error, "unit") } : { count: count ?? 0 };
+}
+
+export function UnitEditor({ cycleId, units }: { cycleId: number; units: UnitRow[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +43,16 @@ export function UnitEditor({
     }
     setBusy(true);
     setError(null);
+    const previous = units.find((u) => u.id === editing.id);
+    if (previous && previous.code !== built.row.code) {
+      const used = await usedBy(previous.id);
+      const refusal = "error" in used ? used.error : unitGuardMessage("rename", used.count);
+      if (refusal) {
+        setBusy(false);
+        setError(refusal);
+        return;
+      }
+    }
     const supabase = createClient();
     const { error: dbError } =
       editing.id === null
@@ -57,15 +68,19 @@ export function UnitEditor({
   }
 
   async function remove(unit: UnitRow) {
-    // The FK would null unit_id but leave unit_key stale, so refuse while events use the unit.
-    const used = events.filter((ev) => ev.unit_id === unit.id).length;
-    if (used > 0) {
-      setError(`এই ইউনিটে ${used}টি ইভেন্ট আছে — আগে সেগুলো সরান বা অন্য ইউনিটে নিন।`);
-      return;
-    }
-    if (!window.confirm(`ইউনিট ${unit.code} মুছবেন?`)) return;
     setBusy(true);
     setError(null);
+    const used = await usedBy(unit.id);
+    const refusal = "error" in used ? used.error : unitGuardMessage("delete", used.count);
+    if (refusal) {
+      setBusy(false);
+      setError(refusal);
+      return;
+    }
+    if (!window.confirm(`ইউনিট ${unit.code} মুছবেন?`)) {
+      setBusy(false);
+      return;
+    }
     const { error: dbError } = await createClient().from("units").delete().eq("id", unit.id);
     setBusy(false);
     if (dbError) {

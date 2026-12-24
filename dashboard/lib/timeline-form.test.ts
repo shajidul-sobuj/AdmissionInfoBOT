@@ -6,6 +6,7 @@ import {
   dbErrorMessage,
   emptyEventForm,
   eventToForm,
+  unitGuardMessage,
 } from "./timeline-form";
 
 const NOW = new Date("2026-12-24T10:00:00Z");
@@ -96,5 +97,20 @@ describe("helpers", () => {
   });
   it("empty form defaults to exam", () => {
     expect(emptyEventForm()).toEqual({ ...base, date: "" });
+  });
+});
+
+describe("unitGuardMessage", () => {
+  it("allows changes to a unused unit", () => {
+    expect(unitGuardMessage("delete", 0)).toBeNull();
+    expect(unitGuardMessage("rename", 0)).toBeNull();
+  });
+  it("refuses deleting a unit that events use", () => {
+    expect(unitGuardMessage("delete", 2)).toBe("এই ইউনিটে ২টি ইভেন্ট আছে — আগে সেগুলো সরান বা অন্য ইউনিটে নিন।");
+  });
+  it("refuses renaming the code of a unit that events use (the bot matches units by code)", () => {
+    expect(unitGuardMessage("rename", 3)).toBe(
+      "এই ইউনিটে ৩টি ইভেন্ট আছে, তাই কোড বদলানো যাবে না — বট কোড দেখে ইউনিট চেনে। শুধু বাংলা নাম বদলাতে পারেন।",
+    );
   });
 });

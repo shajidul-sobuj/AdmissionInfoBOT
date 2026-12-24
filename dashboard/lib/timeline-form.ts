@@ -99,3 +99,18 @@ export function eventToForm(ev: TimelineEventRow): EventForm {
     document_id: ev.document_id ? String(ev.document_id) : "",
   };
 }
+
+const bnDigits = (n: number) => n.toLocaleString("bn-BD", { useGrouping: false });
+
+/**
+ * Refusal message for deleting a unit or changing its code while events use it (null = allowed).
+ * Delete: the FK would null unit_id but leave unit_key stale. Rename: the bot finds units by code,
+ * so a renamed code makes the next notice create a duplicate unit with its own public events.
+ */
+export function unitGuardMessage(action: "delete" | "rename", used: number): string | null {
+  if (used <= 0) return null;
+  const n = bnDigits(used);
+  return action === "delete"
+    ? `এই ইউনিটে ${n}টি ইভেন্ট আছে — আগে সেগুলো সরান বা অন্য ইউনিটে নিন।`
+    : `এই ইউনিটে ${n}টি ইভেন্ট আছে, তাই কোড বদলানো যাবে না — বট কোড দেখে ইউনিট চেনে। শুধু বাংলা নাম বদলাতে পারেন।`;
+}

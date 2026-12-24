@@ -283,11 +283,7 @@ function CyclePanel({
             )}
           </div>
 
-          <UnitEditor
-            cycleId={cycle.id}
-            units={cycle.units}
-            events={cycle.timeline_events}
-          />
+          <UnitEditor cycleId={cycle.id} units={cycle.units} />
 
           <EventEditor
             cycleId={cycle.id}

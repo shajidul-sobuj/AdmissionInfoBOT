@@ -254,7 +254,7 @@ export function EventEditor({
                     </td>
                     <td className="whitespace-nowrap px-1 py-1">
                       <div className="flex items-center justify-end">
-                        {ev.verification === "unverified" && (
+                        {ev.verification === "unverified" && ev.date && (
                           <button
                             type="button"
                             disabled={busy}
