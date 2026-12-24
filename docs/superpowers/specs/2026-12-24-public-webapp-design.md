@@ -132,7 +132,7 @@ site with real dates.
   Bot-made `unverified` events show an "অনুমোদন দিন" button that sets them to `admin_approved`.
 - Writes go straight through supabase-js; the `admin_all` RLS policy already allows admins to write
   these tables, so **no migration is needed for phase 1**. The dashboard must fill the derived columns
-  itself: `unit_key = unit_id ?? 0`, `key_date = date ?? NO_DATE` (the bot sets them in an ORM hook).
+  itself: `unit_key = unit_id ?? 0`, `key_date = date ?? 1900-01-01` (`NO_DATE`; the bot sets them in an ORM hook).
   A duplicate (same cycle, unit, type, date) shows a clear Bangla error instead of failing silently.
 - Each saved event links to its official notice where one exists, so the source rule above holds.
 
