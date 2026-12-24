@@ -86,3 +86,16 @@ class Storage:
             resp.raise_for_status()
             return
         (self.local_dir / key).unlink(missing_ok=True)
+
+    def ping(self, timeout: float = 5.0) -> None:
+        """Cheap reachability check: list at most one object in the bucket (raises on failure)."""
+        if self.remote:
+            resp = httpx.post(
+                f"{self.supabase_url}/storage/v1/object/list/{self.bucket}",
+                headers={"Authorization": f"Bearer {self._service_key}"},
+                json={"prefix": "", "limit": 1},
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            return
+        self.local_dir.mkdir(parents=True, exist_ok=True)
