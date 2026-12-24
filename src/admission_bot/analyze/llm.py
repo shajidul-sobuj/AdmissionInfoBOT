@@ -174,6 +174,10 @@ class LLMRouter:
         self._exhausted: set[str] = set()
         self.last_provider: LLMProvider | None = None  # provider of the last successful call
 
+    @property
+    def exhausted_providers(self) -> frozenset[str]:
+        return frozenset(self._exhausted)
+
     def extract(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
         if not self.providers:
             raise AllProvidersFailed("no LLM providers configured")

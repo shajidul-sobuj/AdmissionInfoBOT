@@ -674,3 +674,13 @@ def test_pdf_text_unreadable_detects_watermark_and_bijoy():
     assert not pdf_text_unreadable(unicode_bn)
     english = "University of Dhaka undergraduate admission application starts on 10 January 2027. " * 3
     assert not pdf_text_unreadable(english)
+
+
+def test_per_run_call_cap_is_not_reported_as_quota(world, settings, storage, client):
+    add_doc(world, title="Admission notice one")
+    add_doc(world, title="Admission notice two")
+    stats = analyze(
+        world, LLMRouter([FakeProvider([result(), result()])], 1), storage, client, settings, TODAY
+    )
+    assert stats["processed"] == 1
+    assert stats.get("call_cap_reached") is True and not stats["quota_exhausted"]

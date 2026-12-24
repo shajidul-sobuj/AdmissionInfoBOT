@@ -445,7 +445,10 @@ def analyze(
             continue
         except QuotaExhausted:
             stats.clear(), stats.update(before)
-            stats["quota_exhausted"] = True
+            if router.calls_used >= router.max_calls and not router.exhausted_providers:
+                stats["call_cap_reached"] = True  # normal backlog throttling, not a provider quota: no alert
+            else:
+                stats["quota_exhausted"] = True
             session.rollback()
             break
         except Exception as e:  # noqa: BLE001 - retry transient failures up to 3 attempts, else needs_review
