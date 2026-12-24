@@ -26,7 +26,7 @@ export type MonthGroup = { key: string; label: string; rows: TimelineRow[] };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Only http(s) URLs count as links (same rule as the dashboard). */
-function safeExternalUrl(url: string | null | undefined): string | null {
+export function safeExternalUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   try {
     const parsed = new URL(url.trim());

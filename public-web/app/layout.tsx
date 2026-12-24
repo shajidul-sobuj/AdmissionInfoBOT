@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Noto_Sans_Bengali, Tiro_Bangla } from "next/font/google";
 import { Nav } from "@/components/nav";
 import "./globals.css";
@@ -27,7 +28,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="bn" className={`${bengali.variable} ${tiro.variable} antialiased`}>
       <body className="min-h-screen pb-20 md:pb-0">
-        <Nav />
+        <Suspense fallback={null}>
+          <Nav />
+        </Suspense>
         <div className="mx-auto w-full max-w-[680px] px-4 py-6 md:ml-0 md:mr-auto md:px-6">
           {children}
         </div>

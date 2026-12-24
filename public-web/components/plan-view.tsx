@@ -144,10 +144,10 @@ export function PlanView({ institutions }: { institutions: PlanInstitution[] }) 
 
   let total = 0;
   let counted = 0;
-  const asText: { name: string; text: string | null }[] = [];
+  const asText: { slug: string; name: string; text: string | null }[] = [];
   for (const i of mine) {
     const taka = parseFeeTaka(i.fee);
-    if (taka === null) asText.push({ name: i.name, text: i.fee });
+    if (taka === null) asText.push({ slug: i.slug, name: i.name, text: i.fee });
     else {
       total += taka;
       counted += 1;
@@ -236,8 +236,14 @@ export function PlanView({ institutions }: { institutions: PlanInstitution[] }) 
                 <p className="mt-3 text-sm text-muted">যোগ করা যায়নি (ইউনিটভেদে আলাদা বা তথ্য নেই):</p>
                 <ul>
                   {asText.map((f) => (
-                    <li key={f.name} className="border-b border-rule py-1">
-                      <span className="font-semibold">{f.name}</span>: {f.text?.trim() || "ফি যাচাই হয়নি"}
+                    <li key={f.slug} className="border-b border-rule">
+                      <Link
+                        href={`/u/${f.slug}`}
+                        className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-2"
+                      >
+                        {f.name}
+                      </Link>
+                      : {f.text?.trim() || "ফি যাচাই হয়নি"}
                     </li>
                   ))}
                 </ul>
