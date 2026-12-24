@@ -172,7 +172,7 @@
     "জাহাঙ্গীরনগর বিশ্ববিদ্যাল",
     "জাবি",
     "juniv.edu",
-    "ju-admission"
+    "juadmission"
    ],
    "session": "২০২৬-২৭",
    "apply_start": "22 Nov 2026",
@@ -189,10 +189,10 @@
    "calculator_bn": "ব্যবহার করা যাবে না",
    "exam_centers_bn": "জাহাঙ্গীরনগর বিশ্ববিদ্যালয় ক্যাম্পাস, সাভার",
    "second_time_default": "আছে",
-   "apply_url": "https://ju-admission.org",
-   "admit_url": "https://ju-admission.org",
-   "result_url": "https://ju-admission.org",
-   "official_url": "https://ju-admission.org"
+   "apply_url": "https://juadmission.org",
+   "admit_url": "https://juadmission.org",
+   "result_url": "https://juadmission.org",
+   "official_url": "https://juadmission.org"
   },
   {
    "slug": "afmc",
