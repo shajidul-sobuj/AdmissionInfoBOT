@@ -101,3 +101,7 @@ Read `docs/handoff/final-fixes.md` and do H1, H2, H3 in order (one commit each).
 
 ## Plan 2 — Dashboard (branch `dashboard`)
 Read `docs/handoff/dashboard-plan.md` and do one step per request ("do Dashboard Step N only").
+
+
+## Coverage expansion
+Read `docs/handoff/coverage.md` and do one group per request ("do Coverage C1 only").
