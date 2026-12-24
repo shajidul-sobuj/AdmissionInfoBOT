@@ -6,8 +6,8 @@ import { ExamCountdown } from "@/components/exam-countdown";
 import { TimelineRowItem } from "@/components/timeline-list";
 import { getSeason, getUpdates } from "@/lib/data";
 import { daysUntil, dhakaDateOf, dhakaToday, formatDayBn } from "@/lib/dates";
-import { selectApplying } from "@/lib/home";
-import { buildTimeline, type TimelineRow } from "@/lib/timeline";
+import { selectApplying, selectExams } from "@/lib/home";
+import { buildTimeline, safeExternalUrl, type TimelineRow } from "@/lib/timeline";
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -25,6 +25,22 @@ function RowList({ rows, today, showDays }: { rows: TimelineRow[]; today: string
         <TimelineRowItem key={r.event.id} row={r} today={today} showDays={showDays} />
       ))}
     </ul>
+  );
+}
+
+function NoticeLink({ url, title }: { url: string | null; title: string | null }) {
+  const label = title?.trim() || "নোটিশ";
+  const href = safeExternalUrl(url);
+  if (!href) return <p className="font-semibold">{label}</p>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-2"
+    >
+      {label}
+    </a>
   );
 }
 
@@ -48,14 +64,7 @@ async function Overview() {
             <ul>
               {updates.data.documents.slice(0, 5).map((d) => (
                 <li key={d.id} className="border-b border-rule py-1">
-                  <a
-                    href={d.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-2"
-                  >
-                    {d.title ?? "নোটিশ"}
-                  </a>
+                  <NoticeLink url={d.url} title={d.title} />
                   {dhakaDateOf(d.published_at) && (
                     <p className="text-sm text-muted">{formatDayBn(dhakaDateOf(d.published_at)!).full}</p>
                   )}
@@ -93,13 +102,7 @@ function SeasonBlocks({
       (r.status === "today" || r.status === "upcoming") &&
       daysUntil(r.event.date!, today) <= 7,
   );
-  const exams = rows
-    .filter((r) => r.event.event_type === "exam" && r.status !== "running")
-    .map((r) => ({
-      slug: r.inst.slug,
-      name: r.inst.short ?? r.inst.name_bn,
-      date: r.event.date!,
-    }));
+  const exams = selectExams([...past, ...upcoming].flatMap((g) => g.rows));
 
   return (
     <>

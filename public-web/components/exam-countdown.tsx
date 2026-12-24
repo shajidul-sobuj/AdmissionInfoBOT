@@ -24,7 +24,7 @@ export function ExamCountdown({ exams, today }: { exams: ExamCandidate[]; today:
       />
     );
   }
-  const days = daysUntil(next.date, today);
+  const days = Math.max(0, daysUntil(next.date, today));
   const d = formatDayBn(next.date);
   return (
     <div className="border-b border-rule py-4">

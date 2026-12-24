@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectApplying } from "./home";
+import { selectApplying, selectExams } from "./home";
 import { eventStatus } from "./dates";
 import type { TimelineRow } from "./timeline";
 
@@ -68,5 +68,20 @@ describe("selectApplying", () => {
       row(3, "application_deadline", "2027-01-10", null, { unit: 5 }),
     ];
     expect(ids(rs)).toEqual([]);
+  });
+});
+
+describe("selectExams", () => {
+  it("keeps only upcoming and today exams, not last_day or running", () => {
+    const rs = [
+      row(1, "exam", "2026-12-20", today), // last_day? ends today
+      row(2, "exam", "2026-12-20"), // past start, single day
+      row(3, "exam", "2026-12-22", "2027-01-02"), // running
+      row(4, "exam", today),
+      row(5, "exam", "2027-01-05"),
+      row(6, "application_deadline", "2027-01-05"),
+    ];
+    const got = selectExams(rs).map((e) => e.date);
+    expect(got).toEqual([today, "2027-01-05"]);
   });
 });

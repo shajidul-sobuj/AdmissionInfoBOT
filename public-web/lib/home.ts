@@ -28,3 +28,14 @@ export function selectApplying(rows: TimelineRow[], today: string): TimelineRow[
     return s.length === 0 || s.some((d) => d <= today);
   });
 }
+
+/** Exam candidates for the Home countdown: only exams still ahead (today or upcoming). */
+export function selectExams(rows: TimelineRow[]) {
+  return rows
+    .filter((r) => r.event.event_type === "exam" && (r.status === "upcoming" || r.status === "today"))
+    .map((r) => ({
+      slug: r.inst.slug,
+      name: r.inst.short ?? r.inst.name_bn,
+      date: r.event.date!,
+    }));
+}
