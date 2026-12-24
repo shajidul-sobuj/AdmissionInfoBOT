@@ -265,13 +265,6 @@ sources:
     trust_tier: 1
     institution: cuet
 
-  - name: কুয়েট — হোমপেজ নোটিশ
-    url: https://www.kuet.ac.bd
-    kind: html
-    trust_tier: 1
-    institution: kuet
-    parser_config: {insecure_tls: true}
-
   - name: রুয়েট — হোমপেজ নোটিশ
     url: https://www.ruet.ac.bd
     kind: html
