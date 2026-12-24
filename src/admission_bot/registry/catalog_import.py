@@ -581,10 +581,13 @@ class _Planner:
         for t in (t for t in self.catalog.timetable if t.slug == ci.slug):
             when = datetime.fromisoformat(t.dt_iso)
             ref = derive_unit(t.name, ci.tokens)
-            if ref is None and when.date() != exam_iso:  # same date as the core exam: merged silently
+            if ref is None and when.date() != exam_iso:
+                # No derivable unit: writing it as an institution-wide locked exam would misstate
+                # which units sit that day and block a later official institution-level date.
                 plan.skips.append(
-                    Skip(slug, "exam", t.name, "no_unit_code", f"{t.name}: exam placed at institution level")
+                    Skip(slug, "exam", t.name, "no_unit_code", f"{t.name}: not imported (no unit code)")
                 )
+                continue
             add(ref, "exam", when.date(), None, _time_text(t.display), f"timetable:{t.id}")
 
         for h in (h for h in self.catalog.highlights if h.slug == ci.slug):

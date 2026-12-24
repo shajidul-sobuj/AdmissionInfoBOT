@@ -234,14 +234,16 @@ def test_unit_exams_from_timetable_replace_institution_level_duplicate(db):
     ]
     plan = build_plan(_catalog([DU], tt), load_snapshot(db))
     exams = {(e.unit_code, e.date): e for e in _by_type(plan, event_type="exam")}
-    assert set(exams) == {("C", date(2026, 12, 19)), ("E", date(2026, 12, 22)), (None, date(2026, 12, 23))}
+    # A multi-unit entry with no derivable unit code is reported, never written as an
+    # institution-wide locked exam.
+    assert set(exams) == {("C", date(2026, 12, 19)), ("E", date(2026, 12, 22))}
     assert exams[("C", date(2026, 12, 19))].time_text == "11:00 am"
     assert {(u.code, u.name_bn) for u in plan.unit_creates} == {("C", "বাণিজ্য"), ("E", "চারুকলা")}
     skip = [s for s in plan.skips if s.reason == "no_unit_code"]
     assert len(skip) == 1 and "ঢাবি মিশ্র পরীক্ষা" in skip[0].text
 
 
-def test_no_code_timetable_entry_on_a_unit_exam_date_is_kept_and_reported(db):
+def test_no_code_timetable_entry_is_skipped_not_written_institution_wide(db):
     _db_inst(db, "mist")
     mist = _inst("mist", short="MIST", exam_date_iso="2027-02-05", exam_date="5 Feb 2027, 10:00 am")
     tt = [
@@ -251,7 +253,7 @@ def test_no_code_timetable_entry_on_a_unit_exam_date_is_kept_and_reported(db):
     ]
     plan = build_plan(_catalog([mist], tt), load_snapshot(db))
     exams = {(e.unit_code, e.date) for e in _by_type(plan, event_type="exam")}
-    assert exams == {("C", date(2027, 2, 5)), ("B", date(2027, 2, 6)), (None, date(2027, 2, 6))}
+    assert exams == {("C", date(2027, 2, 5)), ("B", date(2027, 2, 6))}
     assert [s.item for s in plan.skips if s.reason == "no_unit_code"] == ["MIST A & D (Dual Degree) Unit"]
     assert [s.reason for s in plan.skips if s.reason == "covered_by_unit_exams"] == ["covered_by_unit_exams"]
 
