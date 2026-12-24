@@ -365,7 +365,8 @@ def test_baseline_or_bad_label_or_bad_evidence_creates_no_cycle(world, settings,
     add_doc(world, title="Admission notice c", text="University of Dhaka admission notice")
     run(
         world,
-        [result(session="2027-28"), result(session="২০২৭-২৮"), result(session="2027-28")],
+        # processed b, c, then the baseline a
+        [result(session="২০২৭-২৮"), result(session="2027-28"), result(session="2027-28")],
         settings, storage, client,
     )  # fmt: skip
     assert world.scalars(select(AdmissionCycle).where(AdmissionCycle.active.is_(False))).all() == []
@@ -432,8 +433,9 @@ def test_confirmation_skipped_for_baseline_and_low_confidence(world, settings, s
         route = m.get(OFFICIAL_URL).mock(return_value=httpx.Response(200, text=BODY))
         run(
             world,
-            [result(official_notice_url=OFFICIAL_URL),
-                result(official_notice_url=OFFICIAL_URL, confidence=0.3)],
+            # non-baseline d2 is analyzed first, then the baseline d1
+            [result(official_notice_url=OFFICIAL_URL, confidence=0.3),
+                result(official_notice_url=OFFICIAL_URL)],
             settings, storage, client,
         )  # fmt: skip
     assert not route.called
@@ -684,3 +686,13 @@ def test_per_run_call_cap_is_not_reported_as_quota(world, settings, storage, cli
     )
     assert stats["processed"] == 1
     assert stats.get("call_cap_reached") is True and not stats["quota_exhausted"]
+
+
+def test_new_notices_are_analyzed_before_baseline_backlog(world, settings, storage, client):
+    old = add_doc(world, title="Admission notice backlog")
+    old.baseline = True
+    new = add_doc(world, title="Admission notice fresh")
+    world.commit()
+    analyze(world, LLMRouter([FakeProvider([result()])], 1), storage, client, settings, TODAY)
+    world.refresh(old), world.refresh(new)
+    assert new.status == "analyzed" and old.status == "fetched"

@@ -430,7 +430,13 @@ def analyze(
         "processed": 0, "analyzed": 0, "irrelevant": 0, "needs_review": 0, "publishable": 0,
         "events_corroborated": 0, "quota_exhausted": False,
     }  # fmt: skip
-    ids = session.scalars(select(Document.id).where(Document.status == "fetched").order_by(Document.id)).all()
+    # New (non-baseline) notices first: they are the ones that can become posts.
+    # The baseline backlog only fills profiles, so it waits for spare AI calls.
+    ids = session.scalars(
+        select(Document.id)
+        .where(Document.status == "fetched")
+        .order_by(Document.baseline.asc(), Document.id.asc())
+    ).all()
     for doc_id in ids:
         doc = session.get(Document, doc_id)
         before = dict(stats)
