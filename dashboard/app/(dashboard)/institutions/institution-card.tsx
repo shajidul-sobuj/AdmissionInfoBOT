@@ -1,10 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Badge, verificationTone } from "@/components/status-badge";
+import { Badge } from "@/components/status-badge";
 import type {
   AdmissionCycleRow,
   InstitutionRow,
@@ -12,14 +11,12 @@ import type {
   UnitRow,
 } from "@/lib/db-types";
 import {
-  EVENT_TYPE_LABELS,
-  formatDateBn,
   formatDateTimeBn,
   safeExternalUrl,
-  VERIFICATION_LABELS,
 } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { localLogo } from "@/lib/logos";
+import { EventEditor } from "./event-editor";
 import { UnitEditor } from "./unit-editor";
 
 export type CycleWithChildren = AdmissionCycleRow & {
@@ -31,7 +28,13 @@ export type InstitutionWithCycles = InstitutionRow & {
   admission_cycles: CycleWithChildren[];
 };
 
-function CyclePanel({ cycle }: { cycle: CycleWithChildren }) {
+function CyclePanel({
+  cycle,
+  institutionId,
+}: {
+  cycle: CycleWithChildren;
+  institutionId: number;
+}) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -53,8 +56,6 @@ function CyclePanel({ cycle }: { cycle: CycleWithChildren }) {
     second_time_bn: cycle.second_time_bn ?? "",
     exam_centers_bn: cycle.exam_centers_bn ?? "",
   });
-
-  const unitMap = new Map(cycle.units.map((u) => [u.id, u]));
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
@@ -288,66 +289,12 @@ function CyclePanel({ cycle }: { cycle: CycleWithChildren }) {
             events={cycle.timeline_events}
           />
 
-          {/* Timeline events (read-only) */}
-          <div>
-            <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              টাইমলাইন ইভেন্ট (Timeline Events — Read-only)
-            </p>
-            {cycle.timeline_events.length === 0 ? (
-              <p className="mt-1 text-xs text-zinc-500">কোনো ইভেন্ট নেই।</p>
-            ) : (
-              <div className="mt-1.5 overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-                <table className="min-w-full divide-y divide-zinc-200 text-left text-xs dark:divide-zinc-800">
-                  <thead className="bg-zinc-50 text-[11px] text-zinc-500 dark:bg-zinc-950">
-                    <tr>
-                      <th className="px-3 py-2">ধরন</th>
-                      <th className="px-3 py-2">ইউনিট</th>
-                      <th className="px-3 py-2">তারিখ</th>
-                      <th className="px-3 py-2">বিবরণ</th>
-                      <th className="px-3 py-2">যাচাই</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                    {cycle.timeline_events.map((ev) => {
-                      const unit = ev.unit_id ? unitMap.get(ev.unit_id) : null;
-                      return (
-                        <tr key={ev.id}>
-                          <td className="whitespace-nowrap px-3 py-2 font-medium">
-                            {EVENT_TYPE_LABELS[ev.event_type] ?? ev.event_type}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 font-mono">
-                            {unit ? unit.code : "সব"}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2">
-                            {formatDateBn(ev.date)}
-                            {ev.end_date ? ` → ${formatDateBn(ev.end_date)}` : ""}
-                            {ev.time_text ? ` (${ev.time_text})` : ""}
-                          </td>
-                          <td className="max-w-xs px-3 py-2">
-                            <span>{ev.display_bn ?? "—"}</span>
-                            {ev.document_id && (
-                              <Link
-                                href={`/documents/${ev.document_id}`}
-                                className="ml-2 text-sky-700 underline dark:text-sky-400"
-                              >
-                                ডক #{ev.document_id}
-                              </Link>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2">
-                            <Badge tone={verificationTone(ev.verification)}>
-                              {VERIFICATION_LABELS[ev.verification] ??
-                                ev.verification}
-                            </Badge>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <EventEditor
+            cycleId={cycle.id}
+            institutionId={institutionId}
+            units={cycle.units}
+            events={cycle.timeline_events}
+          />
         </div>
       )}
     </div>
@@ -511,7 +458,7 @@ export function InstitutionCard({
           <p className="text-xs text-zinc-500">কোনো ভর্তি সেশন যোগ করা হয়নি।</p>
         ) : (
           institution.admission_cycles.map((cycle) => (
-            <CyclePanel key={cycle.id} cycle={cycle} />
+            <CyclePanel key={cycle.id} cycle={cycle} institutionId={institution.id} />
           ))
         )}
       </div>
