@@ -805,3 +805,22 @@ def test_google_drive_error_page_is_not_saved_as_the_notice(db, settings, storag
     collect(db, client, storage, settings, NOW)
     doc = db.scalar(select(Document))
     assert doc.status == "error" and "Drive" in doc.error
+
+
+def test_image_size_is_checked_before_shrinking(monkeypatch):
+    from PIL import Image
+
+    from admission_bot.collect import collector
+
+    def jpeg(size, **kw):
+        buf = BytesIO()
+        Image.new("L", size, 255).save(buf, "JPEG", **kw)
+        return buf.getvalue()
+
+    # A progressive JPEG is buffered at full size by the decoder, however small the output.
+    with pytest.raises(collector.DownloadTooLarge):
+        collector._image_to_pdf(jpeg((5000, 7000), progressive=True))
+    assert collector._image_to_pdf(jpeg((1000, 1400), progressive=True))[:5] == b"%PDF-"
+    monkeypatch.setattr(collector, "MAX_JPEG_PIXELS", 30_000_000)
+    with pytest.raises(collector.DownloadTooLarge):
+        collector._image_to_pdf(jpeg((5000, 7000)))
