@@ -21,6 +21,7 @@ from admission_bot.db.models import AppSetting, Post, WorkerRun
 from admission_bot.db.session import make_engine
 from admission_bot.edit.editor import edit
 from admission_bot.maintain.cleanup import cleanup
+from admission_bot.maintain.health import run_health_checks
 from admission_bot.publish.publisher import publish
 from admission_bot.publish.telegram import FakeTelegram, TelegramClient
 from admission_bot.remind.reminder import remind
@@ -29,7 +30,7 @@ from admission_bot.text import html_escape, strip_nul
 
 log = logging.getLogger(__name__)
 
-WORKER_NAMES = ("collector", "analyst", "editor", "reminder", "publisher", "cleanup")
+WORKER_NAMES = ("health", "collector", "analyst", "editor", "reminder", "publisher", "cleanup")
 ALERT_COOLDOWN = timedelta(hours=6)
 STALE_RUN_TIMEOUT = timedelta(minutes=30)
 _PARTIAL_COUNT_KEYS = (
@@ -126,6 +127,31 @@ def _maybe_queue_worker_alert(
     return True
 
 
+def agent_enabled(session: Session, name: str) -> bool:
+    """Agents are on unless `settings['agent:<name>:enabled']` is false. `health` is always on."""
+    if name == "health":
+        return True
+    row = session.get(AppSetting, f"agent:{name}:enabled")
+    return row is None or row.value is not False
+
+
+def _record_skipped(name: str, session_factory: Callable[[], Session], now: datetime) -> WorkerRun:
+    with session_factory() as s:
+        run = WorkerRun(
+            worker=name,
+            started_at=now,
+            finished_at=now,
+            status="skipped",
+            stats={"disabled": True},
+            errors=[],
+        )
+        s.add(run)
+        s.commit()
+        _ = (run.id, run.worker, run.started_at, run.finished_at, run.status, run.stats, run.errors)
+        s.expunge(run)
+        return run
+
+
 def run_worker(
     name: str,
     fn: Callable[[], dict[str, Any]],
@@ -209,6 +235,13 @@ def build_worker_fns(
     """Construct the worker callables wired to DB, HTTP, LLM, storage, and Telegram."""
     today = now.astimezone(settings.tz).date()
 
+    def _health() -> dict[str, Any]:
+        if fake:
+            return {"ok": 0, "degraded": 0, "down": 0, "fake": True}
+        storage = Storage.from_settings(settings)
+        with session_factory() as s, make_http_client(settings) as client:
+            return run_health_checks(s, settings, client, storage, now)
+
     def _collector() -> dict[str, Any]:
         if fake:
             return {"sources_ok": 0, "sources_failed": 0, "new_documents": 0, "alerts": 0, "fake": True}
@@ -254,6 +287,7 @@ def build_worker_fns(
         "reminder": _reminder,
         "publisher": _publisher,
         "cleanup": _cleanup,
+        "health": _health,
     }
 
 
@@ -305,7 +339,7 @@ def run_all(
     now: datetime | None = None,
     worker_fns: dict[str, Callable[[], dict[str, Any]]] | None = None,
 ) -> list[WorkerRun]:
-    """Run all five workers in pipeline order: collector, analyst, editor, reminder, publisher."""
+    """Run every agent in WORKER_NAMES order (health first); agents switched off are recorded as skipped."""
     cfg = settings or Settings()
     owned_engine = make_engine(cfg.database_url) if session_factory is None else None
     factory = session_factory or sessionmaker(bind=owned_engine, expire_on_commit=False)
@@ -315,10 +349,15 @@ def run_all(
             if _fail_stale_runs(s, run_now):
                 s.commit()
         fns = worker_fns or build_worker_fns(cfg, factory, now=run_now, dry_run=dry_run, fake=_is_fake_mode())
-        return [
-            run_worker(name, fns[name], factory, dry_run=dry_run, now=now, settings=cfg)
-            for name in WORKER_NAMES
-        ]
+        runs: list[WorkerRun] = []
+        for name in WORKER_NAMES:
+            with factory() as s:
+                enabled = agent_enabled(s, name)
+            if enabled:
+                runs.append(run_worker(name, fns[name], factory, dry_run=dry_run, now=now, settings=cfg))
+            else:
+                runs.append(_record_skipped(name, factory, run_now))
+        return runs
     finally:
         if owned_engine is not None:
             owned_engine.dispose()
