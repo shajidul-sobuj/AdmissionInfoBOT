@@ -688,3 +688,122 @@ def test_json_api_source_with_empty_list_is_a_failure(db, client, storage, setti
     assert stats["sources_failed"] == 1
     db.refresh(src)
     assert src.fail_count == 1 and "no items" in (src.last_error or "")
+
+
+@respx.mock
+def test_google_drive_notice_is_downloaded_as_the_file(db, settings, storage, client):
+    api = "https://api.just.edu.bd/api/notices"
+    view = "https://drive.google.com/file/d/1AbC_d-9/view?usp=sharing"
+    cfg = {
+        "json_items": "response", "json_title": "notice", "json_url": "file_src",
+        "allowed_hosts": ["drive.google.com", "drive.usercontent.google.com"],
+    }  # fmt: skip
+    db.add(Source(name="JUST", url=api, kind="html", tier=1, enabled=True, parser_config=cfg))
+    db.commit()
+    respx.get(api).respond(json={"response": [{"notice": "ভর্তি বিজ্ঞপ্তি", "file_src": view}]})
+    final = "https://drive.usercontent.google.com/download?id=1AbC_d-9&export=download"
+    direct = "https://drive.google.com/uc?export=download&id=1AbC_d-9"
+    respx.get(direct).respond(303, headers={"location": final})
+    respx.get(final).respond(content=make_pdf("Admission test 2027"), content_type="application/octet-stream")
+    collect(db, client, storage, settings, NOW)
+    doc = db.scalar(select(Document))
+    assert doc.url == view and doc.status == "fetched"
+    assert doc.storage_path and "Admission test 2027" in doc.text
+
+
+@respx.mock
+def test_image_notice_is_stored_as_pdf_for_the_ai(db, settings, storage, client):
+    from PIL import Image
+
+    page, img = "https://www.x.edu.bd/", "https://www.x.edu.bd/up/scan.png"
+    db.add(Source(name="X", url=page, kind="html", tier=1, enabled=True, parser_config={}))
+    db.commit()
+    respx.get(page).respond(html=f'<a href="{img}">Admission notice</a>')
+    buf = BytesIO()
+    Image.new("RGBA", (40, 60), "white").save(buf, "PNG")
+    respx.get(img).respond(content=buf.getvalue(), content_type="image/png")
+    collect(db, client, storage, settings, NOW)
+    doc = db.scalar(select(Document))
+    assert doc.status == "fetched" and doc.text == "" and storage.get(doc.storage_path)[:5] == b"%PDF-"
+
+
+@respx.mock
+def test_broken_image_is_an_error_not_a_crash(db, settings, storage, client):
+    page, img = "https://www.x.edu.bd/", "https://www.x.edu.bd/up/scan.jpg"
+    db.add(Source(name="X", url=page, kind="html", tier=1, enabled=True, parser_config={}))
+    db.commit()
+    respx.get(page).respond(html=f'<a href="{img}">Admission notice</a>')
+    respx.get(img).respond(content=b"not an image", content_type="image/jpeg")
+    collect(db, client, storage, settings, NOW)
+    assert db.scalar(select(Document)).status == "error"
+
+
+def _api_source(db, url="https://api.x.ac.bd/notices", **cfg) -> Source:
+    cfg = {"json_items": "data", "json_date": "date", **cfg}
+    src = Source(name="X", url=url, kind="html", tier=1, enabled=True, parser_config=cfg)
+    db.add(src)
+    db.commit()
+    return src
+
+
+@respx.mock
+def test_api_window_is_newest_first_and_old_notices_never_become_news(db, settings, storage, client):
+    src = _api_source(db)
+    old = [{"title": f"ভর্তি {i}", "url": f"/o{i}.html", "date": f"2026-0{i}-01"} for i in range(1, 8)]
+    respx.get(url__regex=r".*\.html").respond(html="<p>notice</p>")
+    route = respx.get(src.url).respond(json={"data": old})
+    collect(db, client, storage, settings, NOW)
+    titles = set(db.scalars(select(Document.title)))
+    assert titles == {f"ভর্তি {i}" for i in range(3, 8)}  # newest five of an oldest-first list
+    new = {"title": "ভর্তি নতুন", "url": "/new.html", "date": "2026-12-21"}
+    route.respond(json={"data": [*old[:6], new]})  # one old notice removed: an older one slides in
+    collect(db, client, storage, settings, NOW)
+    flags = dict(db.execute(select(Document.title, Document.baseline)).all())
+    assert flags["ভর্তি নতুন"] is False
+    assert all(v for t, v in flags.items() if t != "ভর্তি নতুন")
+    route.respond(json={"data": old[:3]})
+    collect(db, client, storage, settings, NOW)
+    assert db.scalar(select(Document.baseline).where(Document.title == "ভর্তি 1")) is True
+
+
+def test_large_scans_are_shrunk_and_huge_ones_refused():
+    from PIL import Image
+    from pypdf import PdfReader
+
+    from admission_bot.collect.collector import DownloadTooLarge, _image_to_pdf
+
+    def img(size, fmt, **kw):
+        buf = BytesIO()
+        Image.new("L", size, 255).save(buf, fmt, **kw)
+        return buf.getvalue()
+
+    page = PdfReader(BytesIO(_image_to_pdf(img((3300, 4600), "JPEG")))).pages[0]
+    assert max(page.mediabox.width, page.mediabox.height) <= 3500
+    size = (5000, 7000)
+    for huge in (img(size, "PNG"), img(size, "JPEG"), img(size, "JPEG", progressive=True)):
+        with pytest.raises(DownloadTooLarge):
+            _image_to_pdf(huge)
+
+
+@respx.mock
+def test_image_with_a_generic_content_type_is_still_an_image(db, settings, storage, client):
+    from PIL import Image
+
+    src = _api_source(db)
+    buf = BytesIO()
+    Image.new("RGB", (40, 60), "white").save(buf, "JPEG")
+    respx.get(src.url).respond(json={"data": [{"title": "ভর্তি", "url": "/scan"}]})
+    respx.get("https://api.x.ac.bd/scan").respond(content=buf.getvalue(), content_type="binary/octet-stream")
+    collect(db, client, storage, settings, NOW)
+    assert db.scalar(select(Document)).storage_path
+
+
+@respx.mock
+def test_google_drive_error_page_is_not_saved_as_the_notice(db, settings, storage, client):
+    src = _api_source(db, allowed_hosts=["drive.google.com"])
+    item = {"title": "ভর্তি", "url": "https://drive.google.com/file/d/1AbC/view"}
+    respx.get(src.url).respond(json={"data": [item]})
+    respx.get("https://drive.google.com/uc?export=download&id=1AbC").respond(html="<p>Quota exceeded</p>")
+    collect(db, client, storage, settings, NOW)
+    doc = db.scalar(select(Document))
+    assert doc.status == "error" and "Drive" in doc.error

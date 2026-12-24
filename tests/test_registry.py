@@ -143,3 +143,16 @@ def test_resolve_generic_medical_words_do_not_outrank(seeded: Session) -> None:
     assert resolve_institution(seeded, "CU medical centre notice").slug == "cu"
     assert resolve_institution(seeded, "ঢাবি মেডিকেল সেন্টার").slug == "du"
     assert resolve_institution(seeded, "এমবিবিএস ভর্তি পরীক্ষার ফল").slug == "medical"
+
+
+def test_seed_retires_a_source_but_never_switches_one_back_on(db: Session, tmp_path: Path) -> None:
+    def seed(extra: str) -> Source:
+        p = tmp_path / "s.yaml"
+        row = f"{{name: X, url: 'https://x.ac.bd', kind: html, trust_tier: 1{extra}}}"
+        p.write_text(f"institutions: []\nsources:\n  - {row}\n", encoding="utf-8")
+        seed_registry(db, p)
+        return db.scalars(select(Source).where(Source.url == "https://x.ac.bd")).one()
+
+    assert seed("").enabled is True
+    assert seed(", enabled: false").enabled is False
+    assert seed("").enabled is False

@@ -71,6 +71,8 @@ def seed_registry(session: Session, path: Path = DEFAULT_SEED) -> SeedStats:
         src.tier = row["trust_tier"]
         src.institution = by_slug[slug] if slug else None
         src.parser_config = dict(row.get("parser_config") or {})
+        if row.get("enabled") is False:  # retired source; never re-enables one switched off by hand
+            src.enabled = False
     session.commit()
     return stats
 

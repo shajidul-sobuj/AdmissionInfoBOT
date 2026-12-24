@@ -754,3 +754,11 @@ def test_bad_model_output_mentioning_500_is_not_retried(world, settings, storage
     run(world, [ValueError("fee 500 taka")], settings, storage, client)
     world.refresh(doc)
     assert doc.status == "needs_review"
+
+
+def test_pdf_text_unreadable_detects_broken_unicode_bangla():
+    from admission_bot.analyze.analyst import pdf_text_unreadable
+
+    broken = "যেশারযেশার িব ািনব ান ও ুযিু িবিবদ্যালয় তািরখ ৫ পৗষ ১৪৩৩ িডেসর ২০২৬ িশাবেষ াতক ১ম বেষ ভিত " * 3
+    assert pdf_text_unreadable(broken)
+    assert not pdf_text_unreadable("খুলনা বিশ্ববিদ্যালয়ে ভর্তি পরীক্ষা ১০ জানুয়ারি ২০২৭ তারিখে অনুষ্ঠিত হবে। " * 4)
