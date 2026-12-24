@@ -1,7 +1,12 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createClient } from "./server";
 
 export async function requireAdmin() {
+  // Auth is per request. With partialPrefetching, cookies() can resolve during a
+  // runtime prerender, and supabase-js then reads Date.now() (token expiry), which
+  // Next.js rejects ("blocking-prerender-current-time"). Wait for the real request.
+  await connection();
   const supabase = await createClient();
   const {
     data: { user },

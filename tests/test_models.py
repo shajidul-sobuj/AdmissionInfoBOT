@@ -253,3 +253,25 @@ def test_migration_0004_admin_feed_sql(monkeypatch):
     assert "d.status in ('needs_review', 'error') and not d.baseline" in feed
     assert "offset" in feed
     assert "alter table public.service_health enable row level security" in joined
+
+
+def test_migration_0005_admin_changes_page_sql(monkeypatch):
+    """changes.decided_by is column-hidden from `authenticated` (0001 public grants), so the Changes page
+    reads through an admin-only security definer function."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0005", ROOT / "alembic/versions/0005_admin_changes.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    assert mig.down_revision == "0004"
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s)), raising=False)
+    mig._create_pg_objects()
+    joined = "\n".join(sql).lower()
+    stmt = next(s.lower() for s in sql if "function public.admin_changes_page(" in s.lower())
+    assert "security definer" in stmt and "set search_path = public" in stmt
+    assert "if not public.is_admin() then" in stmt and "raise exception 'forbidden'" in stmt
+    assert "decided_by" in stmt and "admission_cycles" in stmt and "offset" in stmt
+    sig = "public.admin_changes_page(text, integer, integer)"
+    assert f"revoke all on function {sig} from public, anon" in joined
+    assert f"grant execute on function {sig} to authenticated" in joined

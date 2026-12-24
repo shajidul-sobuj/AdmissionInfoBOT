@@ -56,24 +56,16 @@ async function ChangesContent({ searchParams }: ChangesPageProps) {
 
   const page = parsePageParam(sp.page);
   const from = (page - 1) * PAGE_SIZE;
-  const to = from + PAGE_SIZE - 1;
 
-  let query = supabase
-    .from("changes")
-    .select(
-      "id,entity,entity_id,cycle_id,field,old_value,new_value,document_id,status,decided_by,created_at,admission_cycles(session,institutions(name_bn,short))",
-      { count: "exact" },
-    )
-    .order("created_at", { ascending: false })
-    .range(from, to);
-
-  if (selectedStatus !== "all") {
-    query = query.eq("status", selectedStatus);
-  }
-
-  const { data, count, error } = await query;
-  const changes = (data ?? []) as unknown as ChangeWithRelations[];
-  const totalCount = count ?? 0;
+  // Admin-only RPC: changes.decided_by is column-hidden from `authenticated` (public read grants).
+  const { data, error } = await supabase.rpc("admin_changes_page", {
+    p_status: selectedStatus === "all" ? null : selectedStatus,
+    p_offset: from,
+    p_limit: PAGE_SIZE,
+  });
+  const result = (data ?? { total: 0, rows: [] }) as { total: number; rows: ChangeWithRelations[] };
+  const changes = result.rows;
+  const totalCount = result.total;
 
   return (
     <div className="space-y-5">

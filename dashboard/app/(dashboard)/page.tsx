@@ -45,18 +45,18 @@ async function OverviewContent() {
 
   const [pendingPosts, pendingChanges, sentToday, newToday, failedRuns, paused, health, activity, overview] =
     await Promise.all([
-      supabase.from("posts").select("*", { count: "exact", head: true }).eq("status", "pending_approval"),
-      supabase.from("changes").select("*", { count: "exact", head: true }).eq("status", "pending"),
+      supabase.from("posts").select("id", { count: "exact", head: true }).eq("status", "pending_approval"),
+      supabase.from("changes").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase
         .from("posts")
-        .select("*", { count: "exact", head: true })
+        .select("id", { count: "exact", head: true })
         .eq("status", "posted")
         .neq("kind", "alert")
         .gte("posted_at", todayStart),
       supabase.rpc("admin_new_notice_count", { p_since: todayStart }),
       supabase
         .from("worker_runs")
-        .select("*", { count: "exact", head: true })
+        .select("id", { count: "exact", head: true })
         .eq("status", "failed")
         .gte("started_at", dayAgo),
       supabase.from("settings").select("value").eq("key", "paused").maybeSingle(),
