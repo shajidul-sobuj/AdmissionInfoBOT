@@ -358,7 +358,7 @@ def _settings(**kw) -> Settings:
 
 def test_build_router_includes_only_configured_providers():
     r = build_router(_settings(gemini_api_key=SecretStr("g"), groq_api_key=SecretStr("q")))
-    assert [p.name for p in r.providers] == ["gemini", "groq"]
+    assert [p.name for p in r.providers] == ["gemini", "gemini-lite", "groq"]
     assert r.max_calls == 15
     r = build_router(_settings(groq_api_key=SecretStr("q")))
     assert [p.name for p in r.providers] == ["groq"]
@@ -369,3 +369,13 @@ def test_build_router_with_no_keys_fails_on_extract():
     assert r.providers == []
     with pytest.raises(AllProvidersFailed):
         r.extract("t", None)
+
+
+def test_build_router_adds_gemini_lite_fallback():
+    from pydantic import SecretStr
+
+    from admission_bot.analyze.llm import build_router
+    from admission_bot.config import Settings
+
+    r = build_router(Settings(_env_file=None, gemini_api_key=SecretStr("k"), groq_api_key=SecretStr("g")))
+    assert [p.name for p in r.providers] == ["gemini", "gemini-lite", "groq"]

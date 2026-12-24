@@ -72,7 +72,9 @@ class LLMProvider(Protocol):
 class GeminiProvider:
     name = "gemini"
 
-    def __init__(self, api_key: str, model: str, client: Any = None):
+    def __init__(self, api_key: str, model: str, client: Any = None, name: str | None = None):
+        if name:
+            self.name = name  # a second Gemini model gets its own quota/error bookkeeping
         if client is None:
             from google import genai
 
@@ -211,7 +213,11 @@ class LLMRouter:
 def build_router(settings: Settings) -> LLMRouter:
     providers: list[LLMProvider] = []
     if settings.gemini_api_key:
-        providers.append(GeminiProvider(settings.gemini_api_key.get_secret_value(), settings.gemini_model))
+        key = settings.gemini_api_key.get_secret_value()
+        providers.append(GeminiProvider(key, settings.gemini_model))
+        if settings.gemini_fallback_model and settings.gemini_fallback_model != settings.gemini_model:
+            # The main model is often overloaded (503); the lighter one still reads scanned PDFs.
+            providers.append(GeminiProvider(key, settings.gemini_fallback_model, name="gemini-lite"))
     if settings.groq_api_key:
         providers.append(GroqProvider(settings.groq_api_key.get_secret_value(), settings.groq_model))
     return LLMRouter(providers, settings.llm_max_calls_per_run)

@@ -21,6 +21,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-flash-latest"
+    gemini_fallback_model: str | None = "gemini-flash-lite-latest"
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-120b"
 
