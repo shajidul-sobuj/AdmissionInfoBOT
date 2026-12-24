@@ -89,11 +89,20 @@ export function findClashes(rows: { slug: string; date: string; label: string }[
   return out;
 }
 
-/** A single taka amount in free text, else null (none, or two or more different amounts). */
+const AMOUNT = String.raw`(\d+(?:\.\d+)?)`;
+const MARKER = String.raw`(?:টাকা|(?<![a-z])tk\.?|(?<![a-z])taka|৳)`;
+const AMOUNT_THEN_MARKER = new RegExp(`${AMOUNT}\\s*${MARKER}`, "gi");
+const MARKER_THEN_AMOUNT = new RegExp(`${MARKER}\\s*${AMOUNT}`, "gi");
+
+/**
+ * A single taka amount in free text, else null (none, or two or more different
+ * amounts). Only numbers adjacent to a taka marker (টাকা / tk / taka / ৳) count.
+ */
 export function parseFeeTaka(text: string | null): number | null {
   if (!text) return null;
-  const nums = toAscii(text).replace(/(\d),(?=\d)/g, "$1").match(/\d+(?:\.\d+)?/g);
-  if (!nums) return null;
-  const distinct = new Set(nums.map(Number));
+  const t = toAscii(text).replace(/(\d),(?=\d)/g, "$1");
+  let nums = [...t.matchAll(AMOUNT_THEN_MARKER)].map((m) => Number(m[1]));
+  if (nums.length === 0) nums = [...t.matchAll(MARKER_THEN_AMOUNT)].map((m) => Number(m[1]));
+  const distinct = new Set(nums);
   return distinct.size === 1 ? [...distinct][0] : null;
 }

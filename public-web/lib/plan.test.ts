@@ -106,6 +106,16 @@ describe("parseFeeTaka", () => {
     expect(parseFeeTaka(null)).toBeNull();
   });
 
+  it("counts only amounts next to a taka marker", () => {
+    expect(parseFeeTaka("২০২৬ সালের বিজ্ঞপ্তিতে জানানো হবে")).toBeNull();
+    expect(parseFeeTaka("১টি ইউনিট")).toBeNull();
+    expect(parseFeeTaka("আবেদন ফি ১০৫০ টাকা")).toBe(1050);
+    expect(parseFeeTaka("২০২৬-২৭ সেশন, ফি ১২০০ টাকা")).toBe(1200);
+    expect(parseFeeTaka("৳ 1,200")).toBe(1200);
+    expect(parseFeeTaka("Fee: Tk. 500")).toBe(500);
+    expect(parseFeeTaka("500 TAKA")).toBe(500);
+  });
+
   it("accepts the same amount repeated", () => {
     expect(parseFeeTaka("১২০০ টাকা (ব্যাংক চার্জসহ ১২০০ টাকা)")).toBe(1200);
   });
