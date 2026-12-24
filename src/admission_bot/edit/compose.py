@@ -176,6 +176,12 @@ def _session_bn(session: str | None) -> str:
 _UNIT_CODE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,3}$")
 
 
+def _safe_unit(unit: str) -> str:
+    """Unit text comes from the model: cap it and drop it if it carries links, handles or numbers."""
+    u = (unit or "").strip()[:MAX_UNIT_LEN]
+    return "" if not u or _text_is_unsafe(u) else u
+
+
 def _unit_phrase(unit: str) -> str:
     u = unit.strip()
     return f"{u} ইউনিট" if _UNIT_CODE_RE.match(u) else u
@@ -320,7 +326,7 @@ def _box_lines(shape: str, facts: list[ExtractedFact], post_unit: str, headline_
     schedule = shape == "exam" and len(rest) > 1
     for f in rest:
         when = _when(f.date, f.end_date, f.time_text)
-        unit = f.unit.strip()
+        unit = _safe_unit(f.unit)
         if schedule:
             label = html_escape(_unit_phrase(unit) if unit else _fact_label(f))
             lines.append(f"• {label}: {when}" if when else f"• {label}")
@@ -403,7 +409,7 @@ def render_post(
     today = today or date.today()
     links = links or PostLinks()
     shape = _shape(facts)
-    unit_raw = unit.strip()[:MAX_UNIT_LEN]
+    unit_raw = _safe_unit(unit)
     session_bn = _session_bn(session)
 
     warn = shows_date = False
@@ -498,7 +504,7 @@ def render_reminder(
     """Render the day-before / same-day reminder for a verified timeline event (HTML, <= 4096 chars)."""
     today = today or date.today()
     subject = _subject(institution, possessive=True)
-    unit_raw = unit.strip()[:MAX_UNIT_LEN]
+    unit_raw = _safe_unit(unit)
     if unit_raw:
         subject = f"{subject} {html_escape(genitive(_unit_phrase(unit_raw)))}"
     if event.event_type == "application_deadline" and event.date == today:

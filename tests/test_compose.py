@@ -394,3 +394,22 @@ def test_reminder_names_the_unit():
     ev = make_event()
     out = render_reminder(ev, make_inst(), today=TODAY, unit="A", footer="")
     assert "আগামীকাল ঢাকা বিশ্ববিদ্যালয়ের (ঢাবি) A ইউনিটের ভর্তি পরীক্ষা।" in out
+
+
+def test_unsafe_unit_text_is_dropped_from_reminder_and_post():
+    for bad in ("join t.me/spam", "@spamchannel", "01712345678", "evil.com"):
+        rem = render_reminder(make_event(), make_inst(), today=TODAY, unit=bad, footer="")
+        assert "spam" not in rem and "01712345678" not in rem and "evil.com" not in rem
+        assert "আগামীকাল ঢাকা বিশ্ববিদ্যালয়ের (ঢাবি) ভর্তি পরীক্ষা।" in rem
+        out = post([make_fact()], unit=bad)
+        assert "spam" not in out and "01712345678" not in out and "evil.com" not in out
+
+
+def test_unsafe_fact_unit_is_dropped_from_schedule_box():
+    out = post(
+        [
+            make_fact(event_type="exam", unit="@spamchannel", date=date(2027, 1, 2)),
+            make_fact(event_type="exam", unit="B", date=date(2027, 1, 7)),
+        ]
+    )
+    assert "spamchannel" not in out and "• B ইউনিট: ৭ জানুয়ারি ২০২৭" in out
