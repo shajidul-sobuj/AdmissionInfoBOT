@@ -88,8 +88,8 @@ describe("buildTimeline", () => {
     const t = buildTimeline({ ...input, changes }, today);
     const rows = t.upcoming.flatMap((g) => g.rows);
     const byId = (id: number) => rows.find((r) => r.event.id === id)!;
-    expect(byId(5).previousDate).toEqual({ iso: "2027-01-15", text: "2027-01-15" });
-    expect(byId(4).previousDate).toEqual({ iso: null, text: "১৫ জানুয়ারি" });
+    expect(byId(5).previousDate).toEqual({ field: "date", iso: "2027-01-15", text: "2027-01-15" });
+    expect(byId(4).previousDate).toEqual({ field: "end_date", iso: null, text: "১৫ জানুয়ারি" });
     expect(byId(1).previousDate).toBeNull();
     expect(byId(7).previousDate).toBeNull();
   });

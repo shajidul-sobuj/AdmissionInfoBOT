@@ -18,7 +18,7 @@ export type TimelineRow = {
   unit: PublicUnit | null;
   status: EventStatus;
   source: SourceLink | null;
-  previousDate: { iso: string | null; text: string } | null;
+  previousDate: { field: "date" | "end_date"; iso: string | null; text: string } | null;
 };
 
 export type MonthGroup = { key: string; label: string; rows: TimelineRow[] };
@@ -153,6 +153,7 @@ export function buildTimeline(
       source: sourceFor(event, cycle, inst),
       previousDate: change
         ? {
+            field: change.field as "date" | "end_date",
             iso: ISO_DATE.test(change.old_value!) ? change.old_value : null,
             text: change.old_value!,
           }

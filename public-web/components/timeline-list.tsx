@@ -13,10 +13,14 @@ const CHIP: Record<EventStatus, string> = {
   past: "border border-rule text-muted",
 };
 
-function PrevDate({ previous }: { previous: NonNullable<TimelineRow["previousDate"]> }) {
-  const label = previous.iso
+function prevLabel(previous: NonNullable<TimelineRow["previousDate"]>) {
+  return previous.iso
     ? `${formatDayBn(previous.iso).day} ${formatDayBn(previous.iso).month}`
     : previous.text;
+}
+
+function PrevDate({ previous }: { previous: NonNullable<TimelineRow["previousDate"]> }) {
+  const label = prevLabel(previous);
   return (
     <>
       <span className="sr-only">আগের তারিখ</span>
@@ -38,6 +42,9 @@ export function TimelineRowItem({ row, today, showDays }: { row: TimelineRow; to
   if (end) meta.push(`${end.day} ${end.month} পর্যন্ত`);
   if (event.time_text) meta.push(event.time_text);
   if (left !== null) meta.push(left === 0 ? "আজই শেষ" : `আর ${bnDigits(left)} দিন বাকি`);
+  if (previousDate?.field === "end_date") {
+    meta.push(`আগে শেষ ছিল ${prevLabel(previousDate)}`);
+  }
   if (source?.href) {
     meta.push(
       <a
@@ -57,7 +64,7 @@ export function TimelineRowItem({ row, today, showDays }: { row: TimelineRow; to
   return (
     <li data-slug={inst.slug} className="grid grid-cols-[4.5rem_1fr] gap-x-3 border-b border-rule py-4">
       <div className="leading-tight">
-        {previousDate && <PrevDate previous={previousDate} />}
+        {previousDate?.field === "date" && <PrevDate previous={previousDate} />}
         <div className="font-date text-5xl leading-none">{d.day}</div>
         <div className="mt-1 text-sm text-muted">{d.month}<br />{d.weekday}</div>
       </div>

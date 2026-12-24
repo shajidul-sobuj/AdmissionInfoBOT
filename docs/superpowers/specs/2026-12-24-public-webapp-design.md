@@ -154,7 +154,7 @@ approval of timeline dates in the dashboard would speed this up; it is a separat
   eligible filter and per-university merit formulas. It shows only the eligibility text, and the generic
   helper calculator. Defining a rules schema is a later bot task.
 - **Updates.** v1 includes recent posted channel posts through a new read-only function (migration 0006,
-  applied only with the user's approval): posted `new` and `correction` posts only, text and
+  applied only with the user's approval): posted `new_notice` and `correction` posts only, text and
   posted_at, last 50.
 - **Current stage / "open now".** Time is Asia/Dhaka; "today" starts at Dhaka midnight. Per institution,
   use the active cycle with the latest `session`. An application event is open when
