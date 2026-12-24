@@ -27,6 +27,7 @@ def test_create_all_sqlite(db):
     assert tables == {
         "institutions", "admission_cycles", "units", "timeline_events", "documents", "changes",
         "sources", "extractions", "posts", "worker_runs", "settings", "admins", "event_documents",
+        "service_health",
     }  # fmt: skip
 
 

@@ -56,7 +56,8 @@ POST_PRIORITIES = ("urgent", "normal", "low")
 DOC_STATUSES = ("new", "fetched", "analyzed", "irrelevant", "needs_review", "error")
 VERIFICATION = ("unverified", "official", "admin_approved")
 CHANGE_STATUSES = ("pending", "applied", "rejected")
-RUN_STATUSES = ("running", "success", "partial", "failed")
+RUN_STATUSES = ("running", "success", "partial", "failed", "skipped")
+HEALTH_STATUSES = ("ok", "degraded", "down", "unknown")
 
 
 def _in(col: str, values: tuple[str, ...]) -> str:
@@ -312,6 +313,19 @@ class WorkerRun(Base):
     status: Mapped[str] = mapped_column(String(16), default="running")
     stats: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
     errors: Mapped[list[str]] = mapped_column(JsonType, default=list)
+
+
+class ServiceHealth(Base):
+    """Latest check result per external service (written by the health agent, read by the dashboard)."""
+
+    __tablename__ = "service_health"
+    __table_args__ = (CheckConstraint(_in("status", HEALTH_STATUSES), name="ck_health_status"),)
+
+    service: Mapped[str] = mapped_column(String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16))
+    detail: Mapped[str | None] = mapped_column(Text)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
 class AppSetting(Base):
