@@ -24,6 +24,7 @@ from admission_bot.registry.catalog_import import (
     load_snapshot,
 )
 from admission_bot.registry.loader import DEFAULT_SEED, seed_registry
+from admission_bot.server import run_cycle_exclusive
 from admission_bot.workers import WORKER_NAMES, run_all, run_one
 from alembic import command
 
@@ -128,9 +129,48 @@ def cmd_import_catalog(
 @app.command("run-all")
 def cmd_run_all(dry_run: bool = False) -> None:
     """Run collector -> analyst -> editor -> reminder -> publisher in sequence."""
-    runs = run_all(dry_run=dry_run)
-    for r in runs:
-        _print_run(r)
+
+    def runner() -> None:
+        for r in run_all(dry_run=dry_run):
+            _print_run(r)
+
+    if not run_cycle_exclusive(runner):
+        typer.echo("Another worker cycle is running (e.g. on Render); skipped.")
+
+
+@app.command("serve")
+def cmd_serve(
+    host: str = "0.0.0.0",
+    port: int = typer.Option(10000, envvar="PORT", help="Port to listen on (Render sets PORT)."),
+) -> None:
+    """Serve GET /healthz and POST /run (Bearer RUN_SECRET) so an outside scheduler can start cycles."""
+    from admission_bot.server import STUCK_AFTER, RunGate, configure_logging, make_server, run_cycle_exclusive
+
+    configure_logging()
+    cfg = Settings()
+    secret = cfg.run_secret.get_secret_value() if cfg.run_secret else ""
+    if not secret:
+        typer.echo("warning: RUN_SECRET is not set; POST /run will answer 503", err=True)
+
+    def cycle() -> None:
+        def runner() -> None:
+            for r in run_all(settings=cfg):
+                _print_run(r)
+
+        run_cycle_exclusive(runner, settings=cfg)
+
+    gate = RunGate(cycle)
+
+    def healthy() -> bool:
+        running = gate.running_for()
+        return running is None or running < STUCK_AFTER
+
+    server = make_server(host, port, secret=secret, start_run=gate.start, healthy=healthy)
+    typer.echo(f"listening on {host}:{port}")
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
 
 
 @app.command("run")
@@ -156,9 +196,13 @@ def cmd_loop(
     completed = 0
     try:
         while max_runs is None or completed < max_runs:
-            runs = run_all(dry_run=dry_run)
-            for r in runs:
-                _print_run(r)
+
+            def runner() -> None:
+                for r in run_all(dry_run=dry_run):
+                    _print_run(r)
+
+            if not run_cycle_exclusive(runner):
+                typer.echo("Another worker cycle is running (e.g. on Render); skipped.")
             completed += 1
             if max_runs is not None and completed >= max_runs:
                 break

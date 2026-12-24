@@ -81,13 +81,25 @@ uv run admission-bot cycle add medical 2026-27 --activate
 uv run admission-bot run-all --dry-run
 ```
 
-### ৫. GitHub Actions (প্রতি ৩০ মিনিটে অটো রান)
-`.github/workflows/workers.yml` প্রতি ৩০ মিনিটে `uv run admission-bot run-all` চালায় (`concurrency: workers`, `timeout-minutes: 25`, `environment: production`)।
+### ৫. Render-এ হোস্টিং (প্রতি ৩০ মিনিটে অটো রান, ফ্রি)
+বট একটি ফ্রি Render web service হিসেবে চলে (`render.yaml`)। Render-এর ডিস্কে কিছু রাখা হয় না, সব ডেটা Supabase-এ। বাইরের ফ্রি শিডিউলার **cron-job.org** দুটি কাজ করে:
+- প্রতি ১০ মিনিটে `GET https://<service>.onrender.com/healthz`: ফ্রি সার্ভিস ঘুমিয়ে পড়ে না (১৫ মিনিট কোনো রিকোয়েস্ট না এলে Render সেটি বন্ধ করে দেয়)।
+- প্রতি ৩০ মিনিটে `POST https://<service>.onrender.com/run`, হেডার `Authorization: Bearer <RUN_SECRET>`: একটি পূর্ণ ওয়ার্কার সাইকেল ব্যাকগ্রাউন্ডে শুরু হয় (`202`)। আগেরটা চলতে থাকলে `409`।
+
+ধাপ:
+1. Render ড্যাশবোর্ড → **New → Blueprint** → এই রিপো বেছে নিন। `render.yaml` থেকে `admission-bot` সার্ভিস তৈরি হবে।
+2. চাওয়া হলে সিক্রেটগুলো বসান: `DATABASE_URL` (Supabase-এর session pooler, পোর্ট `5432`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID`, `TELEGRAM_ADMIN_USER_ID`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`। `RUN_SECRET` Render নিজেই বানায়; সার্ভিসের **Environment** পাতা থেকে কপি করুন।
+3. cron-job.org-এ উপরের দুটি জব বানান (`/run` জবে Request method `POST` আর হেডারে `Authorization: Bearer <RUN_SECRET>`)।
 
 > [!NOTE]
-> **GitHub Actions ফ্রি মিনিট বাজেট:** প্রাইভেট রিপোজিটরিতে মাসে ২,০০০ ফ্রি Actions মিনিট পাওয়া যায় (প্রতি ৩০ মিনিটে রান হলে তা দ্রুত শেষ হতে পারে)। খরচ শূন্য রাখতে **পাবলিক রিপোজিটরি** ব্যবহার করুন (সব সিক্রেট GitHub `production` Environment-এ নিরাপদ থাকবে, কোডে নয়) অথবা `workers.yml`-এর cron কমিয়ে **প্রতি ৬০ মিনিটে** (`"0 * * * *"`) নামিয়ে আনুন।
+> **ফ্রি সীমা:** Render ফ্রি-তে প্রতি workspace মাসে ৭৫০ instance-ঘণ্টা; একটি সার্ভিস সারাদিন জেগে থাকলে ~৭৪৪ ঘণ্টা লাগে, তাই একই workspace-এ অন্য ফ্রি সার্ভিস রাখবেন না। ঘণ্টা শেষ হলে মাসের বাকি সময় সার্ভিস বন্ধ থাকবে।
 
-GitHub রিপোজিটরির **Settings → Environments**-এ `production` নামে একটি Environment বানান, **Deployment branches**-এ শুধু ডিফল্ট ব্রাঞ্চ (`main`) রাখুন, তারপর সেই Environment-এর **Environment secrets**-এ নিচের সিক্রেটগুলো যোগ করুন (রিপোজিটরি-লেভেল Secrets-এ নয়):
+ডাটাবেসের `settings` টেবিলে একটি লিজ (৪৫ মিনিটে নিজে থেকে মেয়াদ শেষ) থাকায় একসাথে দুটি সাইকেল চলে না: Render-এর রান আর হাতে চালানো `run-all`/`loop` বা GitHub রান কখনো ওভারল্যাপ করে না। কোনো সাইকেল ৪০ মিনিটের বেশি আটকে থাকলে `/healthz` `503` দেয়, তখন Render সার্ভিস রিস্টার্ট করে। cron-job.org-এ জব ফেল করলে ইমেইল নোটিফিকেশন চালু রাখুন। Cleanup প্রতিদিন পুরোনো `worker_runs` লগ মুছে দেয় (সফল রান ৩০ দিন পর, ব্যর্থ রান ৯০ দিন পর)।
+
+#### GitHub Actions (হাতে চালানোর ব্যাকআপ)
+`.github/workflows/workers.yml` এখন শুধু হাতে চালানো যায় (**Actions → Admission Bot Workers → Run workflow**), কোনো cron নেই।
+
+GitHub রিপোজিটরির **Settings → Environments**-এ `production` নামে একটি Environment বানান, **Deployment branches**-এ শুধু ডিফল্ট ব্রাঞ্চ (`master`) রাখুন, তারপর সেই Environment-এর **Environment secrets**-এ নিচের সিক্রেটগুলো যোগ করুন (রিপোজিটরি-লেভেল Secrets-এ নয়):
 - `DATABASE_URL`
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHANNEL_ID`
@@ -98,9 +110,6 @@ GitHub রিপোজিটরির **Settings → Environments**-এ `product
 - `SUPABASE_SERVICE_KEY`
 
 ঐচ্ছিক **Variables** (না দিলে ডিফল্ট নেবে): `STORAGE_BUCKET` (`documents`), `LLM_MAX_CALLS_PER_RUN` (`15`), `POSTS_PER_HOUR` (`8`)।
-
-> [!WARNING]
-> **GitHub Actions ৬০ দিনের নিষ্ক্রিয়তা নিয়ম:** কোনো রিপোজিটরিতে টানা ৬০ দিন নতুন কমিট/অ্যাক্টিভিটি না থাকলে GitHub স্বয়ংক্রিয়ভাবে `schedule` (cron) ওয়ার্কফ্লো বন্ধ করে দেয়। প্রতি ৬০ দিনের মধ্যে অন্তত একবার কোনো কমিট পুশ করুন অথবা GitHub Actions ট্যাব থেকে ওয়ার্কফ্লো পুনরায় Enable করুন।
 
 ---
 
@@ -131,6 +140,9 @@ uv run admission-bot run-all --dry-run
 # নির্দিষ্ট একটি ওয়ার্কার চালানো (collector | analyst | editor | reminder | publisher)
 uv run admission-bot run collector
 uv run admission-bot run publisher --dry-run
+
+# Render-এর মতো ওয়েব হোস্টে চালানো: GET /healthz আর POST /run (Bearer RUN_SECRET), পোর্ট $PORT
+uv run admission-bot serve
 
 # VPS-এ লুপ মোডে চালানো (ডিফল্ট প্রতি ১৮০০ সেকেন্ড = ৩০ মিনিট)
 uv run admission-bot loop --interval 1800

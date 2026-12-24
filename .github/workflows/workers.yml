@@ -1,9 +1,8 @@
-# 30-minute worker cycle on the default branch (master)
+# Manual backup for the worker cycle. The regular 30-minute cycle runs on Render (render.yaml),
+# started by cron-job.org; a database lock stops this run and Render's from overlapping.
 name: Admission Bot Workers
 
 on:
-  schedule:
-    - cron: "*/30 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

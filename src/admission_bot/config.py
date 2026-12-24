@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     supabase_service_key: SecretStr | None = None
     storage_bucket: str = "documents"
 
+    # Bearer secret for POST /run when the workers are hosted behind `admission-bot serve`.
+    run_secret: SecretStr | None = None
+
     posts_per_hour: int = Field(default=8, ge=1)
     approval_realert_hours: int = Field(default=2, ge=1)
     approval_expire_days: int = Field(default=7, ge=1)

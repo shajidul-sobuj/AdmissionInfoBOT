@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from admission_bot.config import Settings
-from admission_bot.db.models import AppSetting, Document, Post, Source
+from admission_bot.db.models import AppSetting, Document, Post, Source, WorkerRun
 from admission_bot.maintain.cleanup import cleanup
 from admission_bot.storage import Storage
 
@@ -61,3 +61,32 @@ def test_cleanup_dry_run_deletes_nothing(db: Session, settings: Settings, tmp_pa
     stats = cleanup(db, storage, settings, NOW, dry_run=True)
     db.refresh(d)
     assert stats["would_delete"] == 1 and d.storage_path and (tmp_path / "1/7.pdf").exists()
+
+
+def _run(db: Session, status: str, age_days: int) -> WorkerRun:
+    r = WorkerRun(worker="collector", status=status, started_at=NOW - timedelta(days=age_days))
+    db.add(r)
+    db.commit()
+    return r
+
+
+def test_cleanup_prunes_old_worker_runs_keeping_failures_longer(db: Session, settings: Settings, tmp_path):
+    old_ok = _run(db, "success", 31)
+    recent_ok = _run(db, "success", 29)
+    old_failed = _run(db, "failed", 31)
+    ancient_failed = _run(db, "failed", 91)
+    ids = (old_ok.id, recent_ok.id, old_failed.id, ancient_failed.id)
+
+    stats = cleanup(db, Storage(local_dir=tmp_path), settings, NOW)
+
+    db.expire_all()
+    left = {r.id for r in db.query(WorkerRun).all()}
+    assert left == {ids[1], ids[2]}
+    assert stats["runs_pruned"] == 2
+
+
+def test_cleanup_dry_run_prunes_no_worker_runs(db: Session, settings: Settings, tmp_path):
+    _run(db, "success", 60)
+    stats = cleanup(db, Storage(local_dir=tmp_path), settings, NOW, dry_run=True)
+    assert db.query(WorkerRun).count() == 1
+    assert stats["runs_would_prune"] == 1

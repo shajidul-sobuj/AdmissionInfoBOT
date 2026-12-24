@@ -10,6 +10,8 @@ A file is deleted when nothing can still need it:
     or, with no linked event, 60 days after they were fetched.
 Never deleted: unprocessed documents (new/fetched), documents with a post still waiting
 (pending_approval/scheduled/sending) or a pending Change.
+Also deletes worker_runs logs: successful/skipped/partial runs after 30 days, failed runs after 90
+(failures feed the dashboard's activity log, so they stay longer).
 Runs at most once per local day.
 """
 
@@ -17,11 +19,19 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from admission_bot.config import Settings
-from admission_bot.db.models import AppSetting, Change, Document, EventDocument, Post, TimelineEvent
+from admission_bot.db.models import (
+    AppSetting,
+    Change,
+    Document,
+    EventDocument,
+    Post,
+    TimelineEvent,
+    WorkerRun,
+)
 from admission_bot.storage import Storage
 
 log = logging.getLogger(__name__)
@@ -31,6 +41,8 @@ FAILED_AFTER = timedelta(days=30)
 EVENT_GRACE = timedelta(days=14)
 NO_EVENT_AFTER = timedelta(days=60)
 MAX_DELETES_PER_RUN = 200
+RUN_LOG_AFTER = timedelta(days=30)
+FAILED_RUN_LOG_AFTER = timedelta(days=90)
 
 
 def _as_naive_utc(dt: datetime | None) -> datetime | None:
@@ -90,6 +102,21 @@ def cleanup(
     if not dry_run and session.get(AppSetting, gate) is not None:
         stats["skipped_today"] = True
         return stats
+
+    old_runs = or_(
+        (WorkerRun.status != "failed") & (WorkerRun.started_at < now - RUN_LOG_AFTER),
+        (WorkerRun.status == "failed") & (WorkerRun.started_at < now - FAILED_RUN_LOG_AFTER),
+    )
+    if dry_run:
+        stats["runs_would_prune"] = session.scalar(select(func.count(WorkerRun.id)).where(old_runs)) or 0
+    else:
+        stats["runs_pruned"] = (
+            session.execute(
+                delete(WorkerRun).where(old_runs).execution_options(synchronize_session=False)
+            ).rowcount
+            or 0
+        )
+        session.commit()
 
     docs = session.scalars(
         select(Document).where(Document.storage_path.is_not(None)).order_by(Document.id.asc())
