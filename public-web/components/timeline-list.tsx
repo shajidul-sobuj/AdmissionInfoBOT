@@ -3,6 +3,7 @@ import { bnDigits, daysUntil, formatDayBn, STATUS_LABELS, type EventStatus } fro
 import { eventLabel } from "@/lib/labels";
 import type { MonthGroup, TimelineRow } from "@/lib/timeline";
 import { PastToggle } from "./past-toggle";
+import { SaveButton } from "./save-button";
 
 const CHIP: Record<EventStatus, string> = {
   today: "bg-danger text-surface font-semibold",
@@ -54,7 +55,7 @@ export function TimelineRowItem({ row, today, showDays }: { row: TimelineRow; to
     meta.push(source.label);
   }
   return (
-    <li className="grid grid-cols-[4.5rem_1fr] gap-x-3 border-b border-rule py-4">
+    <li data-slug={inst.slug} className="grid grid-cols-[4.5rem_1fr] gap-x-3 border-b border-rule py-4">
       <div className="leading-tight">
         {previousDate && <PrevDate previous={previousDate} />}
         <div className="font-date text-5xl leading-none">{d.day}</div>
@@ -65,9 +66,12 @@ export function TimelineRowItem({ row, today, showDays }: { row: TimelineRow; to
           <p className="min-w-0 font-semibold">
             {inst.short ?? inst.name_bn} · {eventLabel(event.event_type)}
           </p>
-          <span className={`shrink-0 rounded-full px-3 py-0.5 text-sm ${CHIP[status]}`}>
-            {STATUS_LABELS[status]}
-          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <span className={`rounded-full px-3 py-0.5 text-sm ${CHIP[status]}`}>
+              {STATUS_LABELS[status]}
+            </span>
+            <SaveButton slug={inst.slug} name={inst.short ?? inst.name_bn} />
+          </div>
         </div>
         <p className="text-sm text-muted">
           {meta.map((m, i) => (

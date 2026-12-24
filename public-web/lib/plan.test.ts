@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { findClashes, parseFeeTaka, parseGpa, parsePlan } from "./plan";
+
+const DEFAULTS = { v: 1, saved: [], group: null, ssc: null, hsc: null };
+
+describe("parsePlan", () => {
+  it("returns defaults for null, garbage and non-objects", () => {
+    expect(parsePlan(null)).toEqual(DEFAULTS);
+    expect(parsePlan("garbage{")).toEqual(DEFAULTS);
+    expect(parsePlan("42")).toEqual(DEFAULTS);
+    expect(parsePlan("null")).toEqual(DEFAULTS);
+    expect(parsePlan("[]")).toEqual(DEFAULTS);
+  });
+
+  it("returns defaults for a wrong version", () => {
+    expect(parsePlan('{"v":2,"saved":["a"]}')).toEqual(DEFAULTS);
+  });
+
+  it("returns defaults when a GPA is outside 0 to 5 or the wrong type", () => {
+    expect(parsePlan('{"v":1,"saved":["a"],"group":null,"ssc":6,"hsc":null}')).toEqual(DEFAULTS);
+    expect(parsePlan('{"v":1,"saved":[],"group":null,"ssc":null,"hsc":-1}')).toEqual(DEFAULTS);
+    expect(parsePlan('{"v":1,"saved":[],"group":null,"ssc":"5","hsc":null}')).toEqual(DEFAULTS);
+  });
+
+  it("returns defaults for an unknown group or non-array saved", () => {
+    expect(parsePlan('{"v":1,"saved":[],"group":"arts","ssc":null,"hsc":null}')).toEqual(DEFAULTS);
+    expect(parsePlan('{"v":1,"saved":"a","group":null,"ssc":null,"hsc":null}')).toEqual(DEFAULTS);
+  });
+
+  it("keeps a valid plan and drops non-string or duplicate slugs", () => {
+    const raw = JSON.stringify({
+      v: 1,
+      saved: ["ku", 3, null, "du", "ku"],
+      group: "science",
+      ssc: 5,
+      hsc: 4.5,
+    });
+    expect(parsePlan(raw)).toEqual({
+      v: 1,
+      saved: ["ku", "du"],
+      group: "science",
+      ssc: 5,
+      hsc: 4.5,
+    });
+  });
+});
+
+describe("parseGpa", () => {
+  it("parses Latin and Bangla digits, empty is null, out of range is undefined", () => {
+    expect(parseGpa("")).toBeNull();
+    expect(parseGpa(" 4.50 ")).toBe(4.5);
+    expect(parseGpa("৪.৭৫")).toBe(4.75);
+    expect(parseGpa("5.1")).toBeUndefined();
+    expect(parseGpa("abc")).toBeUndefined();
+  });
+});
+
+describe("findClashes", () => {
+  it("flags two institutions on the same day", () => {
+    const out = findClashes([
+      { slug: "ku", date: "2027-01-17", label: "খুবি" },
+      { slug: "du", date: "2027-01-17", label: "ঢাবি" },
+    ]);
+    expect(out).toEqual([{ date: "2027-01-17", a: "খুবি", b: "ঢাবি", kind: "same_day" }]);
+  });
+
+  it("flags consecutive days, dated by the earlier exam", () => {
+    const out = findClashes([
+      { slug: "du", date: "2027-01-18", label: "ঢাবি" },
+      { slug: "ku", date: "2027-01-17", label: "খুবি" },
+    ]);
+    expect(out).toEqual([{ date: "2027-01-17", a: "খুবি", b: "ঢাবি", kind: "next_day" }]);
+  });
+
+  it("works across a month boundary", () => {
+    const out = findClashes([
+      { slug: "ku", date: "2027-01-31", label: "খুবি" },
+      { slug: "du", date: "2027-02-01", label: "ঢাবি" },
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0].kind).toBe("next_day");
+  });
+
+  it("ignores the same institution and dates two days apart", () => {
+    expect(
+      findClashes([
+        { slug: "ku", date: "2027-01-17", label: "খুবি ক" },
+        { slug: "ku", date: "2027-01-17", label: "খুবি খ" },
+        { slug: "du", date: "2027-01-19", label: "ঢাবি" },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("parseFeeTaka", () => {
+  it("parses Bangla digits, commas and Latin text", () => {
+    expect(parseFeeTaka("১২০০ টাকা")).toBe(1200);
+    expect(parseFeeTaka("1,200 Tk")).toBe(1200);
+    expect(parseFeeTaka("১,২০০ টাকা মাত্র")).toBe(1200);
+  });
+
+  it("returns null for two different amounts, no amount, or null", () => {
+    expect(parseFeeTaka("ক ইউনিট ১২০০ টাকা, খ ইউনিট ১০০০ টাকা")).toBeNull();
+    expect(parseFeeTaka("বিনামূল্যে")).toBeNull();
+    expect(parseFeeTaka("")).toBeNull();
+    expect(parseFeeTaka(null)).toBeNull();
+  });
+
+  it("accepts the same amount repeated", () => {
+    expect(parseFeeTaka("১২০০ টাকা (ব্যাংক চার্জসহ ১২০০ টাকা)")).toBe(1200);
+  });
+});

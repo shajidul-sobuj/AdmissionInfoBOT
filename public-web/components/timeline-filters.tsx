@@ -48,24 +48,34 @@ function Group({
 export function TimelineFilters({
   type,
   cat,
+  saved,
   categories,
 }: {
   type: string | undefined;
   cat: string | undefined;
+  saved: boolean;
   categories: string[];
 }) {
   const router = useRouter();
-  function update(next: { type?: string; cat?: string }) {
+  function update(next: { type?: string; cat?: string; saved?: string }) {
     const params = new URLSearchParams();
     const t = "type" in next ? next.type : type;
     const c = "cat" in next ? next.cat : cat;
+    const s = "saved" in next ? next.saved : saved ? "1" : undefined;
     if (t) params.set("type", t);
     if (c) params.set("cat", c);
+    if (s) params.set("saved", s);
     const qs = params.toString();
     router.replace(qs ? `/timeline?${qs}` : "/timeline", { scroll: false });
   }
   return (
     <div className="mb-6 flex flex-col gap-4">
+      <Group
+        legend="দেখান"
+        options={[{ key: "1", label: "শুধু সেভ করা" }]}
+        value={saved ? "1" : undefined}
+        onPick={(k) => update({ saved: k })}
+      />
       <Group
         legend="ধরন"
         options={EVENT_GROUPS.map((g) => ({ key: g.key, label: g.label }))}

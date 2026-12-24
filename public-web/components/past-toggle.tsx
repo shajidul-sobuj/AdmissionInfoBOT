@@ -21,7 +21,7 @@ export function PastToggle({ count, children }: { count: number; children: React
           aria-hidden="true"
           className={`transition-transform ${open ? "rotate-180" : ""}`}
         />
-        অতীত দেখুন ({bnDigits(count)})
+        অতীত দেখুন<span data-past-count> ({bnDigits(count)})</span>
       </button>
       <div id={id} hidden={!open}>
         {children}

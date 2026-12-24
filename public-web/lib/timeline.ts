@@ -106,6 +106,17 @@ function monthGroups(rows: TimelineRow[]): MonthGroup[] {
   return groups;
 }
 
+/** Newest active cycle (greatest session string) per institution id. */
+export function newestActiveCycles(cycles: PublicCycle[]): Map<number, PublicCycle> {
+  const newest = new Map<number, PublicCycle>();
+  for (const c of cycles) {
+    if (!c.active) continue;
+    const cur = newest.get(c.institution_id);
+    if (!cur || c.session > cur.session) newest.set(c.institution_id, c);
+  }
+  return newest;
+}
+
 export function buildTimeline(
   input: {
     institutions: PublicInstitution[];
@@ -119,15 +130,8 @@ export function buildTimeline(
   const instById = new Map(input.institutions.map((i) => [i.id, i]));
   const unitById = new Map(input.units.map((u) => [u.id, u]));
 
-  // Newest active cycle (greatest session string) per institution.
-  const newest = new Map<number, PublicCycle>();
-  for (const c of input.cycles) {
-    if (!c.active) continue;
-    const cur = newest.get(c.institution_id);
-    if (!cur || c.session > cur.session) newest.set(c.institution_id, c);
-  }
   const cycleById = new Map<number, PublicCycle>();
-  for (const c of newest.values()) cycleById.set(c.id, c);
+  for (const c of newestActiveCycles(input.cycles).values()) cycleById.set(c.id, c);
 
   const prev = previousDates(input.changes);
   const rows: TimelineRow[] = [];

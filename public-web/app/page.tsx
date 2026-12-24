@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { EmptyState, LoadError } from "@/components/empty-state";
+import { ExamCountdown } from "@/components/exam-countdown";
 import { TimelineRowItem } from "@/components/timeline-list";
 import { getSeason, getUpdates } from "@/lib/data";
-import { bnDigits, daysUntil, dhakaToday, formatDayBn } from "@/lib/dates";
+import { daysUntil, dhakaToday, formatDayBn } from "@/lib/dates";
 import { selectApplying } from "@/lib/home";
 import { buildTimeline, type TimelineRow } from "@/lib/timeline";
 
@@ -86,29 +87,18 @@ function SeasonBlocks({
       (r.status === "today" || r.status === "upcoming") &&
       daysUntil(r.event.date!, today) <= 7,
   );
-  // Task 7 will put saved universities first; for now any next exam.
-  const nextExam = rows.find((r) => r.event.event_type === "exam" && r.status !== "running");
-  const examDays = nextExam ? daysUntil(nextExam.event.date!, today) : null;
+  const exams = rows
+    .filter((r) => r.event.event_type === "exam" && r.status !== "running")
+    .map((r) => ({
+      slug: r.inst.slug,
+      name: r.inst.short ?? r.inst.name_bn,
+      date: r.event.date!,
+    }));
 
   return (
     <>
       <Block title="পরীক্ষার কাউন্টডাউন">
-        {nextExam && examDays !== null ? (
-          <div className="border-b border-rule py-4">
-            <p className="font-date text-5xl leading-tight">
-              {examDays === 0 ? "আজ" : bnDigits(examDays)}
-              {examDays > 0 && <span className="ml-2 font-sans text-lg font-normal">দিন বাকি</span>}
-            </p>
-            <p className="font-semibold">
-              {nextExam.inst.short ?? nextExam.inst.name_bn} · ভর্তি পরীক্ষা
-            </p>
-            <p className="text-sm text-muted">
-              {formatDayBn(nextExam.event.date!).full}, {formatDayBn(nextExam.event.date!).weekday}
-            </p>
-          </div>
-        ) : (
-          <EmptyState title="কোনো পরীক্ষার তারিখ নেই" body="পরীক্ষার তারিখ যাচাই হলে এখানে কাউন্টডাউন দেখা যাবে।" />
-        )}
+        <ExamCountdown exams={exams} today={today} />
       </Block>
       <Block title="আবেদন চলছে">
         {applying.length > 0 ? (
