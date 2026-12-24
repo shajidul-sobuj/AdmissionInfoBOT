@@ -1,10 +1,13 @@
+import json
+
 import httpx
 import respx
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 from typer.testing import CliRunner
 
 from admission_bot.cli import app
-from admission_bot.db.models import Base, Institution, Source, WorkerRun
+from admission_bot.db.models import AdmissionCycle, Base, Institution, Source, TimelineEvent, WorkerRun
 from admission_bot.db.session import make_engine
 from tests.test_collector import fake_resolver
 
@@ -162,4 +165,34 @@ def test_cli_cycle_add_pending_approve_reject(tmp_path, monkeypatch):
         assert ap.status == "scheduled" and ap.scheduled_for is not None and ap.decided_by == "admin_cli"
         assert d.public is True
         assert rj.status == "rejected" and rj.decided_by == "admin_cli"
+    engine.dispose()
+
+
+def test_cli_import_catalog_dry_run_then_apply(tmp_path, monkeypatch):
+    db_url = f"sqlite:///{tmp_path}/catalog.db"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    assert runner.invoke(app, ["init-db"]).exit_code == 0
+
+    # Institutions missing: dry run reports them, --apply refuses and writes nothing.
+    out = tmp_path / "plan.json"
+    res = runner.invoke(app, ["import-catalog", "--plan-out", str(out)])
+    assert res.exit_code == 0, res.output
+    assert "needs seed" in res.output and "Dry run" in res.output
+    assert json.loads(out.read_text(encoding="utf-8"))["counts"]["needs_seed"] == 27
+    assert runner.invoke(app, ["import-catalog", "--apply"]).exit_code == 1
+
+    assert runner.invoke(app, ["seed"]).exit_code == 0
+    dry = runner.invoke(app, ["import-catalog"])
+    assert dry.exit_code == 0 and "cycles to create:     27" in dry.output
+    engine = make_engine(db_url)
+    with Session(engine) as s:
+        assert s.scalars(select(AdmissionCycle)).all() == []  # dry run wrote nothing
+
+    res = runner.invoke(app, ["import-catalog", "--apply"])
+    assert res.exit_code == 0 and "Applied." in res.output, res.output
+    with Session(engine) as s:
+        assert len(s.scalars(select(AdmissionCycle)).all()) == 27
+        assert {e.verification for e in s.scalars(select(TimelineEvent))} == {"admin_approved"}
+    again = runner.invoke(app, ["import-catalog"])
+    assert "events to create:     0" in again.output and "cycles to create:     0" in again.output
     engine.dispose()

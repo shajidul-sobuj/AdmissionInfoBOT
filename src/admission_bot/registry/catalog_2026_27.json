@@ -1,0 +1,1358 @@
+{
+ "CORE_INSTITUTIONS": [
+  {
+   "slug": "medical_dental",
+   "short": "MBBS & BDS",
+   "name_bn": "মেডিকেল ও ডেন্টাল (DGME)",
+   "category": "medical",
+   "accent": "#059669",
+   "aliases": [
+    "মেডিকেল",
+    "ডেন্টাল",
+    "এমবিবিএস",
+    "বিডিএস",
+    "dgme",
+    "mbbs"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "25 Nov 2026",
+   "apply_start_iso": "2026-11-25",
+   "apply_deadline": "03 Dec 2026",
+   "apply_deadline_iso": "2026-12-03",
+   "admit_card_date": "১৪ ডিসেম্বর – ১৭ ডিসেম্বর ২০২৬",
+   "exam_date": "18 Dec 2026, 10:00 am",
+   "exam_date_iso": "2026-12-18",
+   "application_fee": "১০০০ টাকা (টেলিটক)",
+   "eligibility_bn": "SSC (২০২৩/২৪) ও HSC (২০২৫/২৬) মোট কমপক্ষে GPA ৮.৫০; জীববিজ্ঞানে ন্যূনতম GPA ৩.৫০।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর (১ ঘণ্টা): জীববিজ্ঞান ৩০, রসায়ন ২৫, পদার্থবিজ্ঞান ১৫, ইংরেজি ১৫, সাধারণ জ্ঞান ও মানবিক গুণাবলি ১৫ • মেধা স্কোর: SSC GPA×৮ + HSC GPA×১২ + MCQ ১০০ (মোট ২০০)।",
+   "negative_marking_bn": "প্রতি ভুল উত্তরে ০.২৫ নম্বর কাটা যাবে",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "দেশব্যাপী ১৯টি সরকারি মেডিকেল কলেজ কেন্দ্র",
+   "second_time_default": "আছে (পূর্ববর্তী বছর HSC হলে ৩ নম্বর এবং সরকারি মেডিকেলে ভর্তিকৃতদের ৫ নম্বর কর্তন)",
+   "apply_url": "https://dgme.teletalk.com.bd",
+   "admit_url": "https://dgme.teletalk.com.bd",
+   "result_url": "https://result.dghs.gov.bd",
+   "official_url": "https://dgme.gov.bd"
+  },
+  {
+   "slug": "du",
+   "short": "DU",
+   "name_bn": "ঢাকা বিশ্ববিদ্যালয় (DU)",
+   "category": "public",
+   "accent": "#1d4ed8",
+   "aliases": [
+    "ঢাকা বিশ্ববিদ্যাল",
+    "ঢাবি",
+    "du.ac.bd",
+    "eis.du.ac.bd"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "04 Nov 2026",
+   "apply_start_iso": "2026-11-04",
+   "apply_deadline": "28 Nov 2026",
+   "apply_deadline_iso": "2026-11-28",
+   "admit_card_date": "A/IBA: ২ ডিসেম্বর; B/C/E: ৭ ডিসেম্বর – পরীক্ষার দিন",
+   "exam_date": "IBA: ৫ ডিসে • A: ১২ ডিসে • B: ১৯ ডিসে • E: ২২ ডিসে • C: ২৬ ডিসে ২০২৬",
+   "exam_date_iso": "2026-12-19",
+   "result_date": "IBA ফলাফল প্রকাশিত",
+   "application_fee": "১০৫০ টাকা (IBA ১৫০০ টাকা)",
+   "eligibility_bn": "বিজ্ঞান: মোট GPA ৮.০০ (আলাদা ৩.৫০+); কলা/আইন/সামাজিক বিজ্ঞান ও ব্যবসায় শিক্ষা: মোট GPA ৭.৫০ (আলাদা ৩.০০+); চারুকলা: মোট GPA ৬.৫০।",
+   "exam_pattern_bn": "১০০ নম্বর (MCQ ৬০ + লিখিত ৪০), সময় ১ ঘণ্টা ৩০ মিনিট (চারুকলা: MCQ ৪০ + অঙ্কন ৬০) • মেধাতালিকা: পরীক্ষা ১০০ + SSC/HSC GPA ২০ = ১২০।",
+   "negative_marking_bn": "MCQ-তে প্রতি ভুলে ০.২৫ কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "৮টি বিভাগীয় শহর (ঢাকা, চট্টগ্রাম, রাজশাহী, খুলনা, বরিশাল, সিলেট, রংপুর, ময়মনসিংহ)",
+   "second_time_default": "নেই",
+   "apply_url": "https://admission.eis.du.ac.bd",
+   "admit_url": "https://admission.eis.du.ac.bd",
+   "result_url": "https://admission.eis.du.ac.bd",
+   "official_url": "https://admission.eis.du.ac.bd"
+  },
+  {
+   "slug": "jnu",
+   "short": "JnU",
+   "name_bn": "জগন্নাথ বিশ্ববিদ্যালয় (JnU)",
+   "category": "public",
+   "accent": "#b91c1c",
+   "aliases": [
+    "জগন্নাথ বিশ্ববিদ্যাল",
+    "জবি",
+    "jnu.ac.bd"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "25 Nov 2026",
+   "apply_start_iso": "2026-11-25",
+   "apply_deadline": "15 Dec 2026",
+   "apply_deadline_iso": "2026-12-15",
+   "admit_card_date": "১৮ ডিসেম্বর – ২৫ ডিসেম্বর ২০২৬",
+   "exam_date": "A: ১ জানু • E: ৮ জানু • B: ১৫ জানু • C: ২২ জানু • D: ২৩ জানু ২০২৭",
+   "exam_date_iso": "2027-01-01",
+   "application_fee": "A,B,C,D - ১০০০ টাকা; E - ১২০০ টাকা",
+   "eligibility_bn": "বিজ্ঞান (A): মোট GPA ৮.০০; কলা/সামাজিক/বাণিজ্য (B,C,D): মোট GPA ৭.০০–৭.৫০; চারুকলা (E): মোট GPA ৬.৫০।",
+   "exam_pattern_bn": "৭২ নম্বর (MCQ ২৪ + লিখিত ৪৮) + SSC/HSC GPA ২৮ = মোট ১০০ নম্বর।",
+   "negative_marking_bn": "নেই (লিখিত প্রধান)",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "জগন্নাথ বিশ্ববিদ্যালয় ও ঢাকাস্থ কেন্দ্রসমূহ",
+   "second_time_default": "নেই",
+   "apply_url": "https://admission.jnu.ac.bd",
+   "admit_url": "https://admission.jnu.ac.bd",
+   "result_url": "https://admission.jnu.ac.bd",
+   "official_url": "https://admission.jnu.ac.bd"
+  },
+  {
+   "slug": "agri_gst",
+   "short": "কৃষি গুচ্ছ",
+   "name_bn": "কৃষি গুচ্ছ ভর্তি (Agri Cluster)",
+   "category": "public",
+   "accent": "#15803d",
+   "aliases": [
+    "কৃষি গুচ্ছ",
+    "acas.edu.bd",
+    "agri cluster",
+    "কৃষি বিশ্ববিদ্যাল"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "25 Nov 2026",
+   "apply_start_iso": "2026-11-25",
+   "apply_deadline": "15 Dec 2026",
+   "apply_deadline_iso": "2026-12-15",
+   "admit_card_date": "২৭ ডিসেম্বর ২০২৬ – পরীক্ষার দিন",
+   "exam_date": "2 Jan 2027, 11:00 am",
+   "exam_date_iso": "2027-01-02",
+   "application_fee": "১৬০০ টাকা",
+   "eligibility_bn": "বিজ্ঞান বিভাগ (জীববিজ্ঞানসহ); SSC ও HSC প্রতিটিতে ন্যূনতম GPA ৪.০০ এবং মোট GPA ৮.৫০।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর (১ ঘণ্টা): জীববিজ্ঞান ৩০, রসায়ন ২০, পদার্থবিজ্ঞান ২০, গণিত ২০, ইংরেজি ১০ • মেধাতালিকা: MCQ ১০০ + SSC GPA ২৫ + HSC GPA ২৫ = ১৫০।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২৫ কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "৯টি কৃষি বিশ্ববিদ্যালয় ও উপকেন্দ্রসমূহ",
+   "second_time_default": "আছে",
+   "apply_url": "https://acas.edu.bd",
+   "admit_url": "https://acas.edu.bd",
+   "result_url": "https://acas.edu.bd",
+   "official_url": "https://acas.edu.bd"
+  },
+  {
+   "slug": "kuet",
+   "short": "KUET",
+   "name_bn": "কুয়েট (KUET)",
+   "category": "engineering",
+   "accent": "#0e7490",
+   "aliases": [
+    "কুয়েট",
+    "কুয়েট",
+    "খুলনা প্রকৌশল",
+    "kuet"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "20 Nov 2026",
+   "apply_start_iso": "2026-11-20",
+   "apply_deadline": "10 Dec 2026",
+   "apply_deadline_iso": "2026-12-10",
+   "admit_card_date": "২৮ ডিসেম্বর ২০২৬ – পরীক্ষার দিন",
+   "exam_date": "8 Jan 2027, 09:30 am",
+   "exam_date_iso": "2027-01-08",
+   "application_fee": "Engg & URP - ১৩০০ টাকা, Arch - ১৪০০ টাকা",
+   "eligibility_bn": "HSC বিজ্ঞান বিভাগে গণিত, পদার্থ, রসায়ন ও ইংরেজিতে নির্ধারিত গ্রেড পয়েন্টসহ বাছাইকৃত প্রার্থী।",
+   "exam_pattern_bn": "MCQ ৫০০ নম্বর (৩ ঘণ্টা): গণিত ১৫০, পদার্থবিজ্ঞান ১৫০, রসায়ন ১৫০, ইংরেজি ৫০ (আর্কিটেকচার মুক্তহস্ত অঙ্কন ১০০)।",
+   "negative_marking_bn": "প্রতি ভুলে ২৫% (০.২৫ অনুপাতে) কর্তন",
+   "calculator_bn": "নন-প্রোগ্রামেবল সায়েন্টিফিক ক্যালকুলেটর অনুমোদিত",
+   "exam_centers_bn": "কুয়েট ক্যাম্পাস, খুলনা",
+   "second_time_default": "নেই",
+   "apply_url": "https://admission.kuet.ac.bd",
+   "admit_url": "https://admission.kuet.ac.bd",
+   "result_url": "https://admission.kuet.ac.bd",
+   "official_url": "https://admission.kuet.ac.bd"
+  },
+  {
+   "slug": "ju",
+   "short": "জাবি",
+   "name_bn": "জাহাঙ্গীরনগর বিশ্ববিদ্যালয় (JU)",
+   "category": "public",
+   "accent": "#047857",
+   "aliases": [
+    "জাহাঙ্গীরনগর বিশ্ববিদ্যাল",
+    "জাবি",
+    "juniv.edu",
+    "ju-admission"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "22 Nov 2026",
+   "apply_start_iso": "2026-11-22",
+   "apply_deadline": "18 Dec 2026",
+   "apply_deadline_iso": "2026-12-18",
+   "admit_card_date": "২৫ ডিসেম্বর ২০২৬ – পরীক্ষার দিন",
+   "exam_date": "১০ – ২১ জানুয়ারি ২০২৭",
+   "exam_date_iso": "2027-01-10",
+   "application_fee": "A,B,C,D - ৮০০ টাকা; E - ৭০০ টাকা; C1, IBA - ৬০০ টাকা",
+   "eligibility_bn": "ইউনিটভেদে SSC ও HSC মোট GPA ৭.০০ থেকে ৮.০০ (আলাদা ন্যূনতম ৩.৫০–৪.০০)।",
+   "exam_pattern_bn": "MCQ ৮০ নম্বর (৫৫ মিনিট) + SSC GPA×১.৫ + HSC GPA×২.৫ (২০ নম্বর) = মোট ১০০ নম্বর।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২০ নম্বর কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "জাহাঙ্গীরনগর বিশ্ববিদ্যালয় ক্যাম্পাস, সাভার",
+   "second_time_default": "আছে",
+   "apply_url": "https://ju-admission.org",
+   "admit_url": "https://ju-admission.org",
+   "result_url": "https://ju-admission.org",
+   "official_url": "https://ju-admission.org"
+  },
+  {
+   "slug": "afmc",
+   "short": "AFMC & AMC",
+   "name_bn": "আর্মড ফোর্সেস মেডিকেল (AFMC & AMC)",
+   "category": "medical",
+   "accent": "#0f766e",
+   "aliases": [
+    "afmc",
+    "amc",
+    "আর্মড ফোর্সেস মেডিকেল",
+    "আর্মি মেডিকেল"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "29 Nov 2026",
+   "apply_start_iso": "2026-11-29",
+   "apply_deadline": "04 Jan 2027",
+   "apply_deadline_iso": "2027-01-04",
+   "admit_card_date": "১২ জানুয়ারি ২০২৭ – পরীক্ষার দিন",
+   "exam_date": "15 Jan 2027, 10:00 am",
+   "exam_date_iso": "2027-01-15",
+   "application_fee": "১০০০ টাকা",
+   "eligibility_bn": "SSC ও HSC বিজ্ঞান বিভাগে (জীববিজ্ঞানসহ) মোট ন্যূনতম GPA ৮.৫০–৯.০০।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর (পদার্থ ৩০, রসায়ন ৩০, জীববিজ্ঞান ৩০, ইংরেজি ও সাধারণ জ্ঞান ১০) + SSC/HSC GPA।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২৫ কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "ঢাকা সেনানিবাস ও নির্ধারিত আর্মি মেডিকেল কলেজ কেন্দ্রসমূহ",
+   "second_time_default": "আছে (কর্তন প্রযোজ্য)",
+   "apply_url": "http://afmc.teletalk.com.bd",
+   "admit_url": "http://afmc.teletalk.com.bd",
+   "result_url": "http://afmc.teletalk.com.bd",
+   "official_url": "http://afmc.teletalk.com.bd"
+  },
+  {
+   "slug": "bup",
+   "short": "BUP",
+   "name_bn": "বিইউপি (BUP)",
+   "category": "public",
+   "accent": "#166534",
+   "aliases": [
+    "বিইউপি",
+    "প্রফেশনালস",
+    "bup.edu.bd"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "01 Dec 2026",
+   "apply_start_iso": "2026-12-01",
+   "apply_deadline": "05 Jan 2027",
+   "apply_deadline_iso": "2027-01-05",
+   "admit_card_date": "১১ জানুয়ারি ২০২৭ – পরীক্ষার দিন",
+   "exam_date": "FASS: ১৬ জানু • FST/FET/FMS ও FSSS: ২২ জানু • FBS: ২৩ জানু ২০২৭",
+   "exam_date_iso": "2027-01-16",
+   "application_fee": "১২০০ টাকা",
+   "eligibility_bn": "ফ্যাকাল্টিভেদে (FST, FBS, FASS, FSSS) SSC ও HSC মোট GPA ৮.০০–৯.০০ (পরীক্ষা ইংরেজি মাধ্যমে)।",
+   "exam_pattern_bn": "লিখিত MCQ ১০০ নম্বর (১ ঘণ্টা) + ভাইভা এবং SSC/HSC GPA ওয়েটেজ।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২৫ বা ০.৫০ (ইউনিটভেদে) কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "ঢাকা (বিইউপি ও মিরপুর সেনানিবাস কেন্দ্র)",
+   "second_time_default": "আছে",
+   "apply_url": "https://admission.bup.edu.bd",
+   "admit_url": "https://admission.bup.edu.bd",
+   "result_url": "https://admission.bup.edu.bd",
+   "official_url": "https://admission.bup.edu.bd"
+  },
+  {
+   "slug": "sust",
+   "short": "SUST",
+   "name_bn": "শাবিপ্রবি (SUST)",
+   "category": "public",
+   "accent": "#0369a1",
+   "aliases": [
+    "শাবিপ্রবি",
+    "শাহজালাল বিজ্ঞান",
+    "sust"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "05 Dec 2026",
+   "apply_start_iso": "2026-12-05",
+   "apply_deadline": "25 Dec 2026",
+   "apply_deadline_iso": "2026-12-25",
+   "admit_card_date": "পরীক্ষার ৭২ ঘণ্টা আগে শুরু",
+   "exam_date": "A Unit: ১৭ জানু (3:00 pm) • B Unit: ১৮ জানু ২০২৭ (3:00 pm)",
+   "exam_date_iso": "2027-01-17",
+   "application_fee": "A1 - ১২৫০ টাকা; A2 (Arch) - ১৪০০ টাকা; B - ১২০০ টাকা",
+   "eligibility_bn": "A ইউনিট (বিজ্ঞান): মোট GPA ৮.০০; B ইউনিট (সকল বিভাগ): মোট GPA ৭.০০।",
+   "exam_pattern_bn": "MCQ ৮০ নম্বর + SSC/HSC GPA ২০ নম্বর = মোট ১০০ নম্বর।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২০ কর্তন",
+   "calculator_bn": "নন-প্রোগ্রামেবল ক্যালকুলেটর (নির্ধারিত মডেলে) অনুমোদিত",
+   "exam_centers_bn": "সিলেট, ঢাকা, চট্টগ্রাম, রাজশাহী ও রংপুর কেন্দ্র",
+   "second_time_default": "আছে",
+   "apply_url": "https://admission.sust.edu.bd",
+   "admit_url": "https://admission.sust.edu.bd",
+   "result_url": "https://admission.sust.edu.bd",
+   "official_url": "https://admission.sust.edu.bd"
+  },
+  {
+   "slug": "cuet",
+   "short": "CUET",
+   "name_bn": "চুয়েট (CUET)",
+   "category": "engineering",
+   "accent": "#6d28d9",
+   "aliases": [
+    "চুয়েট",
+    "চুয়েট",
+    "চট্টগ্রাম প্রকৌশল",
+    "cuet"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "15 Dec 2026",
+   "apply_start_iso": "2026-12-15",
+   "apply_deadline": "08 Jan 2027",
+   "apply_deadline_iso": "2027-01-08",
+   "admit_card_date": "১৩ জানুয়ারি ২০২৭ – পরীক্ষার দিন",
+   "exam_date": "23 Jan 2027, 10:00 am",
+   "exam_date_iso": "2027-01-23",
+   "application_fee": "ক বিভাগ - ১৫০০ টাকা; খ বিভাগ (Arch) - ১৭০০ টাকা",
+   "eligibility_bn": "HSC বিজ্ঞান বিভাগে গণিত, পদার্থ, রসায়ন ও ইংরেজিতে উচ্চতর গ্রেড পয়েন্টসহ বাছাইকৃত প্রার্থী।",
+   "exam_pattern_bn": "MCQ ৫০০ নম্বর (৩ ঘণ্টা): গণিত ১৫০, পদার্থবিজ্ঞান ১৫০, রসায়ন ১৫০, ইংরেজি ৫০ (খ বিভাগে ড্রয়িং ২০০)।",
+   "negative_marking_bn": "প্রতি ভুলে ২৫% কর্তন",
+   "calculator_bn": "নন-প্রোগ্রামেবল সায়েন্টিফিক ক্যালকুলেটর অনুমোদিত",
+   "exam_centers_bn": "চুয়েট ক্যাম্পাস, রাউজান, চট্টগ্রাম",
+   "second_time_default": "নেই",
+   "apply_url": "https://admissioncuet.ac.bd",
+   "admit_url": "https://admissioncuet.ac.bd",
+   "result_url": "https://admissioncuet.ac.bd",
+   "official_url": "https://admissioncuet.ac.bd"
+  },
+  {
+   "slug": "ruet",
+   "short": "RUET",
+   "name_bn": "রুয়েট (RUET)",
+   "category": "engineering",
+   "accent": "#1e40af",
+   "aliases": [
+    "রুয়েট",
+    "রুয়েট",
+    "রাজশাহী প্রকৌশল",
+    "ruet"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "12 Dec 2026",
+   "apply_start_iso": "2026-12-12",
+   "apply_deadline": "07 Jan 2027",
+   "apply_deadline_iso": "2027-01-07",
+   "admit_card_date": "১৮ জানুয়ারি ২০২৭ – পরীক্ষার দিন",
+   "exam_date": "28 Jan 2027, 10:00 am",
+   "exam_date_iso": "2027-01-28",
+   "application_fee": "Engg & URP - ১৫০০ টাকা, Arch - ১৭০০ টাকা",
+   "eligibility_bn": "HSC বিজ্ঞান বিভাগে গণিত, পদার্থ, রসায়ন ও ইংরেজিতে নির্ধারিত গ্রেড পয়েন্টসহ প্রাক-নির্বাচিত প্রার্থী।",
+   "exam_pattern_bn": "লিখিত/MCQ ৩৫০–৫০০ নম্বর (গণিত, পদার্থবিজ্ঞান, রসায়ন ও ইংরেজি; আর্কিটেকচারে মুক্তহস্ত অঙ্কন)।",
+   "negative_marking_bn": "MCQ অংশে ২৫% কর্তন",
+   "calculator_bn": "নন-প্রোগ্রামেবল সায়েন্টিফিক ক্যালকুলেটর অনুমোদিত",
+   "exam_centers_bn": "রুয়েট ক্যাম্পাস, রাজশাহী",
+   "second_time_default": "নেই",
+   "apply_url": "https://admission.ruet.ac.bd",
+   "admit_url": "https://admission.ruet.ac.bd",
+   "result_url": "https://admission.ruet.ac.bd",
+   "official_url": "https://admission.ruet.ac.bd"
+  },
+  {
+   "slug": "bmu",
+   "short": "মেরিটাইম",
+   "name_bn": "বাংলাদেশ মেরিটাইম ইউনিভার্সিটি (BMU)",
+   "category": "public",
+   "accent": "#1e3a8a",
+   "aliases": [
+    "মেরিটাইম",
+    "bmu.edu.bd",
+    "bsmrmu"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "05 Dec 2026",
+   "apply_start_iso": "2026-12-05",
+   "apply_deadline": "31 Dec 2026",
+   "apply_deadline_iso": "2026-12-31",
+   "admit_card_date": "১৭ জানুয়ারি – ২৮ জানুয়ারি ২০২৭",
+   "exam_date": "FEOS ও FET: ২৯ জানু • FMGP ও FSA: ৩০ জানু ২০২৭",
+   "exam_date_iso": "2027-01-29",
+   "application_fee": "৯০০ টাকা",
+   "eligibility_bn": "FEOS/FET (বিজ্ঞান): মোট GPA ৭.৫০ (আলাদা ৩.৫০+); FMGP/FSA (যেকোনো বিভাগ): মোট GPA ৭.০০ (আলাদা ৩.০০+)।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর, সময় ৯০ মিনিট • মেধাতালিকা: MCQ ৭০% + HSC ২০% + SSC ১০% = ১০০।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২৫ কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "৫টি কেন্দ্র: ঢাকা, চট্টগ্রাম, রংপুর, খুলনা ও রাজশাহী",
+   "second_time_default": "আছে",
+   "apply_url": "https://applyonline.bmu.edu.bd",
+   "admit_url": "https://applyonline.bmu.edu.bd",
+   "result_url": "https://bmu.edu.bd",
+   "official_url": "https://bmu.edu.bd"
+  },
+  {
+   "slug": "cu",
+   "short": "চবি",
+   "name_bn": "চট্টগ্রাম বিশ্ববিদ্যালয় (CU)",
+   "category": "public",
+   "accent": "#0284c7",
+   "aliases": [
+    "চট্টগ্রাম বিশ্ববিদ্যাল",
+    "চবি",
+    "cu.ac.bd"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "10 Dec 2026",
+   "apply_start_iso": "2026-12-10",
+   "apply_deadline": "12 Jan 2027",
+   "apply_deadline_iso": "2027-01-12",
+   "admit_card_date": "পরীক্ষার ১৫ দিন পূর্বে শুরু",
+   "exam_date": "C: ২৯ জানু • A: ৩০ জানু • B1: ৩ ফেব্রু • B2: ৪ ফেব্রু • B: ৫ ফেব্রু • D: ৬ ফেব্রু • D1: ৮ ফেব্রু ২০২৭",
+   "exam_date_iso": "2027-01-29",
+   "application_fee": "১০১০ টাকা",
+   "eligibility_bn": "বিজ্ঞান (A): মোট GPA ৮.০০; কলা ও মানববিদ্যা (B): ৭.০০; ব্যবসায় প্রশাসন (C): ৭.৫০; সমাজবিজ্ঞান (D): ৭.০০।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর (১ ঘণ্টা) + SSC/HSC GPA ২০ নম্বর = মোট ১২০ নম্বর।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২৫ কর্তন (সেকেন্ড টাইমারদের মোট নম্বর থেকে ৩ কর্তন)",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "চট্টগ্রাম, ঢাকা ও রাজশাহী বিশ্ববিদ্যালয় কেন্দ্র",
+   "second_time_default": "আছে (৩ নম্বর কর্তন)",
+   "apply_url": "https://admission.cu.ac.bd",
+   "admit_url": "https://admission.cu.ac.bd",
+   "result_url": "https://admission.cu.ac.bd",
+   "official_url": "https://admission.cu.ac.bd"
+  },
+  {
+   "slug": "butex",
+   "short": "BUTEX",
+   "name_bn": "বুটেক্স (BUTEX)",
+   "category": "engineering",
+   "accent": "#be123c",
+   "aliases": [
+    "বুটেক্স",
+    "টেক্সটাইল বিশ্ববিদ্যাল",
+    "butex"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "10 Dec 2026",
+   "apply_start_iso": "2026-12-10",
+   "apply_deadline": "10 Jan 2027",
+   "apply_deadline_iso": "2027-01-10",
+   "admit_card_date": "১৭ জানুয়ারি – ২৪ জানুয়ারি ২০২৭",
+   "exam_date": "29 Jan 2027, 11:00 am",
+   "exam_date_iso": "2027-01-29",
+   "application_fee": "প্রাথমিক - ৩০০ টাকা, চূড়ান্ত - ১২০০ টাকা",
+   "eligibility_bn": "SSC ও HSC বিজ্ঞান বিভাগে ন্যূনতম GPA ৪.৫০ এবং গণিত, পদার্থ, রসায়ন ও ইংরেজিতে মোট ১৮.৫০ গ্রেড পয়েন্ট।",
+   "exam_pattern_bn": "লিখিত ২০০ নম্বর (২ ঘণ্টা): গণিত ৬০, পদার্থবিজ্ঞান ৬০, রসায়ন ৬০, ইংরেজি ২০।",
+   "negative_marking_bn": "নেই (লিখিত পরীক্ষা)",
+   "calculator_bn": "নন-প্রোগ্রামেবল সায়েন্টিফিক ক্যালকুলেটর অনুমোদিত",
+   "exam_centers_bn": "বুটেক্স ক্যাম্পাস ও ঢাকাস্থ কেন্দ্র",
+   "second_time_default": "নেই",
+   "apply_url": "https://admission.butex.edu.bd",
+   "admit_url": "https://admission.butex.edu.bd",
+   "result_url": "https://admission.butex.edu.bd",
+   "official_url": "https://admission.butex.edu.bd"
+  },
+  {
+   "slug": "aaub",
+   "short": "AAUB",
+   "name_bn": "এভিয়েশন অ্যান্ড অ্যারোস্পেস (AAUB)",
+   "category": "engineering",
+   "accent": "#0369a1",
+   "aliases": [
+    "এভিয়েশন",
+    "এভিয়েশন",
+    "অ্যারোস্পেস",
+    "aaub"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "10 Dec 2026",
+   "apply_start_iso": "2026-12-10",
+   "apply_deadline": "10 Jan 2027",
+   "apply_deadline_iso": "2027-01-10",
+   "admit_card_date": "২০ জানুয়ারি ২০২৭ – পরীক্ষার দিন",
+   "exam_date": "30 Jan 2027, 10:00 am",
+   "exam_date_iso": "2027-01-30",
+   "application_fee": "১০০০ টাকা",
+   "eligibility_bn": "বিজ্ঞান বিভাগে SSC ও HSC প্রতিটিতে ন্যূনতম GPA ৪.৫০ (গণিত ও পদার্থবিজ্ঞানসহ)।",
+   "exam_pattern_bn": "MCQ ও লিখিত পরীক্ষা (গণিত, পদার্থবিজ্ঞান, রসায়ন ও ইংরেজি)।",
+   "negative_marking_bn": "MCQ অংশে ০.২৫ কর্তন",
+   "calculator_bn": "নন-প্রোগ্রামেবল ক্যালকুলেটর অনুমোদিত",
+   "exam_centers_bn": "ঢাকা ও লালমনিরহাট ক্যাম্পাস কেন্দ্র",
+   "second_time_default": "আছে",
+   "apply_url": "https://aaub.edu.bd",
+   "admit_url": "https://aaub.edu.bd",
+   "result_url": "https://aaub.edu.bd",
+   "official_url": "https://aaub.edu.bd"
+  },
+  {
+   "slug": "buet",
+   "short": "BUET",
+   "name_bn": "বুয়েট (BUET)",
+   "category": "engineering",
+   "accent": "#991b1b",
+   "aliases": [
+    "বুয়েট",
+    "বুয়েট",
+    "বাংলাদেশ প্রকৌশল",
+    "buet.ac.bd"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "01 Dec 2026",
+   "apply_start_iso": "2026-12-01",
+   "apply_deadline": "07 Jan 2027",
+   "apply_deadline_iso": "2027-01-07",
+   "admit_card_date": "নির্বাচিত তালিকা প্রকাশের পর",
+   "exam_date": "1 Feb 2027, 09:00 am",
+   "exam_date_iso": "2027-02-01",
+   "application_fee": "ক বিভাগ - ১৫০০ টাকা; খ বিভাগ (Arch) - ২০০০ টাকা",
+   "eligibility_bn": "SSC GPA ৪.০০+ এবং HSC GPA ৫.০০ (গণিত, পদার্থ ও রসায়নে পৃথকভাবে পূর্ণ জিপিএ/উচ্চ নম্বরসহ প্রাক-নির্বাচনী উত্তীর্ণ)।",
+   "exam_pattern_bn": "দুই ধাপ: প্রাক-নির্বাচনী MCQ ১০০ নম্বর (১ ঘণ্টা, নেগেটিভ ০.২৫) → মূল লিখিত পরীক্ষা ৪০০ নম্বর (২ ঘণ্টা; স্থাপত্যে অতিরিক্ত মুক্তহস্ত অঙ্কন ৪০০)।",
+   "negative_marking_bn": "প্রাক-নির্বাচনী MCQ-তে ০.২৫ কর্তন",
+   "calculator_bn": "অনুমোদিত মডেলের সায়েন্টিফিক ক্যালকুলেটর ব্যবহারযোগ্য",
+   "exam_centers_bn": "বুয়েট ক্যাম্পাস, ঢাকা",
+   "second_time_default": "নেই",
+   "apply_url": "http://ugadmission.buet.ac.bd",
+   "admit_url": "http://ugadmission.buet.ac.bd",
+   "result_url": "https://www.buet.ac.bd",
+   "official_url": "http://ugadmission.buet.ac.bd"
+  },
+  {
+   "slug": "hstu",
+   "short": "হাবিপ্রবি",
+   "name_bn": "হাজী মোহাম্মদ দানেশ বিজ্ঞান ও প্রযুক্তি (হাবিপ্রবি)",
+   "category": "public",
+   "accent": "#15803d",
+   "aliases": [
+    "হাবিপ্রবি",
+    "দানেশ",
+    "hstu"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "16 Dec 2026",
+   "apply_start_iso": "2026-12-16",
+   "apply_deadline": "12 Jan 2027",
+   "apply_deadline_iso": "2027-01-12",
+   "admit_card_date": "২৪ জানুয়ারি ২০২৭ – পরীক্ষার দিন",
+   "exam_date": "২ – ৫ ফেব্রুয়ারি ২০২৭",
+   "exam_date_iso": "2027-02-02",
+   "application_fee": "১০০০ টাকা (আর্কিটেকচার ১২০০ টাকা)",
+   "eligibility_bn": "ইউনিটভেদে (A, B, C, D) SSC ও HSC মোট GPA ৬.৫০ থেকে ৮.০০।",
+   "exam_pattern_bn": "MCQ ৮০ নম্বর + SSC/HSC GPA ২০ নম্বর = মোট ১০০ নম্বর।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২৫ কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "হাবিপ্রবি ক্যাম্পাস, দিনাজপুর",
+   "second_time_default": "আছে",
+   "apply_url": "https://hstu.ac.bd/admission",
+   "admit_url": "https://hstu.ac.bd/admission",
+   "result_url": "https://hstu.ac.bd/admission",
+   "official_url": "https://hstu.ac.bd/admission"
+  },
+  {
+   "slug": "ku",
+   "short": "খুবি",
+   "name_bn": "খুলনা বিশ্ববিদ্যালয় (KU)",
+   "category": "public",
+   "accent": "#0d9488",
+   "aliases": [
+    "খুলনা বিশ্ববিদ্যাল",
+    "খুবি",
+    "ku.ac.bd"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "10 Dec 2026",
+   "apply_start_iso": "2026-12-10",
+   "apply_deadline": "10 Jan 2027",
+   "apply_deadline_iso": "2027-01-10",
+   "admit_card_date": "২৫ জানুয়ারি ২০২৭ – পরীক্ষার দিন",
+   "exam_date": "A ও B: ৪ ফেব্রু • D ও C: ৫ ফেব্রু ২০২৭",
+   "exam_date_iso": "2027-02-04",
+   "application_fee": "A,B,C - ১৩০০ টাকা, D - ১২০০ টাকা",
+   "eligibility_bn": "বিজ্ঞান/জীববিজ্ঞান (A,B): মোট GPA ৮.০০; কলা/মানবিক/বাণিজ্য (C,D): মোট GPA ৭.০০।",
+   "exam_pattern_bn": "MCQ ও সংক্ষিপ্ত লিখিত ১০০ নম্বর + SSC/HSC GPA।",
+   "negative_marking_bn": "MCQ অংশে ০.২৫ কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "খুলনা, ঢাকা ও রাজশাহী কেন্দ্র",
+   "second_time_default": "নেই",
+   "apply_url": "https://admission.ku.ac.bd",
+   "admit_url": "https://admission.ku.ac.bd",
+   "result_url": "https://admission.ku.ac.bd",
+   "official_url": "https://admission.ku.ac.bd"
+  },
+  {
+   "slug": "mist",
+   "short": "MIST",
+   "name_bn": "এমআইএসটি (MIST)",
+   "category": "engineering",
+   "accent": "#334155",
+   "aliases": [
+    "এমআইএসটি",
+    "মিলিটারি ইনস্টিটিউট",
+    "mist"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "15 Dec 2026",
+   "apply_start_iso": "2026-12-15",
+   "apply_deadline": "15 Jan 2027",
+   "apply_deadline_iso": "2027-01-15",
+   "admit_card_date": "২৬ জানুয়ারি ২০২৭ – পরীক্ষার দিন",
+   "exam_date": "C Unit: ৫ ফেব্রু • A, D ও B Unit: ৬ ফেব্রু ২০২৭",
+   "exam_date_iso": "2027-02-05",
+   "application_fee": "Unit A - ১০০০ টাকা; Unit B / A+B - ১২০০ টাকা",
+   "eligibility_bn": "SSC GPA ৪.০০+ এবং HSC বিজ্ঞানে গণিত, পদার্থ, রসায়ন ও ইংরেজিতে মোট ন্যূনতম ১৮–১৯ গ্রেড পয়েন্ট।",
+   "exam_pattern_bn": "লিখিত ২০০ নম্বর (৩ ঘণ্টা): গণিত ৮০, পদার্থবিজ্ঞান ৬০, রসায়ন ৪০, ইংরেজি ২০ (স্থাপত্যে অঙ্কন ২০০)।",
+   "negative_marking_bn": "নেই (লিখিত পরীক্ষা)",
+   "calculator_bn": "নন-প্রোগ্রামেবল সায়েন্টিফিক ক্যালকুলেটর অনুমোদিত",
+   "exam_centers_bn": "এমআইএসটি ক্যাম্পাস, মিরপুর সেনানিবাস, ঢাকা",
+   "second_time_default": "আছে (দ্বিতীয়বার পরীক্ষার্থীদের ৫% নম্বর সমন্বয়)",
+   "apply_url": "https://admission.mist.ac.bd",
+   "admit_url": "https://admission.mist.ac.bd",
+   "result_url": "https://admission.mist.ac.bd",
+   "official_url": "https://admission.mist.ac.bd"
+  },
+  {
+   "slug": "cou",
+   "short": "কুবি",
+   "name_bn": "কুমিল্লা বিশ্ববিদ্যালয় (CoU)",
+   "category": "public",
+   "accent": "#4f46e5",
+   "aliases": [
+    "কুমিল্লা বিশ্ববিদ্যাল",
+    "কুবি",
+    "cou.ac.bd"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "15 Dec 2026",
+   "apply_start_iso": "2026-12-15",
+   "apply_deadline": "31 Dec 2026",
+   "apply_deadline_iso": "2026-12-31",
+   "admit_card_date": "২৬ জানুয়ারি ২০২৭ – পরীক্ষার দিন",
+   "exam_date": "A Unit: ৫ ফেব্রু • B Unit: ৬ ফেব্রু • C Unit: ৭ ফেব্রু ২০২৭",
+   "exam_date_iso": "2027-02-05",
+   "application_fee": "১০০০ টাকা, কুমিল্লার বাইরে কেন্দ্র ১১৫০ টাকা",
+   "eligibility_bn": "A ইউনিট (বিজ্ঞান): মোট GPA ৮.০০; B ও C ইউনিট: মোট GPA ৬.৫০–৭.০০।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর (১ ঘণ্টা) + SSC/HSC GPA ২০ নম্বর = মোট ১২০ নম্বর।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২৫ কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "কুমিল্লা বিশ্ববিদ্যালয় ও নির্ধারিত বহিঃকেন্দ্র",
+   "second_time_default": "আছে",
+   "apply_url": "https://cou.ac.bd",
+   "admit_url": "https://cou.ac.bd",
+   "result_url": "https://cou.ac.bd",
+   "official_url": "https://cou.ac.bd"
+  },
+  {
+   "slug": "ru",
+   "short": "রাবি",
+   "name_bn": "রাজশাহী বিশ্ববিদ্যালয় (RU)",
+   "category": "public",
+   "accent": "#b45309",
+   "aliases": [
+    "রাজশাহী বিশ্ববিদ্যাল",
+    "রাবি",
+    "ru.ac.bd"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "20 Nov 2026",
+   "apply_start_iso": "2026-11-20",
+   "apply_deadline": "05 Jan 2027",
+   "apply_deadline_iso": "2027-01-05",
+   "admit_card_date": "পরীক্ষার ৭ দিন পূর্বে শুরু",
+   "exam_date": "B (বাণিজ্য): ১২ ফেব্রু • C (বিজ্ঞান): ১৩ ফেব্রু • A (মানবিক): ২০ ফেব্রু ২০২৭",
+   "exam_date_iso": "2027-02-12",
+   "application_fee": "প্রাথমিক ৫৫ টাকা; চূড়ান্ত ১১০০–১৩২০ টাকা",
+   "eligibility_bn": "মানবিক (A): মোট GPA ৭.০০; বাণিজ্য (B): ৭.৫০; বিজ্ঞান (C): ৮.০০ (প্রাথমিক বাছাই সাপেক্ষে চূড়ান্ত আবেদন)।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর (৮০টি প্রশ্ন, প্রতিটি ১.২৫ করে; সময় ১ ঘণ্টা)।",
+   "negative_marking_bn": "প্রতি ৪টি ভুলে ১ নম্বর (০.২৫) কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "রাজশাহী, ঢাকা, চট্টগ্রাম, খুলনা ও রংপুর বিভাগীয় কেন্দ্র",
+   "second_time_default": "আছে",
+   "apply_url": "https://admission.ru.ac.bd",
+   "admit_url": "https://admission.ru.ac.bd",
+   "result_url": "https://admission.ru.ac.bd",
+   "official_url": "https://admission.ru.ac.bd"
+  },
+  {
+   "slug": "gst",
+   "short": "GST - গুচ্ছ",
+   "name_bn": "জিএসটি গুচ্ছ ভর্তি (GST)",
+   "category": "public",
+   "accent": "#4338ca",
+   "aliases": [
+    "গুচ্ছ",
+    "জিএসটি",
+    "gstadmission",
+    "gst"
+   ],
+   "session": "২০২৬-২৭",
+   "apply_start": "15 Dec 2026",
+   "apply_start_iso": "2026-12-15",
+   "apply_deadline": "15 Jan 2027",
+   "apply_deadline_iso": "2027-01-15",
+   "admit_card_date": "মার্চ ২০২৭ (পরীক্ষার ১০ দিন পূর্বে)",
+   "exam_date": "C (বাণিজ্য): ১৯ মার্চ • B (মানবিক): ২০ মার্চ • A (বিজ্ঞান): ২৭ মার্চ ২০২৭",
+   "exam_date_iso": "2027-03-19",
+   "application_fee": "১৬০০ টাকা, আর্কিটেকচার - ২২০০ টাকা",
+   "eligibility_bn": "A ইউনিট (বিজ্ঞান): মোট GPA ৭.৫০–৮.০০; B (মানবিক): ৬.০০; C (বাণিজ্য): ৬.৫০।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর (১ ঘণ্টা); পাস নম্বর ৩০।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২৫ কর্তন",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "গুচ্ছভুক্ত বিশ্ববিদ্যালয়সমূহের দেশব্যাপী কেন্দ্র",
+   "second_time_default": "আছে",
+   "apply_url": "https://gstadmission.ac.bd",
+   "admit_url": "https://gstadmission.ac.bd",
+   "result_url": "https://gstadmission.ac.bd",
+   "official_url": "https://gstadmission.ac.bd"
+  },
+  {
+   "slug": "nursing",
+   "short": "Nursing",
+   "name_bn": "নার্সিং ও মিডওয়াইফারি (BNMC)",
+   "category": "medical",
+   "accent": "#db2777",
+   "aliases": [
+    "নার্সিং",
+    "মিডওয়াইফারি",
+    "মিডওয়াইফারি",
+    "bnmc"
+   ],
+   "session": "২০২৬-২৭",
+   "admit_card_date": "পরীক্ষার পূর্বে টেলিটক পোর্টালে",
+   "exam_date": "29 Dec 2026, 10:00 am",
+   "exam_date_iso": "2026-12-29",
+   "application_fee": "BSc - ৭০০ টাকা; ডিপ্লোমা - ৫০০ টাকা",
+   "eligibility_bn": "BSc নার্সিং (বিজ্ঞান): মোট GPA ৭.০০; ডিপ্লোমা ইন নার্সিং/মিডওয়াইফারি (যেকোনো বিভাগ): মোট GPA ৬.০০।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর (১ ঘণ্টা) + SSC GPA×২০ + HSC GPA×৩০ = মোট ১৫০ নম্বর।",
+   "negative_marking_bn": "নেই",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "৮টি বিভাগীয় শহরের নির্ধারিত কেন্দ্র",
+   "second_time_default": "আছে",
+   "apply_url": "http://bnmc.teletalk.com.bd",
+   "admit_url": "http://bnmc.teletalk.com.bd",
+   "result_url": "https://bnmc.gov.bd",
+   "official_url": "https://bnmc.gov.bd"
+  },
+  {
+   "slug": "iut",
+   "short": "IUT",
+   "name_bn": "আইইউটি (IUT)",
+   "category": "engineering",
+   "accent": "#047857",
+   "aliases": [
+    "আইইউটি",
+    "iut",
+    "iutoic"
+   ],
+   "session": "২০২৬-২৭",
+   "application_fee": "১৫০০ টাকা (আনুমানিক)",
+   "eligibility_bn": "SSC ও HSC বিজ্ঞান বিভাগে উচ্চ জিপিএ (ইংরেজি মাধ্যমে পরীক্ষা)।",
+   "exam_pattern_bn": "MCQ ১০০টি প্রশ্ন (গণিত ৩৫, পদার্থ ৩৫, রসায়ন ১৫, ইংরেজি ১৫; সময় ২ ঘণ্টা)।",
+   "negative_marking_bn": "প্রতি ভুলে ০.২৫ কর্তন",
+   "calculator_bn": "অনুমোদিত সায়েন্টিফিক ক্যালকুলেটর ব্যবহারযোগ্য",
+   "exam_centers_bn": "আইইউটি ক্যাম্পাস, বোর্ড বাজার, গাজীপুর",
+   "second_time_default": "নেই",
+   "apply_url": "https://admission.iutoic-dhaka.edu",
+   "admit_url": "https://admission.iutoic-dhaka.edu",
+   "result_url": "https://admission.iutoic-dhaka.edu",
+   "official_url": "https://admission.iutoic-dhaka.edu"
+  },
+  {
+   "slug": "dcu",
+   "short": "DCU",
+   "name_bn": "ঢাকা কেন্দ্রীয় বিশ্ববিদ্যালয় (DCU)",
+   "category": "public",
+   "accent": "#7c3aed",
+   "aliases": [
+    "সাত কলেজ",
+    "7 college",
+    "ঢাকা কেন্দ্রীয়",
+    "ঢাকা কেন্দ্রীয়",
+    "dcu"
+   ],
+   "session": "২০২৬-২৭",
+   "application_fee": "৮০০ টাকা (বিজ্ঞপ্তি সাপেক্ষে)",
+   "eligibility_bn": "বিজ্ঞান: মোট GPA ৭.০০; কলা ও সামাজিক বিজ্ঞান: ৬.০০; বাণিজ্য: ৬.৫০।",
+   "exam_pattern_bn": "MCQ ১০০ নম্বর + SSC/HSC GPA ২০ নম্বর = ১২০ নম্বর।",
+   "negative_marking_bn": "বিজ্ঞপ্তি অনুযায়ী",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "ঢাকাস্থ সরকারি সাত কলেজ কেন্দ্রসমূহ",
+   "second_time_default": "আছে",
+   "apply_url": "https://collegeadmission.eis.du.ac.bd",
+   "admit_url": "https://collegeadmission.eis.du.ac.bd",
+   "result_url": "https://collegeadmission.eis.du.ac.bd",
+   "official_url": "https://collegeadmission.eis.du.ac.bd"
+  },
+  {
+   "slug": "nu",
+   "short": "NU",
+   "name_bn": "জাতীয় বিশ্ববিদ্যালয় (NU)",
+   "category": "degree",
+   "accent": "#9333ea",
+   "aliases": [
+    "জাতীয় বিশ্ববিদ্যাল",
+    "জাতীয় বিশ্ববিদ্যাল",
+    "nu.ac.bd",
+    "অনার্স ভর্তি"
+   ],
+   "session": "২০২৬-২৭",
+   "application_fee": "৩৫০–৫০০ টাকা",
+   "eligibility_bn": "মানবিক/বাণিজ্য: SSC ৩.০০ ও HSC ৩.০০; বিজ্ঞান: SSC ৩.৫০ ও HSC ৩.০০।",
+   "exam_pattern_bn": "GPA কিংবা ভর্তি পরীক্ষা (জাতীয় বিশ্ববিদ্যালয়ের সর্বশেষ নীতিমালা অনুযায়ী)।",
+   "negative_marking_bn": "প্রযোজ্য নয়",
+   "calculator_bn": "ব্যবহার করা যাবে না",
+   "exam_centers_bn": "সংশ্লিষ্ট বিভাগীয় ও জেলা কলেজ কেন্দ্র",
+   "second_time_default": "আছে",
+   "apply_url": "http://app55.nu.edu.bd/nu-web/application",
+   "admit_url": "http://app55.nu.edu.bd/nu-web/application",
+   "result_url": "https://www.nu.ac.bd/results",
+   "official_url": "https://www.nu.ac.bd/admissions"
+  },
+  {
+   "slug": "bou",
+   "short": "BOU",
+   "name_bn": "বাংলাদেশ উন্মুক্ত বিশ্ববিদ্যালয় (BOU)",
+   "category": "degree",
+   "accent": "#475569",
+   "aliases": [
+    "উন্মুক্ত বিশ্ববিদ্যাল",
+    "বাউবি",
+    "bou.ac.bd",
+    "osapsnew"
+   ],
+   "session": "২০২৬-২৭",
+   "application_fee": "প্রোগ্রামভেদে নির্ধারিত",
+   "eligibility_bn": "SSC ও HSC বা সমমান উত্তীর্ণ (প্রোগ্রামভেদে ন্যূনতম GPA ২.৫০–৩.৫০)।",
+   "exam_pattern_bn": "OSAPS অনলাইন আবেদন ও প্রোগ্রামভিত্তিক বাছাই পরীক্ষা।",
+   "negative_marking_bn": "নেই",
+   "calculator_bn": "প্রযোজ্য নয়",
+   "exam_centers_bn": "আঞ্চলিক ও উপ-আঞ্চলিক কেন্দ্রসমূহ",
+   "second_time_default": "আছে",
+   "apply_url": "https://osapsnew.bou.ac.bd",
+   "admit_url": "https://osapsnew.bou.ac.bd",
+   "result_url": "https://result.bou.ac.bd",
+   "official_url": "https://bou.ac.bd"
+  }
+ ],
+ "TIMETABLE_SEED": [
+  {
+   "id": "tt_med",
+   "slug": "medical_dental",
+   "name": "মেডিকেল-ডেন্টাল",
+   "display": "18 Dec 2026, 10:00 am",
+   "dt_iso": "2026-12-18T10:00"
+  },
+  {
+   "id": "tt_du_b",
+   "slug": "du",
+   "name": "ঢাবি(B)- মানবিক",
+   "display": "19 Dec 2026, 11:00 am",
+   "dt_iso": "2026-12-19T11:00"
+  },
+  {
+   "id": "tt_du_e",
+   "slug": "du",
+   "name": "ঢাবি(E)- চারুকলা",
+   "display": "22 Dec 2026, 11:00 am",
+   "dt_iso": "2026-12-22T11:00"
+  },
+  {
+   "id": "tt_du_c",
+   "slug": "du",
+   "name": "ঢাবি(C)- বাণিজ্য",
+   "display": "26 Dec 2026, 11:00 am",
+   "dt_iso": "2026-12-26T11:00"
+  },
+  {
+   "id": "tt_nursing",
+   "slug": "nursing",
+   "name": "নার্সিং ও মিডওয়াইফারি (BNMC)",
+   "display": "29 Dec 2026, 10:00 am",
+   "dt_iso": "2026-12-29T10:00"
+  },
+  {
+   "id": "tt_jnu_a",
+   "slug": "jnu",
+   "name": "জবি(A)- বিজ্ঞান",
+   "display": "1 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-01T10:00"
+  },
+  {
+   "id": "tt_agri",
+   "slug": "agri_gst",
+   "name": "কৃষি গুচ্ছ",
+   "display": "2 Jan 2027, 11:00 am",
+   "dt_iso": "2027-01-02T11:00"
+  },
+  {
+   "id": "tt_kuet",
+   "slug": "kuet",
+   "name": "KUET",
+   "display": "8 Jan 2027, 09:30 am",
+   "dt_iso": "2027-01-08T09:30"
+  },
+  {
+   "id": "tt_jnu_e",
+   "slug": "jnu",
+   "name": "জবি(E)- চারুকলা",
+   "display": "8 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-08T10:00"
+  },
+  {
+   "id": "tt_ju",
+   "slug": "ju",
+   "name": "জাবি (১০-২১ জানুয়ারি)",
+   "display": "10 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-10T10:00"
+  },
+  {
+   "id": "tt_jnu_b",
+   "slug": "jnu",
+   "name": "জবি(B)- মানবিক",
+   "display": "15 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-15T10:00"
+  },
+  {
+   "id": "tt_afmc",
+   "slug": "afmc",
+   "name": "AFMC & AMC",
+   "display": "15 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-15T10:00"
+  },
+  {
+   "id": "tt_bup_fass",
+   "slug": "bup",
+   "name": "BUP (FASS)",
+   "display": "16 Jan 2027, 10:30 am",
+   "dt_iso": "2027-01-16T10:30"
+  },
+  {
+   "id": "tt_sust_a",
+   "slug": "sust",
+   "name": "SUST A",
+   "display": "17 Jan 2027, 03:00 pm",
+   "dt_iso": "2027-01-17T15:00"
+  },
+  {
+   "id": "tt_sust_b",
+   "slug": "sust",
+   "name": "SUST B",
+   "display": "18 Jan 2027, 03:00 pm",
+   "dt_iso": "2027-01-18T15:00"
+  },
+  {
+   "id": "tt_jnu_c",
+   "slug": "jnu",
+   "name": "জবি(C)- বাণিজ্য",
+   "display": "22 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-22T10:00"
+  },
+  {
+   "id": "tt_bup_fst",
+   "slug": "bup",
+   "name": "BUP (FST,FET,FMS)",
+   "display": "22 Jan 2027, 10:30 am",
+   "dt_iso": "2027-01-22T10:30"
+  },
+  {
+   "id": "tt_bup_fsss",
+   "slug": "bup",
+   "name": "BUP (FSSS)",
+   "display": "22 Jan 2027, 03:30 pm",
+   "dt_iso": "2027-01-22T15:30"
+  },
+  {
+   "id": "tt_jnu_d",
+   "slug": "jnu",
+   "name": "জবি (D)- সমাজবিজ্ঞান",
+   "display": "23 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-23T10:00"
+  },
+  {
+   "id": "tt_cuet",
+   "slug": "cuet",
+   "name": "CUET",
+   "display": "23 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-23T10:00"
+  },
+  {
+   "id": "tt_bup_obba",
+   "slug": "bup",
+   "name": "BUP (FBS) - Others BBA",
+   "display": "23 Jan 2027, 10:30 am",
+   "dt_iso": "2027-01-23T10:30"
+  },
+  {
+   "id": "tt_bup_bba",
+   "slug": "bup",
+   "name": "BUP (FBS) - BBA",
+   "display": "23 Jan 2027, 03:30 pm",
+   "dt_iso": "2027-01-23T15:30"
+  },
+  {
+   "id": "tt_ruet",
+   "slug": "ruet",
+   "name": "RUET",
+   "display": "28 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-28T10:00"
+  },
+  {
+   "id": "tt_bmu_feos",
+   "slug": "bmu",
+   "name": "মেরিটাইম (FEOS)",
+   "display": "29 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-29T10:00"
+  },
+  {
+   "id": "tt_cu_c",
+   "slug": "cu",
+   "name": "চবি(C)- বাণিজ্য",
+   "display": "29 Jan 2027, 10:30 am",
+   "dt_iso": "2027-01-29T10:30"
+  },
+  {
+   "id": "tt_butex",
+   "slug": "butex",
+   "name": "BUTEX",
+   "display": "29 Jan 2027, 11:00 am",
+   "dt_iso": "2027-01-29T11:00"
+  },
+  {
+   "id": "tt_bmu_fet",
+   "slug": "bmu",
+   "name": "মেরিটাইম (FET)",
+   "display": "29 Jan 2027, 03:00 pm",
+   "dt_iso": "2027-01-29T15:00"
+  },
+  {
+   "id": "tt_aaub",
+   "slug": "aaub",
+   "name": "AAUB",
+   "display": "30 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-30T10:00"
+  },
+  {
+   "id": "tt_bmu_fmgp",
+   "slug": "bmu",
+   "name": "মেরিটাইম (FMGP)",
+   "display": "30 Jan 2027, 10:00 am",
+   "dt_iso": "2027-01-30T10:00"
+  },
+  {
+   "id": "tt_cu_a",
+   "slug": "cu",
+   "name": "চবি(A)- বিজ্ঞান",
+   "display": "30 Jan 2027, 10:30 am",
+   "dt_iso": "2027-01-30T10:30"
+  },
+  {
+   "id": "tt_bmu_fsa",
+   "slug": "bmu",
+   "name": "মেরিটাইম (FSA)",
+   "display": "30 Jan 2027, 03:00 pm",
+   "dt_iso": "2027-01-30T15:00"
+  },
+  {
+   "id": "tt_buet",
+   "slug": "buet",
+   "name": "BUET",
+   "display": "1 Feb 2027, 09:00 am",
+   "dt_iso": "2027-02-01T09:00"
+  },
+  {
+   "id": "tt_hstu",
+   "slug": "hstu",
+   "name": "হাবিপ্রবি (২-৫ ফেব্রুয়ারি)",
+   "display": "2 Feb 2027, 10:00 am",
+   "dt_iso": "2027-02-02T10:00"
+  },
+  {
+   "id": "tt_cu_b1",
+   "slug": "cu",
+   "name": "চবি (B1)",
+   "display": "3 Feb 2027, 10:30 am",
+   "dt_iso": "2027-02-03T10:30"
+  },
+  {
+   "id": "tt_ku_a",
+   "slug": "ku",
+   "name": "খুবি(A)- বিজ্ঞান",
+   "display": "4 Feb 2027, 10:00 am",
+   "dt_iso": "2027-02-04T10:00"
+  },
+  {
+   "id": "tt_cu_b2",
+   "slug": "cu",
+   "name": "চবি (B2)",
+   "display": "4 Feb 2027, 10:30 am",
+   "dt_iso": "2027-02-04T10:30"
+  },
+  {
+   "id": "tt_ku_b",
+   "slug": "ku",
+   "name": "খুবি(B)- জীববিজ্ঞান",
+   "display": "4 Feb 2027, 02:00 pm",
+   "dt_iso": "2027-02-04T14:00"
+  },
+  {
+   "id": "tt_ku_d",
+   "slug": "ku",
+   "name": "খুবি(D)- বাণিজ্য",
+   "display": "5 Feb 2027, 10:00 am",
+   "dt_iso": "2027-02-05T10:00"
+  },
+  {
+   "id": "tt_mist_c",
+   "slug": "mist",
+   "name": "MIST C Unit",
+   "display": "5 Feb 2027, 10:00 am",
+   "dt_iso": "2027-02-05T10:00"
+  },
+  {
+   "id": "tt_cu_b",
+   "slug": "cu",
+   "name": "চবি(B)- মানবিক",
+   "display": "5 Feb 2027, 10:30 am",
+   "dt_iso": "2027-02-05T10:30"
+  },
+  {
+   "id": "tt_cou_a",
+   "slug": "cou",
+   "name": "কুবি(A)",
+   "display": "5 Feb 2027, 10:30 am",
+   "dt_iso": "2027-02-05T10:30"
+  },
+  {
+   "id": "tt_ku_c",
+   "slug": "ku",
+   "name": "খুবি(C)- মানবিক",
+   "display": "5 Feb 2027, 02:30 pm",
+   "dt_iso": "2027-02-05T14:30"
+  },
+  {
+   "id": "tt_mist_ad",
+   "slug": "mist",
+   "name": "MIST A & D (Dual Degree) Unit",
+   "display": "6 Feb 2027, 10:00 am",
+   "dt_iso": "2027-02-06T10:00"
+  },
+  {
+   "id": "tt_cu_d",
+   "slug": "cu",
+   "name": "চবি(D)- সমাজবিজ্ঞান",
+   "display": "6 Feb 2027, 10:30 am",
+   "dt_iso": "2027-02-06T10:30"
+  },
+  {
+   "id": "tt_cou_b",
+   "slug": "cou",
+   "name": "কুবি(B)",
+   "display": "6 Feb 2027, 10:30 am",
+   "dt_iso": "2027-02-06T10:30"
+  },
+  {
+   "id": "tt_mist_b",
+   "slug": "mist",
+   "name": "MIST B Unit",
+   "display": "6 Feb 2027, 02:00 pm",
+   "dt_iso": "2027-02-06T14:00"
+  },
+  {
+   "id": "tt_cou_c",
+   "slug": "cou",
+   "name": "কুবি(C)",
+   "display": "7 Feb 2027, 10:30 am",
+   "dt_iso": "2027-02-07T10:30"
+  },
+  {
+   "id": "tt_cu_d1",
+   "slug": "cu",
+   "name": "চবি (D1)",
+   "display": "8 Feb 2027, 10:30 am",
+   "dt_iso": "2027-02-08T10:30"
+  },
+  {
+   "id": "tt_ru_b",
+   "slug": "ru",
+   "name": "রাবি(B)- বাণিজ্য",
+   "display": "12 Feb 2027, 11:00 am",
+   "dt_iso": "2027-02-12T11:00"
+  },
+  {
+   "id": "tt_ru_c",
+   "slug": "ru",
+   "name": "রাবি(C)- বিজ্ঞান",
+   "display": "13 Feb 2027, 11:00 am",
+   "dt_iso": "2027-02-13T11:00"
+  },
+  {
+   "id": "tt_ru_a",
+   "slug": "ru",
+   "name": "রাবি(A)- মানবিক",
+   "display": "20 Feb 2027, 11:00 am",
+   "dt_iso": "2027-02-20T11:00"
+  },
+  {
+   "id": "tt_gst_c",
+   "slug": "gst",
+   "name": "গুচ্ছ(C)- বাণিজ্য",
+   "display": "19 Mar 2027, 11:00 am",
+   "dt_iso": "2027-03-19T11:00"
+  },
+  {
+   "id": "tt_gst_b",
+   "slug": "gst",
+   "name": "গুচ্ছ(B)- মানবিক",
+   "display": "20 Mar 2027, 11:00 am",
+   "dt_iso": "2027-03-20T11:00"
+  },
+  {
+   "id": "tt_gst_a",
+   "slug": "gst",
+   "name": "গুচ্ছ(A)- বিজ্ঞান",
+   "display": "27 Mar 2027, 11:00 am",
+   "dt_iso": "2027-03-27T11:00"
+  },
+  {
+   "id": "tt_du_iba",
+   "slug": "du",
+   "name": "ঢাবি (IBA)",
+   "display": "5 Dec 2026, 10:00 am",
+   "dt_iso": "2026-12-05T10:00"
+  },
+  {
+   "id": "tt_du_a",
+   "slug": "du",
+   "name": "ঢাবি(A)- বিজ্ঞান",
+   "display": "12 Dec 2026, 11:00 am",
+   "dt_iso": "2026-12-12T11:00"
+  }
+ ],
+ "ADMIT_HIGHLIGHTS": [
+  {
+   "slug": "agri_gst",
+   "name": "কৃষি গুচ্ছ",
+   "period": "২৭ ডিসেম্বর – পরীক্ষার দিন"
+  },
+  {
+   "slug": "bup",
+   "name": "BUP",
+   "period": "১১ জানুয়ারি – পরীক্ষার দিন"
+  },
+  {
+   "slug": "butex",
+   "name": "BUTEX",
+   "period": "১৭ জানুয়ারি – ২৪ জানুয়ারি"
+  },
+  {
+   "slug": "du",
+   "name": "ঢাবি(A)- বিজ্ঞান",
+   "period": "২ ডিসেম্বর – পরীক্ষার দিন"
+  },
+  {
+   "slug": "du",
+   "name": "ঢাবি(B)- মানবিক",
+   "period": "৭ ডিসেম্বর – পরীক্ষার দিন"
+  },
+  {
+   "slug": "du",
+   "name": "ঢাবি(C)- বাণিজ্য",
+   "period": "৭ ডিসেম্বর – পরীক্ষার দিন"
+  },
+  {
+   "slug": "du",
+   "name": "ঢাবি(E)- চারুকলা",
+   "period": "৭ ডিসেম্বর – পরীক্ষার দিন"
+  },
+  {
+   "slug": "du",
+   "name": "ঢাবি(IBA)",
+   "period": "২ ডিসেম্বর – পরীক্ষার দিন"
+  },
+  {
+   "slug": "ju",
+   "name": "জাবি",
+   "period": "২৫ ডিসেম্বর – পরীক্ষার দিন"
+  },
+  {
+   "slug": "medical_dental",
+   "name": "মেডিকেল-ডেন্টাল",
+   "period": "১৪ ডিসেম্বর – ১৭ ডিসেম্বর"
+  },
+  {
+   "slug": "bmu",
+   "name": "মেরিটাইম",
+   "period": "১৭ জানুয়ারি – ২৮ জানুয়ারি"
+  },
+  {
+   "slug": "afmc",
+   "name": "AFMC & AMC",
+   "period": "১২ জানুয়ারি – পরীক্ষার দিন"
+  },
+  {
+   "slug": "sust",
+   "name": "SUST",
+   "period": "পরীক্ষার ৭২ ঘণ্টা আগে শুরু"
+  },
+  {
+   "slug": "jnu",
+   "name": "জবি",
+   "period": "১৮ ডিসেম্বর – ২৫ ডিসেম্বর"
+  },
+  {
+   "slug": "buet",
+   "name": "BUET",
+   "period": "নির্বাচিত তালিকা প্রকাশের পর"
+  },
+  {
+   "slug": "kuet",
+   "name": "KUET",
+   "period": "২৮ ডিসেম্বর – পরীক্ষার দিন"
+  },
+  {
+   "slug": "cuet",
+   "name": "CUET",
+   "period": "১৩ জানুয়ারি – পরীক্ষার দিন"
+  },
+  {
+   "slug": "ruet",
+   "name": "RUET",
+   "period": "১৮ জানুয়ারি – পরীক্ষার দিন"
+  },
+  {
+   "slug": "cu",
+   "name": "চবি",
+   "period": "পরীক্ষার ১৫ দিন পূর্বে শুরু"
+  },
+  {
+   "slug": "ku",
+   "name": "খুবি",
+   "period": "২৫ জানুয়ারি – পরীক্ষার দিন"
+  },
+  {
+   "slug": "mist",
+   "name": "MIST",
+   "period": "২৬ জানুয়ারি – পরীক্ষার দিন"
+  },
+  {
+   "slug": "cou",
+   "name": "কুবি",
+   "period": "২৬ জানুয়ারি – পরীক্ষার দিন"
+  },
+  {
+   "slug": "hstu",
+   "name": "হাবিপ্রবি",
+   "period": "২৪ জানুয়ারি – পরীক্ষার দিন"
+  },
+  {
+   "slug": "ru",
+   "name": "রাবি",
+   "period": "পরীক্ষার ৭ দিন পূর্বে শুরু"
+  },
+  {
+   "slug": "gst",
+   "name": "গুচ্ছ (GST)",
+   "period": "মার্চ ২০২৭ (পরীক্ষার পূর্বে)"
+  }
+ ],
+ "PUBLISHED_RESULTS_SEED": [
+  {
+   "slug": "du",
+   "name": "DU IBA",
+   "status": "ফলাফল প্রকাশিত",
+   "url": "https://admission.eis.du.ac.bd",
+   "published": "true"
+  }
+ ]
+}

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import typer
 from alembic.config import Config
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import sessionmaker
 
 from admission_bot.collect.collector import _describe, _discover, host_allowed
@@ -15,6 +15,14 @@ from admission_bot.collect.http import Resolver, make_http_client
 from admission_bot.config import Settings, get_settings
 from admission_bot.db.models import AdmissionCycle, Document, Institution, Post, Source, WorkerRun
 from admission_bot.db.session import get_engine, make_engine
+from admission_bot.registry.catalog_import import (
+    DEFAULT_CATALOG,
+    apply_plan,
+    build_plan,
+    format_plan,
+    load_catalog,
+    load_snapshot,
+)
 from admission_bot.registry.loader import DEFAULT_SEED, seed_registry
 from admission_bot.workers import WORKER_NAMES, run_all, run_one
 from alembic import command
@@ -73,6 +81,48 @@ def seed(path: Path | None = None) -> None:
         f"Seeded institutions (+{stats.institutions_created}/~{stats.institutions_updated}), "
         f"sources (+{stats.sources_created}/~{stats.sources_updated})."
     )
+
+
+@app.command("import-catalog")
+def cmd_import_catalog(
+    path: Path = DEFAULT_CATALOG,
+    apply: bool = False,
+    plan_out: Path | None = None,
+) -> None:
+    """Import the verified 2026-27 catalog. Dry run unless --apply; --plan-out PATH saves the plan as JSON."""
+    catalog = load_catalog(path)
+    cfg = Settings()
+    engine = make_engine(cfg.database_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        with factory() as session:
+            if apply:
+                try:
+                    plan = apply_plan(session, catalog)
+                except ValueError as e:
+                    session.rollback()
+                    typer.echo(str(e), err=True)
+                    raise typer.Exit(code=1) from e
+                session.commit()
+            else:
+                # First statement of the transaction: the database itself rejects any write.
+                if engine.dialect.name == "postgresql":
+                    session.execute(text("SET TRANSACTION READ ONLY"))
+                    ro = session.execute(text("SHOW transaction_read_only")).scalar()
+                    typer.echo(f"read-only transaction: {ro}")
+                elif engine.dialect.name == "sqlite":
+                    session.execute(text("PRAGMA query_only = ON"))
+                plan = build_plan(catalog, load_snapshot(session))
+                session.rollback()
+    finally:
+        engine.dispose()
+    if plan_out is not None:
+        plan_out.write_text(json.dumps(plan.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    typer.echo(format_plan(plan))
+    if apply:
+        typer.echo("Applied.")
+    else:
+        typer.echo("\nDry run: nothing was written. Re-run with --apply to write.")
 
 
 @app.command("run-all")
