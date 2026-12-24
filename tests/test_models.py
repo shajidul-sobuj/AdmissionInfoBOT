@@ -293,7 +293,7 @@ def test_migration_0006_public_recent_posts_sql(monkeypatch):
     stmt = next(s.lower() for s in sql if "function public.public_recent_posts(" in s.lower())
     assert "returns table(text text, posted_at timestamptz)" in stmt
     assert "security definer" in stmt and "set search_path = public" in stmt
-    assert "status = 'posted'" in stmt and "kind in ('new', 'correction')" in stmt
+    assert "status = 'posted'" in stmt and "kind in ('new_notice', 'correction')" in stmt
     assert "order by p.posted_at desc" in stmt and "limit 50" in stmt
     for hidden in ("telegram", "admin_message", "decided_by", "document_id", "reason"):
         assert hidden not in stmt

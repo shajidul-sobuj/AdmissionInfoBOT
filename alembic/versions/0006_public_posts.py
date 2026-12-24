@@ -25,7 +25,7 @@ as $$
     select p.text, p.posted_at
       from public.posts p
      where p.status = 'posted'
-       and p.kind in ('new', 'correction')
+       and p.kind in ('new_notice', 'correction')
      order by p.posted_at desc
      limit 50
 $$;

@@ -120,9 +120,9 @@
 **Files:** Create `alembic/versions/0006_public_posts.py`; Modify `tests/test_models.py`
 
 **Interfaces:**
-- Produces: `public.public_recent_posts() returns table(text text, posted_at timestamptz)` — `language sql stable security definer set search_path = public`; rows from `posts` where `status = 'posted'` and `kind in ('new','correction')`, newest `posted_at` first, limit 50. `revoke execute ... from public`; `grant execute ... to anon, authenticated`. Downgrade drops it.
+- Produces: `public.public_recent_posts() returns table(text text, posted_at timestamptz)` — `language sql stable security definer set search_path = public`; rows from `posts` where `status = 'posted'` and `kind in ('new_notice','correction')`, newest `posted_at` first, limit 50. `revoke execute ... from public`; `grant execute ... to anon, authenticated`. Downgrade drops it.
 
-- [ ] **Step 1: Write failing test** `test_migration_0006_public_recent_posts_sql` in the style of `test_migration_0005_admin_changes_page_sql`: the SQL contains `security definer`, `set search_path = public`, `status = 'posted'`, `kind in ('new', 'correction')`, `limit 50`, the revoke and grant lines, and downgrade drops the function.
+- [ ] **Step 1: Write failing test** `test_migration_0006_public_recent_posts_sql` in the style of `test_migration_0005_admin_changes_page_sql`: the SQL contains `security definer`, `set search_path = public`, `status = 'posted'`, `kind in ('new_notice', 'correction')`, `limit 50`, the revoke and grant lines, and downgrade drops the function.
 - [ ] **Step 2:** Run `uv run pytest tests/test_models.py -q -k 0006` — Expected: FAIL.
 - [ ] **Step 3:** Implement the migration.
 - [ ] **Step 4:** Run `uv run pytest -q && uv run ruff check .` — Expected: all pass.
