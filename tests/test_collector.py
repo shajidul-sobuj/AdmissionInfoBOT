@@ -688,3 +688,51 @@ def test_json_api_source_with_empty_list_is_a_failure(db, client, storage, setti
     assert stats["sources_failed"] == 1
     db.refresh(src)
     assert src.fail_count == 1 and "no items" in (src.last_error or "")
+
+
+@respx.mock
+def test_google_drive_notice_is_downloaded_as_the_file(db, settings, storage, client):
+    api = "https://api.just.edu.bd/api/notices"
+    view = "https://drive.google.com/file/d/1AbC_d-9/view?usp=sharing"
+    cfg = {
+        "json_items": "response", "json_title": "notice", "json_url": "file_src",
+        "allowed_hosts": ["drive.google.com", "drive.usercontent.google.com"],
+    }  # fmt: skip
+    db.add(Source(name="JUST", url=api, kind="html", tier=1, enabled=True, parser_config=cfg))
+    db.commit()
+    respx.get(api).respond(json={"response": [{"notice": "ভর্তি বিজ্ঞপ্তি", "file_src": view}]})
+    final = "https://drive.usercontent.google.com/download?id=1AbC_d-9&export=download"
+    direct = "https://drive.google.com/uc?export=download&id=1AbC_d-9"
+    respx.get(direct).respond(303, headers={"location": final})
+    respx.get(final).respond(content=make_pdf("Admission test 2027"), content_type="application/octet-stream")
+    collect(db, client, storage, settings, NOW)
+    doc = db.scalar(select(Document))
+    assert doc.url == view and doc.status == "fetched"
+    assert doc.storage_path and "Admission test 2027" in doc.text
+
+
+@respx.mock
+def test_image_notice_is_stored_as_pdf_for_the_ai(db, settings, storage, client):
+    from PIL import Image
+
+    page, img = "https://www.x.edu.bd/", "https://www.x.edu.bd/up/scan.png"
+    db.add(Source(name="X", url=page, kind="html", tier=1, enabled=True, parser_config={}))
+    db.commit()
+    respx.get(page).respond(html=f'<a href="{img}">Admission notice</a>')
+    buf = BytesIO()
+    Image.new("RGBA", (40, 60), "white").save(buf, "PNG")
+    respx.get(img).respond(content=buf.getvalue(), content_type="image/png")
+    collect(db, client, storage, settings, NOW)
+    doc = db.scalar(select(Document))
+    assert doc.status == "fetched" and doc.text == "" and storage.get(doc.storage_path)[:5] == b"%PDF-"
+
+
+@respx.mock
+def test_broken_image_is_an_error_not_a_crash(db, settings, storage, client):
+    page, img = "https://www.x.edu.bd/", "https://www.x.edu.bd/up/scan.jpg"
+    db.add(Source(name="X", url=page, kind="html", tier=1, enabled=True, parser_config={}))
+    db.commit()
+    respx.get(page).respond(html=f'<a href="{img}">Admission notice</a>')
+    respx.get(img).respond(content=b"not an image", content_type="image/jpeg")
+    collect(db, client, storage, settings, NOW)
+    assert db.scalar(select(Document)).status == "error"

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -11,6 +12,7 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
+from PIL import Image
 from pypdf import PdfReader
 from selectolax.lexbor import LexborHTMLParser
 from sqlalchemy import select
@@ -35,6 +37,7 @@ log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 PDF_PAGES = 5
+MAX_IMAGE_PIXELS = 40_000_000  # decompression-bomb guard; an A4 scan at 600 dpi is 35 million
 MAX_TEXT_CHARS = 50_000
 MAX_TITLE_CHARS = 300
 COLLECT_DEADLINE_SECONDS = 8 * 60.0
@@ -118,11 +121,34 @@ def _is_pdf(url: str, resp: httpx.Response, content: bytes) -> bool:
     return "pdf" in ctype or urlsplit(url).path.lower().endswith(".pdf") or content[:5] == b"%PDF-"
 
 
+_DRIVE_FILE_RE = re.compile(r"https://drive\.google\.com/file/d/([\w-]+)")
+
+
+def _download_url(url: str) -> str:
+    """A Google Drive "view" link opens a viewer page; the file itself is at the download address."""
+    m = _DRIVE_FILE_RE.match(url)
+    return f"https://drive.google.com/uc?export=download&id={m.group(1)}" if m else url
+
+
+def _image_to_pdf(data: bytes) -> bytes:
+    """Scanned notices published as pictures: the AI providers and the storage bucket take PDFs."""
+    out = BytesIO()
+    with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as img:
+        if img.width * img.height > MAX_IMAGE_PIXELS:
+            raise DownloadTooLarge(f"image is {img.width}x{img.height}")
+        img.convert("RGB").save(out, "PDF")
+    return out.getvalue()
+
+
 def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings: Settings) -> None:
-    content, resp = _get_capped(client, doc.url, settings, doc.source.url, doc.source.parser_config or {})
+    cfg = doc.source.parser_config or {}
+    content, resp = _get_capped(client, _download_url(doc.url), settings, doc.source.url, cfg)
+    is_image = resp.headers.get("content-type", "").lower().startswith("image/")
+    if is_image:
+        content = _image_to_pdf(content)
     if _is_pdf(doc.url, resp, content):
         doc.storage_path = storage.put(f"{doc.source_id}/{doc.content_hash}.pdf", content, "application/pdf")
-        doc.text = strip_nul(extract_pdf_text(content))
+        doc.text = "" if is_image else strip_nul(extract_pdf_text(content))
     else:
         doc.text = strip_nul(extract_html_text(_decode(content, resp)))
 

@@ -291,7 +291,11 @@ _BN_RANGE = ("\u0980", "\u09ff")
 
 def pdf_text_unreadable(text: str | None) -> bool:
     """True when a PDF's text layer is useless: empty, only a scanner watermark (e.g. 'CamScanner'),
-    or legacy Bijoy/SutonnyMJ ANSI Bangla (no Unicode Bangla, lots of Latin-1/punctuation glyphs)."""
+    legacy Bijoy/SutonnyMJ ANSI Bangla (no Unicode Bangla, lots of Latin-1/punctuation glyphs), or
+    Unicode Bangla in the wrong letter order (many words starting with a vowel sign)."""
+    words = re.findall(r"[\u0980-\u09ff]+", text or "")
+    if len(words) >= 20 and sum(1 for w in words if "\u09be" <= w[0] <= "\u09cd") / len(words) > 0.05:
+        return True
     t = re.sub(r"(?i)scanned\s+with\s+camscanner|camscanner", "", text or "")
     t = "".join(t.split())
     if len(t) < 100:

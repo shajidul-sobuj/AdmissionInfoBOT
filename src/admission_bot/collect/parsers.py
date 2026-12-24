@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from html import unescape
 from time import struct_time
 from typing import Any
 from urllib.parse import urljoin, urlsplit
@@ -17,6 +18,7 @@ from admission_bot.text import looks_admission_related, matches_any, normalize, 
 _DHAKA = ZoneInfo("Asia/Dhaka")
 _PUB_DATE_RE = re.compile(r"pub_date_(\d{2})(\d{2})(\d{4})")
 MAX_WATCH_LINES = 2000
+MIN_NOTICE_TEXT_CHARS = 200  # a shorter post body means the notice itself is an attached file
 
 
 @dataclass
@@ -121,17 +123,40 @@ def _json_date(value: Any) -> datetime | None:
 
 def _first_str(item: dict[str, Any], keys: Any) -> str:
     for key in [keys] if isinstance(keys, str) else list(keys or []):
-        val = item.get(key)
+        val: Any = item
+        for part in key.split("."):  # "title.rendered" reaches into nested objects (WordPress)
+            val = val.get(part) if isinstance(val, dict) else None
         if isinstance(val, str) and val.strip():
             return val
     return ""
+
+
+def _attached_file(html: str) -> str | None:
+    """The PDF (or else scanned image) of a post whose body has no real text of its own."""
+    tree = LexborHTMLParser(html)
+    root = tree.body or tree.root
+    if root is None or len(root.text(strip=True)) >= MIN_NOTICE_TEXT_CHARS:
+        return None
+    tags = (("a", "href"), ("iframe", "src"), ("embed", "src"), ("object", "data"), ("img", "src"))
+    urls = [
+        (node.attributes.get(attr) or "").strip()
+        for tag, attr in tags
+        for node in tree.css(f"{tag}[{attr}]")
+    ]
+    for suffixes in ((".pdf",), (".jpg", ".jpeg", ".png", ".webp")):
+        for url in urls:
+            if urlsplit(url).path.lower().endswith(suffixes):
+                return url
+    return None
 
 
 def parse_json_links(content: bytes | str, base_url: str, cfg: dict[str, Any]) -> list[FoundLink]:
     """Notice links from a JSON API (portals whose notice board is a JavaScript app).
 
     cfg: json_items = top-level key holding the list; json_title / json_url = key or list of keys
-    (first non-empty wins); json_date = key with an ISO date. Keyword filters apply as for HTML.
+    (first non-empty wins; dots reach into nested objects); json_date = key with an ISO date;
+    json_file = key holding the post's HTML, whose attached file replaces the link.
+    Keyword filters apply as for HTML.
     """
     try:
         data = json.loads(content)
@@ -144,10 +169,12 @@ def parse_json_links(content: bytes | str, base_url: str, cfg: dict[str, Any]) -
     for item in items:
         if not isinstance(item, dict):
             continue
-        title = strip_nul(" ".join(_first_str(item, cfg.get("json_title", "title")).split()))
+        title = strip_nul(" ".join(unescape(_first_str(item, cfg.get("json_title", "title"))).split()))
         href = _first_str(item, cfg.get("json_url", "url")).strip()
         if not title or not href or not _passes_keywords(title, cfg):
             continue
+        if cfg.get("json_file"):
+            href = _attached_file(_first_str(item, cfg["json_file"])) or href
         published = _json_date(item.get(cfg.get("json_date", "")))
         out.append(FoundLink(strip_nul(urljoin(base_url, href)), title, published))
     return out

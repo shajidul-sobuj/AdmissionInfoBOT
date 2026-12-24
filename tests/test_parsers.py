@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -167,3 +168,40 @@ def test_json_links_skip_items_without_url_or_title_and_apply_keywords():
 def test_json_links_empty_for_wrong_shape():
     assert parse_json_links('{"other": 1}', "https://x.ac.bd/api", {"json_items": "data"}) == []
     assert parse_json_links("not json", "https://x.ac.bd/api", {"json_items": "data"}) == []
+
+
+WP_CFG = {
+    "json_items": "posts",
+    "json_title": "title.rendered",
+    "json_url": "link",
+    "json_file": "content.rendered",
+    "json_date": "date",
+}
+
+
+def _wp(content: str, title: str = "MBA Admission &#8211; 2027") -> str:
+    post = {
+        "date": "2026-12-22T09:00:00",
+        "title": {"rendered": title},
+        "link": "https://x.edu.bd/n/",
+        "content": {"rendered": content},
+    }
+    return json.dumps([post])
+
+
+def test_wordpress_api_uses_the_attached_file_and_a_clean_title():
+    html = (
+        '<a href="https://x.edu.bd/apply">Apply</a><a href="/up/notice.PDF?x=1">file</a><img src="/up/a.jpg">'
+    )
+    (link,) = parse_json_links(_wp(html), "https://x.edu.bd/wp-json/wp/v2/posts", WP_CFG)
+    assert link.url == "https://x.edu.bd/up/notice.PDF?x=1" and link.title == "MBA Admission – 2027"
+    assert link.published_at.isoformat() == "2026-12-22T09:00:00+06:00"
+
+
+def test_wordpress_api_uses_an_image_only_when_the_page_has_no_text():
+    url = "https://x.edu.bd/wp-json/wp/v2/posts"
+    scan = '<figure><a href="/up/scan.jpg"><img src="/up/scan-300x200.jpg"></a></figure>'
+    assert parse_json_links(_wp(scan), url, WP_CFG)[0].url == "https://x.edu.bd/up/scan.jpg"
+    text = "<p>" + "ভর্তি পরীক্ষা ১০ জানুয়ারি। " * 20 + '</p><img src="/up/logo.png">'
+    assert parse_json_links(_wp(text), url, WP_CFG)[0].url == "https://x.edu.bd/n/"
+    assert parse_json_links(_wp(""), url, WP_CFG)[0].url == "https://x.edu.bd/n/"

@@ -19,6 +19,7 @@ dependencies = [
     "pydantic-settings>=2.16",
     "typer>=0.29",
     "pyyaml>=6.0",
+    "pillow>=13.0.0",
 ]
 
 [project.scripts]

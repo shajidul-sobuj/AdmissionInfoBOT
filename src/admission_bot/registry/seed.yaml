@@ -271,6 +271,7 @@ sources:
 
   - name: যবিপ্রবি — হোমপেজ নোটিশ
     url: https://just.edu.bd
+    enabled: false  # replaced by the site's own notice API below
     kind: html
     trust_tier: 1
     institution: just
@@ -289,6 +290,7 @@ sources:
 
   - name: চুয়েট — হোমপেজ নোটিশ
     url: https://cuet.ac.bd/
+    enabled: false  # replaced by the site's own notice API below
     kind: html
     trust_tier: 1
     institution: cuet
@@ -301,6 +303,7 @@ sources:
 
   - name: বুটেক্স — হোমপেজ নোটিশ
     url: https://www.butex.edu.bd/homepage/
+    enabled: false  # replaced by the site's own notice API below
     kind: html
     trust_tier: 1
     institution: butex
@@ -349,6 +352,59 @@ sources:
 
   - name: ইউআইইউ — হোমপেজ নোটিশ
     url: https://www.uiu.ac.bd
+    enabled: false  # replaced by the site's own notice API below
     kind: html
     trust_tier: 1
     institution: uiu
+
+  # Official notice APIs: full lists with dates, and the notice file itself instead of a page around it.
+  - name: যবিপ্রবি (JUST) — নোটিশ API
+    url: https://api.v2.just.edu.bd/api/notices
+    kind: html
+    trust_tier: 1
+    institution: just
+    parser_config:
+      json_items: response
+      json_title: notice
+      json_url: file_src
+      json_date: show_date
+      require_keywords: [ভর্তি, admission]
+      allowed_hosts: [drive.google.com, drive.usercontent.google.com]
+
+  - name: চুয়েট (CUET) — নোটিশ API
+    url: https://api.cuet.ac.bd/api/v1/notices
+    kind: html
+    trust_tier: 1
+    institution: cuet
+    parser_config:
+      json_items: data
+      json_title: title
+      json_url: [pdf, external_link]
+      json_date: publish_date
+      require_keywords: [ভর্তি, admission]
+
+  - name: বুটেক্স (BUTEX) — নোটিশ API
+    url: "https://www.butex.edu.bd/wp-json/wp/v2/posts?per_page=50&_fields=date,title,link,content"
+    kind: html
+    trust_tier: 1
+    institution: butex
+    parser_config:
+      json_items: posts
+      json_title: title.rendered
+      json_url: link
+      json_file: content.rendered
+      json_date: date
+      require_keywords: [ভর্তি, admission]
+
+  - name: ইউআইইউ (UIU) — নোটিশ API
+    url: "https://www.uiu.ac.bd/wp-json/wp/v2/notice?per_page=50&_fields=date,title,link,content"
+    kind: html
+    trust_tier: 1
+    institution: uiu
+    parser_config:
+      json_items: notices
+      json_title: title.rendered
+      json_url: link
+      json_file: content.rendered
+      json_date: date
+      require_keywords: [ভর্তি, admission, selected candidates]
