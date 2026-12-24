@@ -696,3 +696,25 @@ def test_new_notices_are_analyzed_before_baseline_backlog(world, settings, stora
     analyze(world, LLMRouter([FakeProvider([result()])], 1), storage, client, settings, TODAY)
     world.refresh(old), world.refresh(new)
     assert new.status == "analyzed" and old.status == "fetched"
+
+
+def test_real_quota_marks_provider_degraded(world, settings, storage, client):
+    from admission_bot.db.models import ServiceHealth
+
+    add_doc(world, title="Admission notice one")
+    analyze(
+        world,
+        LLMRouter([FakeProvider([QuotaExhausted("429")], name="gemini")], 5),
+        storage, client, settings, TODAY,
+    )  # fmt: skip
+    row = world.get(ServiceHealth, "gemini")
+    assert row is not None and row.status == "degraded" and "কোটা" in row.detail
+
+
+def test_call_cap_does_not_touch_health(world, settings, storage, client):
+    from admission_bot.db.models import ServiceHealth
+
+    add_doc(world, title="Admission notice one")
+    add_doc(world, title="Admission notice two")
+    analyze(world, LLMRouter([FakeProvider([result(), result()])], 1), storage, client, settings, TODAY)
+    assert world.query(ServiceHealth).all() == []

@@ -38,6 +38,7 @@ from admission_bot.db.models import (
     TimelineEvent,
     Unit,
 )
+from admission_bot.maintain.health import record_health
 from admission_bot.registry.loader import OTHER_SLUG, resolve_institution
 from admission_bot.storage import Storage
 from admission_bot.text import BN_MONTH_VARIANTS, EN_MONTHS, looks_admission_related, normalize, strip_nul
@@ -477,5 +478,9 @@ def analyze(
                 doc.status, doc.error = "needs_review", err
                 stats["needs_review"] += 1
                 stats["processed"] += 1
+        session.commit()
+    if router.exhausted_providers:
+        for name in sorted(router.exhausted_providers):
+            record_health(session, name, "degraded", "কোটা শেষ (বিশ্লেষণের সময়)")
         session.commit()
     return stats
