@@ -94,106 +94,140 @@ export async function getSeason(): Promise<
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
 
-  const [i, c, u, e, ch] = await Promise.all([
-    settle(institutions()),
-    settle(cycles()),
-    settle(units()),
-    settle(events()),
-    settle(changes()),
-  ]);
-  if (!i.ok || !c.ok || !u.ok || !e.ok || !ch.ok) return { ok: false };
-  return {
-    ok: true,
-    data: {
-      institutions: i.data,
-      cycles: c.data,
-      units: u.data,
-      events: e.data,
-      changes: ch.data,
-    },
-  };
+  try {
+    const [i, c, u, e, ch] = await Promise.all([
+      settle(institutions()),
+      settle(cycles()),
+      settle(units()),
+      settle(events()),
+      settle(changes()),
+    ]);
+    if (!i.ok || !c.ok || !u.ok || !e.ok || !ch.ok) return { ok: false };
+    return {
+      ok: true,
+      data: {
+        institutions: i.data,
+        cycles: c.data,
+        units: u.data,
+        events: e.data,
+        changes: ch.data,
+      },
+    };
+  } catch (err) {
+    console.error("getSeason failed", err);
+    return { ok: false };
+  }
 }
 
-export async function getInstitution(slug: string): Promise<
-  Loaded<{
-    inst: PublicInstitution;
-    cycles: PublicCycle[];
-    units: PublicUnit[];
-    events: PublicEvent[];
-    changes: PublicChange[];
-    documents: PublicDocument[];
-  }>
-> {
+export type InstitutionDetail = {
+  inst: PublicInstitution;
+  cycles: PublicCycle[];
+  units: PublicUnit[];
+  events: PublicEvent[];
+  changes: PublicChange[];
+  documents: PublicDocument[];
+};
+
+/** ok with data:null means the slug does not exist (caller shows notFound). */
+export async function getInstitution(
+  slug: string,
+): Promise<Loaded<InstitutionDetail | null>> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
 
-  const db = getSupabase();
-  const inst = await settle(
-    as<PublicInstitution>(
-      db.from("institutions").select(INSTITUTION_COLS).eq("slug", slug).maybeSingle(),
-    ),
-  );
-  if (!inst.ok) return { ok: false };
+  try {
+    const db = getSupabase();
+    let inst: PublicInstitution | null;
+    try {
+      const res = await as<PublicInstitution>(
+        db.from("institutions").select(INSTITUTION_COLS).eq("slug", slug).maybeSingle(),
+      );
+      if (res.error) {
+        console.error("supabase read failed", res.error);
+        return { ok: false };
+      }
+      inst = res.data;
+    } catch (err) {
+      console.error("supabase read threw", err);
+      return { ok: false };
+    }
+    if (!inst) return { ok: true, data: null };
 
-  const cyc = await settle(
-    as<PublicCycle[]>(
-      db
-        .from("admission_cycles")
-        .select(CYCLE_COLS)
-        .eq("institution_id", inst.data.id)
-        .order("id"),
-    ),
-  );
-  if (!cyc.ok) return { ok: false };
-  const cycleIds = cyc.data.map((x) => x.id);
-
-  const [u, e, ch, d] = await Promise.all([
-    settle(
-      as<PublicUnit[]>(
-        db.from("units").select(UNIT_COLS).in("cycle_id", cycleIds).order("id"),
-      ),
-    ),
-    settle(
-      as<PublicEvent[]>(
-        db.from("timeline_events").select(EVENT_COLS).in("cycle_id", cycleIds).order("id"),
-      ),
-    ),
-    settle(
-      as<PublicChange[]>(
+    const cyc = await settle(
+      as<PublicCycle[]>(
         db
-          .from("changes")
-          .select(CHANGE_COLS)
-          .eq("status", "applied")
-          .in("cycle_id", cycleIds)
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false })
-          .limit(500),
+          .from("admission_cycles")
+          .select(CYCLE_COLS)
+          .eq("institution_id", inst.id)
+          .order("id"),
       ),
-    ),
-    settle(
+    );
+    if (!cyc.ok) return { ok: false };
+    const cycleIds = cyc.data.map((x) => x.id);
+
+    const docs = settle(
       as<PublicDocument[]>(
         db
           .from("documents")
           .select(DOC_COLS)
-          .eq("institution_id", inst.data.id)
+          .eq("institution_id", inst.id)
           .order("published_at", { ascending: false, nullsFirst: false })
           .order("id", { ascending: false })
           .limit(20),
       ),
-    ),
-  ]);
-  if (!u.ok || !e.ok || !ch.ok || !d.ok) return { ok: false };
-  return {
-    ok: true,
-    data: {
-      inst: inst.data,
-      cycles: cyc.data,
-      units: u.data,
-      events: e.data,
-      changes: ch.data,
-      documents: d.data,
-    },
-  };
+    );
+    const none = <T,>(): Promise<Loaded<T[]>> => Promise.resolve({ ok: true, data: [] });
+    const [u, e, ch, d] = await Promise.all([
+      cycleIds.length
+        ? settle(
+            as<PublicUnit[]>(
+              db.from("units").select(UNIT_COLS).in("cycle_id", cycleIds).order("id"),
+            ),
+          )
+        : none<PublicUnit>(),
+      cycleIds.length
+        ? settle(
+            as<PublicEvent[]>(
+              db
+                .from("timeline_events")
+                .select(EVENT_COLS)
+                .in("cycle_id", cycleIds)
+                .order("id"),
+            ),
+          )
+        : none<PublicEvent>(),
+      cycleIds.length
+        ? settle(
+            as<PublicChange[]>(
+              db
+                .from("changes")
+                .select(CHANGE_COLS)
+                .eq("status", "applied")
+                .in("cycle_id", cycleIds)
+                .order("created_at", { ascending: false })
+                .order("id", { ascending: false })
+                .limit(500),
+            ),
+          )
+        : none<PublicChange>(),
+      docs,
+    ]);
+    if (!u.ok || !e.ok || !ch.ok || !d.ok) return { ok: false };
+    return {
+      ok: true,
+      data: {
+        inst,
+        cycles: cyc.data,
+        units: u.data,
+        events: e.data,
+        changes: ch.data,
+        documents: d.data,
+      },
+    };
+  } catch (err) {
+    console.error("getInstitution failed", err);
+    return { ok: false };
+  }
 }
 
 export async function getUpdates(): Promise<
@@ -206,25 +240,30 @@ export async function getUpdates(): Promise<
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
 
-  const db = getSupabase();
-  const [d, ch, p] = await Promise.all([
-    settle(
-      as<PublicDocument[]>(
-        db
-          .from("documents")
-          .select(DOC_COLS)
-          .order("published_at", { ascending: false, nullsFirst: false })
-          .order("id", { ascending: false })
-          .limit(50),
+  try {
+    const db = getSupabase();
+    const [d, ch, p] = await Promise.all([
+      settle(
+        as<PublicDocument[]>(
+          db
+            .from("documents")
+            .select(DOC_COLS)
+            .order("published_at", { ascending: false, nullsFirst: false })
+            .order("id", { ascending: false })
+            .limit(50),
+        ),
       ),
-    ),
-    settle(changes()),
-    settle(as<PublicPost[]>(db.rpc("public_recent_posts"))),
-  ]);
-  if (!d.ok || !ch.ok) return { ok: false };
-  // The RPC arrives in Task 5; until then (or on any RPC error) show no posts.
-  return {
-    ok: true,
-    data: { documents: d.data, changes: ch.data, posts: p.ok ? p.data : [] },
-  };
+      settle(changes()),
+      settle(as<PublicPost[]>(db.rpc("public_recent_posts"))),
+    ]);
+    if (!d.ok || !ch.ok) return { ok: false };
+    // The RPC arrives in Task 5; until then (or on any RPC error) show no posts.
+    return {
+      ok: true,
+      data: { documents: d.data, changes: ch.data, posts: p.ok ? p.data : [] },
+    };
+  } catch (err) {
+    console.error("getUpdates failed", err);
+    return { ok: false };
+  }
 }
