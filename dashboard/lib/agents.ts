@@ -11,7 +11,8 @@ import {
 import type { WorkerRunRow } from "./db-types";
 
 export type HealthStatus = "ok" | "degraded" | "down" | "unknown";
-export type AgentStatus = HealthStatus | "off";
+/** "quota": the last run stopped early only because the free AI limit ran out; the rest wait for the next run. */
+export type AgentStatus = HealthStatus | "off" | "quota";
 
 export const AGENT_KEYS = [
   "health",
@@ -128,6 +129,7 @@ export const STATUS_LABELS: Record<AgentStatus, string> = {
   down: "বন্ধ / ব্যর্থ",
   unknown: "তথ্য নেই",
   off: "বন্ধ করা",
+  quota: "কোটা শেষ — বাকিগুলো পরের রানে",
 };
 
 /** Runs must be newest first. Skipped runs are ignored when judging health. */
@@ -137,7 +139,10 @@ export function agentStatus(runs: WorkerRunRow[], enabled: boolean): { status: A
   const judged = runs.filter((r) => r.status !== "skipped" && r.status !== "running");
   if (judged.length === 0) return pick("unknown");
   if (judged[0].status === "failed") return pick("down");
-  if (judged[0].status === "partial") return pick("degraded");
+  if (judged[0].status === "partial") {
+    const quotaOnly = judged[0].stats?.quota_exhausted === true && (judged[0].errors ?? []).length === 0;
+    return pick(quotaOnly ? "quota" : "degraded");
+  }
   if (judged.slice(0, 3).some((r) => r.status === "failed")) return pick("degraded");
   return pick("ok");
 }

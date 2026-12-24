@@ -38,6 +38,19 @@ describe("agentStatus", () => {
   it("is ok when recent runs succeeded", () => {
     expect(agentStatus([run("success", 5), run("success", 35)], true).status).toBe("ok");
   });
+  it("is quota when the latest run was partial only because the free AI limit ran out", () => {
+    const r = { ...run("partial", 5), stats: { quota_exhausted: true, analyzed: 6 } };
+    expect(agentStatus([r], true)).toEqual({ status: "quota", labelBn: "কোটা শেষ — বাকিগুলো পরের রানে" });
+  });
+  it("stays degraded when a quota-limited run also logged errors", () => {
+    const r = { ...run("partial", 5), stats: { quota_exhausted: true }, errors: ["source x: timeout"] };
+    expect(agentStatus([r], true).status).toBe("degraded");
+  });
+  it("stays degraded when a run was partial for another reason", () => {
+    expect(agentStatus([{ ...run("partial", 5), stats: { quota_exhausted: false } }], true).status).toBe(
+      "degraded",
+    );
+  });
   it("ignores skipped runs when judging", () => {
     expect(agentStatus([run("skipped", 5), run("success", 35)], true).status).toBe("ok");
   });

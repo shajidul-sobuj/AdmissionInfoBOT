@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, CirclePause, CircleX, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleHelp, CirclePause, CircleX, Hourglass, TriangleAlert } from "lucide-react";
 import type { AgentStatus } from "@/lib/agents";
 import { STATUS_LABELS } from "@/lib/agents";
 
@@ -18,6 +18,10 @@ const STYLES: Record<AgentStatus, { cls: string; Icon: typeof CircleCheck }> = {
   unknown: {
     cls: "bg-zinc-100 text-zinc-700 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700",
     Icon: CircleHelp,
+  },
+  quota: {
+    cls: "bg-sky-50 text-sky-800 ring-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:ring-sky-900",
+    Icon: Hourglass,
   },
   off: {
     cls: "bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-600",
