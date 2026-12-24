@@ -1,27 +1,29 @@
-"""Bangla HTML post rendering for Telegram (spec §10)."""
+"""Bangla HTML post rendering for Telegram.
+
+Each kind of news has its own shape (application, admit card, exam schedule, result, circular, ...):
+a headline that states the news, the key dates in a quote box, the official links written out in
+full, optional exam rules, the long summary in a tap-to-expand box, and the channel footer.
+Headlines are built from the extracted event types and dates, not from model prose, so every post of
+one kind reads the same way. Every model-authored string is HTML-escaped; links are http(s) only.
+"""
 
 import re
-from datetime import date
+import unicodedata
+from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from admission_bot.analyze.schema import ExtractedFact
 from admission_bot.db.models import Institution, TimelineEvent
 from admission_bot.edit.safety import _text_is_unsafe
+from admission_bot.registry.loader import OTHER_SLUG
 from admission_bot.text import bn_date, html_escape, to_bn_digits
 
 MAX_TELEGRAM_LEN = 4096
-
-PRIORITY_MARKERS: dict[str, str] = {
-    "urgent": "🔴 জরুরি",
-    "normal": "🟡",
-    "low": "🟢",
-}
-
-SOURCE_LINES: dict[str, str] = {
-    "official": "✅ সূত্র: অফিসিয়াল ওয়েবসাইট",
-    "news": "📰 সূত্র: সংবাদমাধ্যম",
-}
+MAX_DETAIL_LEN = 300
+MAX_URL_LEN = 300  # longer links are dropped rather than swamp the post
+MAX_UNIT_LEN = 60
 
 EVENT_LABELS_BN: dict[str, str] = {
     "application_start": "আবেদন শুরু",
@@ -29,27 +31,39 @@ EVENT_LABELS_BN: dict[str, str] = {
     "registration": "রেজিস্ট্রেশন",
     "admit_card": "প্রবেশপত্র",
     "exam": "ভর্তি পরীক্ষা",
-    "seat_plan": "আসন বিন্যাস",
+    "seat_plan": "আসনবিন্যাস",
     "result": "ফলাফল প্রকাশ",
     "merit_list": "মেধাতালিকা",
     "waiting_list": "অপেক্ষমাণ তালিকা",
     "other": "ভর্তি বিজ্ঞপ্তি",
 }
 
-EVENT_TAGS: dict[str, str] = {
-    "application_start": "#আবেদন",
-    "application_deadline": "#শেষ_তারিখ",
-    "registration": "#রেজিস্ট্রেশন",
-    "admit_card": "#প্রবেশপত্র",
-    "exam": "#ভর্তি_পরীক্ষা",
-    "seat_plan": "#আসন_বিন্যাস",
-    "result": "#ফলাফল",
-    "merit_list": "#মেধাতালিকা",
-    "waiting_list": "#অপেক্ষমাণ",
-    "other": "#ভর্তি_বিজ্ঞপ্তি",
+FACT_EMOJI: dict[str, str] = {
+    "application_start": "⏰",
+    "application_deadline": "⏰",
+    "registration": "⏰",
+    "admit_card": "🪪",
+    "exam": "📝",
+    "seat_plan": "🪑",
+    "result": "📊",
+    "merit_list": "📋",
+    "waiting_list": "📋",
+    "other": "•",
 }
 
-_TAG_CLEAN_RE = re.compile(r"[^A-Za-z0-9_]+")
+APPLICATION_TYPES = frozenset({"application_start", "application_deadline", "registration"})
+NICKNAME_CATEGORIES = frozenset({"public", "engineering"})  # private aliases are name fragments
+
+
+@dataclass(frozen=True)
+class PostLinks:
+    apply: str | None = None
+    admit: str | None = None
+    result: str | None = None
+    notice: str | None = None  # the circular / notice itself
+
+
+# --- small helpers -------------------------------------------------------------------------------
 
 
 def _safe_http_href(url: str | None) -> str | None:
@@ -57,7 +71,11 @@ def _safe_http_href(url: str | None) -> str | None:
     if not url:
         return None
     raw = url.strip()
-    if not raw or any(c == "\\" or c.isspace() or ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F for c in raw):
+    if (
+        not raw
+        or len(raw) > MAX_URL_LEN
+        or any(c == "\\" or c.isspace() or ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F for c in raw)
+    ):
         return None
     try:
         parts = urlsplit(raw)
@@ -95,49 +113,268 @@ def _fit_escaped(raw: str, max_len: int) -> str:
     return html_escape(raw[:lo].rstrip()) + "…"
 
 
-def _slug_hashtag(slug: str) -> str:
-    cleaned = _TAG_CLEAN_RE.sub("_", (slug or "ADMISSION").upper()).strip("_")
-    return f"#{cleaned or 'ADMISSION'}"
+_VOWEL_ENDINGS = set("ািীুূৃেৈোৌঅআইঈউঊঋএঐওঔ")
 
 
-def _format_date_range(start: date | None, end: date | None) -> str:
+def genitive(word: str) -> str:
+    """Bangla possessive: ঢাকা -> ঢাকার, বিশ্ববিদ্যালয় -> বিশ্ববিদ্যালয়ের, M. Pharm. -> M. Pharm.-এর."""
+    w = word.rstrip()
+    if not w:
+        return w
+    last = w[-1]
+    if last in _VOWEL_ENDINGS:
+        return w + "র"
+    if "\u0980" <= last <= "\u09ff":
+        return w + "ের"
+    return w + "-এর"
+
+
+_BANGLA_ONLY_RE = re.compile(r"^[\u0980-\u09ff]{2,10}$")
+
+
+def nickname(inst: Institution) -> str | None:
+    """The one short Bangla nickname (ঢাবি, জাবি, বুয়েট) among the aliases, if exactly one exists."""
+    if inst.category not in NICKNAME_CATEGORIES:
+        return None
+    name = (inst.name_bn or "").strip()
+    found = {
+        a.strip() for a in (inst.aliases or []) if _BANGLA_ONLY_RE.match(a.strip()) and a.strip() != name
+    }
+    return next(iter(found)) if len(found) == 1 else None
+
+
+_AMPM_RE = re.compile(r"(?i)(?<![\d:])(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?(?![a-z])")
+
+
+def _period(hour: int, ap: str) -> str:
+    if ap == "a":
+        return "রাত" if hour == 12 or hour < 4 else "সকাল"
+    h24 = hour % 12 + 12
+    if h24 < 16:
+        return "দুপুর"
+    if h24 < 18:
+        return "বিকাল"
+    return "সন্ধ্যা" if h24 < 19 else "রাত"
+
+
+def bn_time(raw: str) -> str:
+    """'11:00 am' -> 'সকাল ১১:০০টা'; any other digits become Bangla digits."""
+    out = _AMPM_RE.sub(
+        lambda m: f"{_period(int(m[1]), m[3].lower())} {int(m[1])}:{m[2] or '00'}টা", raw.strip()
+    )
+    return to_bn_digits(out)
+
+
+_SESSION_RE = re.compile(r"^\s*([0-9০-৯]{4})\s*[-–]\s*([0-9০-৯]{2})\s*$")
+
+
+def _session_bn(session: str | None) -> str:
+    m = _SESSION_RE.match(session or "")
+    return to_bn_digits(f"{m[1]}-{m[2]}") if m else ""
+
+
+_UNIT_CODE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,3}$")
+
+
+def _unit_phrase(unit: str) -> str:
+    u = unit.strip()
+    return f"{u} ইউনিট" if _UNIT_CODE_RE.match(u) else u
+
+
+def _date_text(start: date | None, end: date | None) -> str:
     if start and end and end != start:
-        return f"{bn_date(start)} – {bn_date(end)}"
-    if start:
-        return bn_date(start)
-    return ""
+        return f"{bn_date(start)} থেকে {bn_date(end)}"
+    return bn_date(start) if start else (bn_date(end) if end else "")
 
 
-def _format_fact_line(fact: ExtractedFact, post_unit: str, label_cap: int | None = None) -> str:
-    label_raw = fact.display_bn.strip() or EVENT_LABELS_BN.get(fact.event_type, "তথ্য")
-    if fact.unit.strip() and fact.unit.strip() != post_unit.strip():
-        label_raw = f"[{fact.unit.strip()}] {label_raw}"
-    label = _fit_escaped(label_raw, label_cap) if label_cap is not None else html_escape(label_raw)
-    date_str = _format_date_range(fact.date, fact.end_date)
-    time_raw = (fact.time_text or "").strip()
-    time_part = f" ({html_escape(time_raw)})" if time_raw else ""
-    if date_str:
-        return f"• {label}: <b>{date_str}</b>{time_part}"
-    return f"• {label}{time_part}"
+def _safe_time(raw: str | None) -> str:
+    t = (raw or "").strip()
+    return "" if not t or _text_is_unsafe(t) else bn_time(t)
 
 
-def _build_tags(institution: Institution, kind: str, facts: list[ExtractedFact]) -> str:
-    tags = [_slug_hashtag(institution.slug)]
-    for fact in facts:
-        tag = EVENT_TAGS.get(fact.event_type, "#ভর্তি_বিজ্ঞপ্তি")
-        if tag not in tags:
-            tags.append(tag)
-    if kind == "date_change" and "#তারিখ_পরিবর্তন" not in tags:
-        tags.append("#তারিখ_পরিবর্তন")
-    elif kind == "correction" and "#সংশোধনী" not in tags:
-        tags.append("#সংশোধনী")
-    if len(tags) == 1:
-        tags.append("#ভর্তি_বিজ্ঞপ্তি")
-    return " ".join(tags)
+def _when(start: date | None, end: date | None, time_raw: str | None) -> str:
+    """'২ জানুয়ারি ২০২৭, সকাল ১১:০০টা' (escaped)."""
+    parts = [p for p in (_date_text(start, end), html_escape(_safe_time(time_raw))) if p]
+    return ", ".join(parts)
 
 
-def _join_blocks(blocks: list[str]) -> str:
+def _subject(inst: Institution, *, possessive: bool) -> str:
+    name = (inst.name_bn or "").strip()
+    nick = nickname(inst)
+    base = genitive(name) if possessive else name
+    return html_escape(f"{base} ({nick})" if nick else base)
+
+
+def _join(blocks: list[str]) -> str:
     return "\n\n".join(b for b in blocks if b)
+
+
+def _quote(lines: list[str]) -> str:
+    return f"<blockquote>{chr(10).join(lines)}</blockquote>" if lines else ""
+
+
+def _link_line(label: str, url: str | None, seen: set[str]) -> str:
+    href = _safe_http_href(url)
+    if not href or href in seen:
+        return ""
+    seen.add(href)
+    return f'{label}: <a href="{href}">{href}</a>'
+
+
+def channel_footer(name: str, url: str | None) -> str:
+    """'🎓 <a href=...>Admission Info Lagbe</a>' (plain text without a valid link, empty without a name)."""
+    label = html_escape((name or "").strip())
+    if not label:
+        return ""
+    href = _safe_http_href(url)
+    return f'🎓 <a href="{href}">{label}</a>' if href else f"🎓 {label}"
+
+
+# --- posts ---------------------------------------------------------------------------------------
+
+
+def _shape(facts: list[ExtractedFact]) -> str:
+    types = {f.event_type for f in facts} - {"other"}
+    if not types:
+        return "title"
+    if types <= APPLICATION_TYPES:
+        return "application"
+    if len(types) == 1:
+        return next(iter(types))
+    return "circular"
+
+
+def _first(facts: list[ExtractedFact], types: set[str] | frozenset[str]) -> ExtractedFact | None:
+    dated = sorted((f for f in facts if f.event_type in types), key=lambda f: f.date or date.max)
+    return dated[0] if dated else None
+
+
+def _headline_phrase(shape: str, facts: list[ExtractedFact], today: date) -> tuple[str, bool, bool]:
+    """(phrase after the subject, deadline-today warning, whether the phrase states the date)."""
+    if shape == "application":
+        deadline = _first(facts, {"application_deadline"})
+        start = _first(facts, {"application_start", "registration"})
+        if deadline and deadline.date == today:
+            return "আজই আবেদনের শেষ দিন!", True, True
+        closes = (deadline.date if deadline else None) or (start.end_date if start else None)
+        if closes and closes < today:
+            return "আবেদনের সময় শেষ হয়েছে।", False, False
+        if start and start.date:
+            word = "রেজিস্ট্রেশন" if start.event_type == "registration" else "ভর্তি আবেদন"
+            if start.date > today:
+                return f"{word} শুরু হবে {bn_date(start.date)}।", False, True
+            return f"{word} শুরু হয়েছে।", False, start.date == today
+        if deadline and deadline.date and not start:
+            return f"আবেদনের শেষ তারিখ {bn_date(deadline.date)}।", False, True
+        return "ভর্তি আবেদনের সময়সূচি প্রকাশিত।", False, False
+    if shape == "admit_card":
+        f = _first(facts, {"admit_card"})
+        if f and f.date and f.date > today:
+            return f"প্রবেশপত্র ডাউনলোড শুরু হবে {bn_date(f.date)} থেকে।", False, True
+        return "প্রবেশপত্র ডাউনলোড শুরু হয়েছে।", False, bool(f and f.date == today)
+    if shape == "exam":
+        exams = [f for f in facts if f.event_type == "exam"]
+        if len(exams) == 1 and exams[0].date:
+            d = exams[0].date
+            if d >= today:
+                return f"ভর্তি পরীক্ষা অনুষ্ঠিত হবে {bn_date(d)}।", False, True
+            return "ভর্তি পরীক্ষা অনুষ্ঠিত হয়েছে।", False, False
+        return "ভর্তি পরীক্ষার সময়সূচি প্রকাশিত!", False, False
+    if shape == "result":
+        f = _first(facts, {"result"})
+        if f and f.date and f.date > today:
+            return f"ভর্তি পরীক্ষার ফলাফল প্রকাশিত হবে {bn_date(f.date)}।", False, True
+        return "ভর্তি পরীক্ষার ফলাফল প্রকাশিত!", False, bool(f and f.date == today)
+    phrase = {
+        "seat_plan": "ভর্তি পরীক্ষার আসনবিন্যাস প্রকাশিত হয়েছে।",
+        "merit_list": "মেধাতালিকা প্রকাশিত হয়েছে।",
+        "waiting_list": "অপেক্ষমাণ তালিকা প্রকাশিত হয়েছে।",
+    }.get(shape, "ভর্তি বিজ্ঞপ্তি প্রকাশিত।")
+    return phrase, False, len(facts) == 1 and facts[0].date == today
+
+
+def _fact_label(f: ExtractedFact) -> str:
+    raw = (f.display_bn or "").strip()
+    return raw if raw and not _text_is_unsafe(raw) else EVENT_LABELS_BN.get(f.event_type, "তথ্য")
+
+
+def _box_lines(shape: str, facts: list[ExtractedFact], post_unit: str, headline_has_date: bool) -> list[str]:
+    one_plain = len(facts) == 1 and not facts[0].end_date and not _safe_time(facts[0].time_text)
+    if one_plain and (headline_has_date or not facts[0].date):
+        return []  # the headline already says it
+    lines: list[str] = []
+    rest = facts
+    app = [f for f in facts if f.event_type in APPLICATION_TYPES]
+    if app:
+        start = _first(app, {"application_start", "registration"})
+        deadline = _first(app, {"application_deadline"})
+        s = start.date if start else None
+        e = (deadline.date if deadline else None) or (start.end_date if start else None)
+        if s and e and s != e:
+            lines.append(f"⏰ আবেদনের সময়সীমা: {bn_date(s)} থেকে {bn_date(e)} পর্যন্ত।")
+        elif s:
+            lines.append(f"⏰ আবেদন শুরু: {bn_date(s)}")
+        elif e:
+            lines.append(f"⏰ আবেদনের শেষ তারিখ: {bn_date(e)}")
+        rest = [f for f in facts if f.event_type not in APPLICATION_TYPES]
+    schedule = shape == "exam" and len(rest) > 1
+    for f in rest:
+        when = _when(f.date, f.end_date, f.time_text)
+        unit = f.unit.strip()
+        if schedule:
+            label = html_escape(_unit_phrase(unit) if unit else _fact_label(f))
+            lines.append(f"• {label}: {when}" if when else f"• {label}")
+            continue
+        label = _fact_label(f)
+        if unit and unit != post_unit.strip():
+            label = f"{label} ({_unit_phrase(unit)})"
+        emoji = FACT_EMOJI.get(f.event_type, "•")
+        lines.append(f"{emoji} {html_escape(label)}: {when}" if when else f"{emoji} {html_escape(label)}")
+    return lines
+
+
+def _detail_lines(details: list[tuple[str, str]] | None) -> str:
+    out: list[str] = []
+    for label, text in details or []:
+        t = (text or "").strip()
+        if not t or _text_is_unsafe(t):
+            continue
+        body = _fit_escaped(t, MAX_DETAIL_LEN)
+        out.append(f"{label}:\n{body}" if "<u>" in label else f"{label}: {body}")
+    return "\n".join(out)
+
+
+def _links_block(shape: str, links: PostLinks, fallback_notice: str | None) -> str:
+    items = {
+        "apply": ("🖇 আবেদন লিংক", links.apply),
+        "admit": ("🪪 প্রবেশপত্র ডাউনলোড", links.admit),
+        "result": ("🔗 ফলাফল দেখুন", links.result),
+    }
+    first = {"admit_card": "admit", "result": "result", "merit_list": "result", "waiting_list": "result"}
+    order = [first.get(shape, "apply")] + [k for k in ("apply", "admit", "result") if k != first.get(shape)]
+    seen: set[str] = set()
+    lines = [_link_line(*items[k], seen) for k in order]
+    notice_href = _safe_http_href(links.notice or fallback_notice)
+    if notice_href and notice_href not in seen:
+        lines.append(f'• বিস্তারিত: <a href="{notice_href}">ভর্তি বিজ্ঞপ্তি</a>')
+    return "\n".join(line for line in lines if line)
+
+
+def _title_headline(inst: Institution, title: str) -> str:
+    """Model title as headline, without repeating the institution name it often starts with."""
+    if inst.slug == OTHER_SLUG:
+        return _fit_escaped(title, 300)
+    name = unicodedata.normalize("NFC", (inst.name_bn or "").strip())
+    title = unicodedata.normalize("NFC", title)  # য় may be one code point or য + nukta
+    if name and title.startswith(genitive(name)):
+        rest = title[len(genitive(name)) :].strip()
+        if rest:
+            return f"{_subject(inst, possessive=True)} {_fit_escaped(rest, 300)}"
+    if name and title.startswith(name):
+        rest = title[len(name) :].lstrip(" :—–-,|").strip()
+        if rest:
+            title = rest
+    return f"{_subject(inst, possessive=False)}: {_fit_escaped(title, 300)}"
 
 
 def render_post(
@@ -152,174 +389,158 @@ def render_post(
     priority: str,
     old_new: tuple[str, str] | None = None,
     summary_bn: str | None = None,
+    today: date | None = None,
+    session: str | None = None,
+    links: PostLinks | None = None,
+    details: list[tuple[str, str]] | None = None,
+    footer: str = "",
 ) -> str:
-    """Render a Bangla HTML Telegram post guaranteed <= 4096 characters."""
-    marker = PRIORITY_MARKERS.get(priority, PRIORITY_MARKERS["normal"])
-    inst_raw = institution.name_bn.strip()
-    unit_raw = unit.strip()
-    header_title_raw = f"{inst_raw} — {unit_raw}" if unit_raw else inst_raw
+    """Render a Bangla HTML Telegram post guaranteed <= 4096 characters.
+
+    `link` is the fallback notice link; `details` are (trusted HTML label, model text) pairs.
+    `tier_label` and `priority` are kept for callers; the new format shows neither.
+    """
+    today = today or date.today()
+    links = links or PostLinks()
+    shape = _shape(facts)
+    unit_raw = unit.strip()[:MAX_UNIT_LEN]
+    session_bn = _session_bn(session)
+
+    warn = shows_date = False
+    if institution.slug == OTHER_SLUG:
+        shape = "title"  # no institution name to build a headline around
     if kind == "date_change":
-        header_title_raw = f"তারিখ পরিবর্তন | {header_title_raw}"
-    elif kind == "correction":
-        header_title_raw = f"সংশোধনী | {header_title_raw}"
-    header = f"{marker} <b>{html_escape(header_title_raw)}</b>"
+        label = EVENT_LABELS_BN.get(facts[0].event_type, "ভর্তি কার্যক্রম") if facts else "ভর্তি কার্যক্রম"
+        phrase = f"{genitive(label)} তারিখ পরিবর্তন করা হয়েছে।"
+    elif shape == "title":
+        phrase = ""
+    else:
+        phrase, warn, shows_date = _headline_phrase(shape, facts, today)
 
-    title_raw = title_bn.strip()
-    title_block = html_escape(title_raw) if title_raw else ""
+    if shape == "title" and kind != "date_change":
+        headline_text = _title_headline(institution, (title_bn or "").strip() or "ভর্তি বিজ্ঞপ্তি")
+    else:
+        parts = [_subject(institution, possessive=True)]
+        if session_bn:
+            parts.append(f"{session_bn} শিক্ষাবর্ষের")
+        if unit_raw:
+            parts.append(html_escape(genitive(_unit_phrase(unit_raw))))
+        parts.append(phrase)
+        headline_text = " ".join(parts)
+    if kind == "correction":
+        headline_text = f"সংশোধনী: {headline_text}"
+    headline = f"{'⚠️' if warn else '📌'} <b>{headline_text}</b>"
 
-    change_block = ""
-    if old_new is not None:
-        old_val, new_val = old_new
-        change_block = f"📅 পুরনো → নতুন: {html_escape(old_val)} → {html_escape(new_val)}"
-
+    if kind == "date_change" and old_new is not None:
+        box = _quote([f"আগে: {html_escape(old_new[0])}", f"এখন: {html_escape(old_new[1])}"])
+    else:
+        box = _quote(_box_lines(shape, facts, unit_raw, shows_date))
+    detail_block = _detail_lines(details)
+    links_block = _links_block(shape, links, link)
     summary_raw = (summary_bn or "").strip()
-    summary_block = html_escape(summary_raw) if summary_raw else ""
 
-    fact_lines = [_format_fact_line(f, unit_raw) for f in facts]
-    facts_block = "\n".join(fact_lines)
+    def summary_block(text: str) -> str:
+        return f"<blockquote expandable>📄 বিস্তারিত\n{text}</blockquote>" if text else ""
 
-    footer_lines: list[str] = []
-    safe_href = _safe_http_href(link)
-    if safe_href:
-        footer_lines.append(f'🔗 <a href="{safe_href}">বিস্তারিত / লিংক</a>')
-    footer_lines.append(SOURCE_LINES.get(tier_label, SOURCE_LINES["news"]))
-    footer_lines.append(_build_tags(institution, kind, facts))
-    footer_block = "\n".join(footer_lines)
+    def assemble(smr: str, dtl: str = detail_block, bx: str = box) -> str:
+        return _join([headline, bx, dtl, summary_block(smr), links_block, footer])
 
-    def assemble(
-        hdr: str = header,
-        ttl: str = title_block,
-        chg: str = change_block,
-        smr: str = summary_block,
-        fcts: str = facts_block,
-        ftr: str = footer_block,
-    ) -> str:
-        return _join_blocks([hdr, ttl, chg, smr, fcts, ftr])
-
-    out = assemble()
+    out = assemble(html_escape(summary_raw))
     if len(out) <= MAX_TELEGRAM_LEN:
         return out
-
-    # Step 1: truncate summary first (preferred per spec).
-    if summary_raw:
-        base_len = len(assemble(smr=""))
-        # Reserve 2 chars for "\n\n" separator if summary will be non-empty.
-        budget = MAX_TELEGRAM_LEN - base_len - (2 if base_len else 0)
-        summary_block = _fit_escaped(summary_raw, budget) if budget >= 2 else ""
-        out = assemble(smr=summary_block)
+    if summary_raw:  # 1) shorten the summary
+        wrapper = len(summary_block("x")) - 1
+        budget = MAX_TELEGRAM_LEN - len(assemble("")) - 2 - wrapper
+        out = assemble(_fit_escaped(summary_raw, budget) if budget >= 20 else "")
         if len(out) <= MAX_TELEGRAM_LEN:
             return out
-
-    # Step 2: truncate title if it is unusually long.
-    if title_raw:
-        base_without_title = len(assemble(ttl="", smr=summary_block))
-        title_budget = max(0, MAX_TELEGRAM_LEN - base_without_title - 2)
-        if len(title_block) > min(title_budget, 300):
-            title_block = _fit_escaped(title_raw, min(title_budget, 300))
-            out = assemble(ttl=title_block, smr=summary_block)
-            if len(out) <= MAX_TELEGRAM_LEN:
-                return out
-
-    # Step 3: trim trailing fact lines safely.
-    if fact_lines:
-        kept: list[str] = []
-        base_no_facts = len(assemble(ttl=title_block, smr=summary_block, fcts=""))
-        facts_budget = MAX_TELEGRAM_LEN - base_no_facts - 2
-        ellipsis_line = "• …"
-        for idx, line in enumerate(fact_lines):
-            remaining = len(fact_lines) - idx - 1
-            candidate = kept + [line] + ([ellipsis_line] if remaining > 0 else [])
-            if len("\n".join(candidate)) <= facts_budget:
-                kept.append(line)
-            else:
-                if kept or facts_budget >= len(ellipsis_line):
-                    kept.append(ellipsis_line)
-                break
-        facts_block = "\n".join(kept)
-        out = assemble(ttl=title_block, smr=summary_block, fcts=facts_block)
-        if len(out) <= MAX_TELEGRAM_LEN:
-            return out
-
-    # Step 4: final safeguard on header/change/title so HTML tags are never broken.
-    fixed_footer = len(footer_block)
-    remaining_budget = max(0, MAX_TELEGRAM_LEN - fixed_footer - 4)
-    header = f"{marker} <b>{_fit_escaped(header_title_raw, max(10, remaining_budget - len(marker) - 8))}</b>"
-    return assemble(hdr=header, ttl="", chg="", smr="", fcts="")
+    out = assemble("", dtl="")  # 2) drop the summary and rules
+    if len(out) <= MAX_TELEGRAM_LEN:
+        return out
+    return _join([headline, links_block, footer])  # 3) bare essentials (all short by construction)
 
 
-def render_digest(items: list[tuple[Institution, str]], today: date) -> str:
-    """Render an evening daily digest of low-priority items (HTML, <= 4096 chars)."""
-    header = f"🟢 <b>দৈনিক ভর্তি সারসংক্ষেপ — {bn_date(today)}</b>"
-    footer = "#ডাইজেস্ট #ভর্তি_সংবাদ"
-    overhead = len(header) + len(footer) + 4  # two "\n\n" separators
-    body_budget = MAX_TELEGRAM_LEN - overhead
+# --- reminders and digest ------------------------------------------------------------------------
 
+REMINDER_PHRASES: dict[str, str] = {
+    "application_start": "ভর্তি আবেদন শুরু",
+    "registration": "রেজিস্ট্রেশন শুরু",
+    "application_deadline": "আবেদনের শেষ দিন",
+    "admit_card": "প্রবেশপত্র ডাউনলোড শুরু",
+    "exam": "ভর্তি পরীক্ষা",
+    "seat_plan": "আসনবিন্যাস প্রকাশ",
+    "result": "ফলাফল প্রকাশ",
+    "merit_list": "মেধাতালিকা প্রকাশ",
+    "waiting_list": "অপেক্ষমাণ তালিকা প্রকাশ",
+}
+
+
+def _reminder_link(event_type: str, links: PostLinks, inst: Institution) -> str:
+    """`links` must already be limited to official/portal hosts by the caller."""
+    if event_type in APPLICATION_TYPES and _safe_http_href(links.apply):
+        return _link_line("🖇 আবেদন লিংক", links.apply, set())
+    if event_type == "admit_card" and _safe_http_href(links.admit):
+        return _link_line("🪪 প্রবেশপত্র ডাউনলোড", links.admit, set())
+    if event_type in ("result", "merit_list", "waiting_list") and _safe_http_href(links.result):
+        return _link_line("🔗 ফলাফল দেখুন", links.result, set())
+    return _link_line("🌐 অফিসিয়াল ওয়েবসাইট", inst.official_url, set())
+
+
+def render_reminder(
+    event: TimelineEvent,
+    institution: Institution,
+    *,
+    today: date | None = None,
+    links: PostLinks | None = None,
+    unit: str = "",
+    footer: str = "",
+) -> str:
+    """Render the day-before / same-day reminder for a verified timeline event (HTML, <= 4096 chars)."""
+    today = today or date.today()
+    subject = _subject(institution, possessive=True)
+    unit_raw = unit.strip()[:MAX_UNIT_LEN]
+    if unit_raw:
+        subject = f"{subject} {html_escape(genitive(_unit_phrase(unit_raw)))}"
+    if event.event_type == "application_deadline" and event.date == today:
+        headline = f"⚠️ <b>আজই {subject} আবেদনের শেষ দিন!</b>"
+    else:
+        if event.date == today:
+            when = "আজ"
+        elif event.date == today + timedelta(days=1):
+            when = "আগামীকাল"
+        else:
+            when = bn_date(event.date) if event.date else ""
+        phrase = REMINDER_PHRASES.get(event.event_type, "ভর্তি কার্যক্রম")
+        headline = f"⏰ <b>মনে করিয়ে দিচ্ছি: {' '.join(p for p in (when, subject, phrase) if p)}।</b>"
+
+    raw_label = (event.display_bn or "").strip()
+    label = (
+        raw_label
+        if raw_label and not _text_is_unsafe(raw_label)
+        else EVENT_LABELS_BN.get(event.event_type, "ভর্তি কার্যক্রম")
+    )
+    when_text = _when(event.date, event.end_date, event.time_text)
+    emoji = FACT_EMOJI.get(event.event_type, "•")
+    label_esc = _fit_escaped(label, 200)
+    box = _quote([f"{emoji} {label_esc}: {when_text}" if when_text else f"{emoji} {label_esc}"])
+    return _join([headline, box, _reminder_link(event.event_type, links or PostLinks(), institution), footer])
+
+
+def render_digest(items: list[tuple[Institution, str]], today: date, *, footer: str = "") -> str:
+    """Render the evening digest of low-priority items (HTML, <= 4096 chars)."""
+    header = f"🗞 <b>আজকের ভর্তি আপডেট — {bn_date(today)}</b>"
+    budget = MAX_TELEGRAM_LEN - len(header) - len(footer) - 4
     lines: list[str] = []
     used = 0
-    for idx, (inst, raw_summary) in enumerate(items, start=1):
-        remaining_after = len(items) - idx
-        more_note = f"\n… আরও {to_bn_digits(remaining_after)}টি বিজ্ঞপ্তি" if remaining_after > 0 else ""
-        clean_summary = " ".join((raw_summary or "").split())
-        prefix = f"{to_bn_digits(idx)}. <b>{html_escape(inst.name_bn.strip())}</b>"
-        sep = "\n" if lines else ""
-        line = f"{prefix} — {html_escape(clean_summary)}" if clean_summary else prefix
-        needed = len(sep) + len(line) + len(more_note)
-        if used + needed <= body_budget:
-            lines.append(line)
-            used += len(sep) + len(line)
-            continue
-        # If first item itself is too long, fit its summary cleanly.
-        if not lines and clean_summary:
-            avail = body_budget - len(prefix) - 3 - len(more_note)
-            if avail >= 2:
-                fitted = f"{prefix} — {_fit_escaped(clean_summary, avail)}"
-                lines.append(fitted)
-                used = len(fitted)
-                if remaining_after > 0:
-                    lines.append(more_note.lstrip("\n"))
-                break
-        skipped = len(items) - idx + 1
-        lines.append(f"… আরও {to_bn_digits(skipped)}টি বিজ্ঞপ্তি")
-        break
-
-    return _join_blocks([header, "\n".join(lines), footer])
-
-
-def render_reminder(event: TimelineEvent, institution: Institution) -> str:
-    """Render a 24-hour reminder post for a verified timeline event (HTML, <= 4096 chars)."""
-    inst_name = html_escape(institution.name_bn.strip())
-    header = f"⏰ <b>রিমাইন্ডার | {inst_name}</b>"
-
-    raw_display = (event.display_bn or "").strip()
-    if not raw_display or _text_is_unsafe(raw_display):
-        label_raw = EVENT_LABELS_BN.get(event.event_type, "ভর্তি কার্যক্রম")
-    else:
-        label_raw = raw_display
-    date_str = _format_date_range(event.date, event.end_date)
-    raw_time = (event.time_text or "").strip()
-    time_raw = "" if _text_is_unsafe(raw_time) else raw_time
-
-    footer_lines: list[str] = []
-    safe_href = _safe_http_href(institution.official_url)
-    if safe_href:
-        footer_lines.append(f'🔗 <a href="{safe_href}">অফিসিয়াল ওয়েবসাইট</a>')
-    event_tag = EVENT_TAGS.get(event.event_type, "#ভর্তি_বিজ্ঞপ্তি")
-    footer_lines.append(f"{_slug_hashtag(institution.slug)} {event_tag} #রিমাইন্ডার")
-    footer = "\n".join(footer_lines)
-
-    def make_detail(lbl: str, tm: str) -> str:
-        t_part = f" ({tm})" if tm else ""
-        if date_str:
-            return f"📅 {lbl}: <b>{date_str}</b>{t_part}"
-        return f"📅 {lbl}{t_part}"
-
-    detail = make_detail(html_escape(label_raw), html_escape(time_raw))
-    out = _join_blocks([header, detail, footer])
-    if len(out) <= MAX_TELEGRAM_LEN:
-        return out
-
-    budget = max(0, MAX_TELEGRAM_LEN - len(header) - len(footer) - len(date_str) - 20)
-    time_esc = _fit_escaped(time_raw, min(len(html_escape(time_raw)), 80)) if time_raw else ""
-    label_budget = max(1, budget - len(time_esc) - (3 if time_esc else 0))
-    detail = make_detail(_fit_escaped(label_raw, label_budget), time_esc)
-    return _join_blocks([header, detail, footer])
+    for idx, (inst, raw_summary) in enumerate(items):
+        summary = " ".join((raw_summary or "").split())
+        name = f"📌 <b>{html_escape(inst.name_bn.strip())}</b>"
+        line = f"{name} — {_fit_escaped(summary, 300)}" if summary else name
+        more = f"\n… আরও {to_bn_digits(len(items) - idx)}টি বিজ্ঞপ্তি"
+        reserve = len(more) if idx < len(items) - 1 else 0
+        if used + len(line) + 1 + reserve > budget:
+            lines.append(more.strip())
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return _join([header, "\n".join(lines), footer])

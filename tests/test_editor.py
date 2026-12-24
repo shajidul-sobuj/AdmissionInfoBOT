@@ -283,7 +283,7 @@ def test_newer_official_date_supersedes_and_posts_date_change(world, settings):
     posts = world.scalars(select(Post).order_by(Post.id)).all()
     assert len(posts) == 2
     assert posts[1].kind == "date_change" and posts[1].status == "scheduled"
-    assert "পুরনো → নতুন" in posts[1].text
+    assert "আগে:" in posts[1].text and "এখন:" in posts[1].text
     assert "১ ফেব্রুয়ারি ২০২৭" in posts[1].text and "১০ ফেব্রুয়ারি ২০২৭" in posts[1].text
     # Old doc kept in corroboration table.
     assert world.get(EventDocument, (ev.id, d1.id)) is not None
@@ -947,8 +947,11 @@ def test_multi_instance_merit_lists_create_two_events_no_date_change(world, sett
             title_bn="১ম মেধাতালিকা প্রকাশ",
             facts=[
                 ExtractedFact(
-                    event_type="merit_list", unit="Ka", date=date(2027, 1, 10),
-                    evidence="1st merit list 10 January 2027", display_bn="১ম মেধাতালিকা",
+                    event_type="merit_list",
+                    unit="Ka",
+                    date=date(2027, 1, 10),
+                    evidence="1st merit list 10 January 2027",
+                    display_bn="১ম মেধাতালিকা",
                 )
             ],
         ),
@@ -962,8 +965,11 @@ def test_multi_instance_merit_lists_create_two_events_no_date_change(world, sett
             title_bn="২য় মেধাতালিকা প্রকাশ",
             facts=[
                 ExtractedFact(
-                    event_type="merit_list", unit="Ka", date=date(2027, 1, 20),
-                    evidence="2nd merit list 20 January 2027", display_bn="২য় মেধাতালিকা",
+                    event_type="merit_list",
+                    unit="Ka",
+                    date=date(2027, 1, 20),
+                    evidence="2nd merit list 20 January 2027",
+                    display_bn="২য় মেধাতালিকা",
                 )
             ],
         ),
@@ -988,8 +994,11 @@ def test_date_change_from_t2_originated_event_goes_to_date_change_review(world, 
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="Ka", date=date(2027, 2, 1),
-                    evidence="Exam 1 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="Ka",
+                    date=date(2027, 2, 1),
+                    evidence="Exam 1 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ],
             links=Links(),
@@ -1006,8 +1015,11 @@ def test_date_change_from_t2_originated_event_goes_to_date_change_review(world, 
         make_result(
             facts=[
                 ExtractedFact(
-                    event_type="exam", unit="Ka", date=date(2027, 2, 10),
-                    evidence="Exam 10 February 2027", display_bn="ভর্তি পরীক্ষা",
+                    event_type="exam",
+                    unit="Ka",
+                    date=date(2027, 2, 10),
+                    evidence="Exam 10 February 2027",
+                    display_bn="ভর্তি পরীক্ষা",
                 )
             ],
             links=Links(),
@@ -1070,3 +1082,35 @@ def test_two_dates_in_prose_are_not_a_phone_number():
         "হেল্পলাইন ২৪/৭ খোলা",
     ):
         assert not _text_is_unsafe(text), text
+
+
+def test_post_details_leave_out_eligibility():
+    from admission_bot.analyze.schema import ExtractionResult
+    from admission_bot.edit.editor import _post_details
+
+    r = ExtractionResult(
+        is_admission_notice=True, title_bn="t", summary_bn="s", confidence=0.9,
+        fee_bn="৮০০ টাকা", eligibility_bn="মূল সনদ আনতে হবে", exam_pattern_bn="১০০ MCQ",
+    )  # fmt: skip
+    labels = [label for label, _ in _post_details(r)]
+    assert labels == ["🔎 <u>ভর্তি পরীক্ষার নিয়ম ও মানবণ্টন</u>", "💳 আবেদন ফি"]
+
+
+def test_trusted_url_keeps_official_and_portal_links_only():
+    from admission_bot.db.models import Institution
+    from admission_bot.edit.editor import _trusted_url
+
+    du = Institution(
+        slug="du",
+        name_bn="ঢাকা বিশ্ববিদ্যালয়",
+        name_en="DU",
+        category="public",
+        official_url="https://www.du.ac.bd",
+        confirm_hosts=["admission.eis.du.ac.bd"],
+    )
+    assert _trusted_url("https://admission.du.ac.bd/x", du)
+    assert _trusted_url("https://dgme.teletalk.com.bd/mbbs", du)
+    assert _trusted_url("https://dgme.gov.bd/n", None)
+    bad_urls = ["https://evilgov.bd/x", "https://x.gov.bd.evil.com/", "ftp://du.ac.bd/x", "http://[x", ""]
+    for bad in [*bad_urls, None, "https://du-ac-bd.com/"]:
+        assert _trusted_url(bad, du) is None

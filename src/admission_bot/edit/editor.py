@@ -3,10 +3,12 @@
 import logging
 from datetime import UTC, date, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from admission_bot.analyze.analyst import is_official_host
 from admission_bot.analyze.schema import ExtractedFact, ExtractionResult
 from admission_bot.config import Settings
 from admission_bot.db.models import (
@@ -23,7 +25,7 @@ from admission_bot.db.models import (
     TimelineEvent,
     Unit,
 )
-from admission_bot.edit.compose import render_post
+from admission_bot.edit.compose import PostLinks, channel_footer, render_post
 from admission_bot.edit.priority import Priority, priority_for
 from admission_bot.edit.safety import _text_is_unsafe
 from admission_bot.registry.loader import OTHER_SLUG
@@ -42,9 +44,7 @@ _LINK_FIELDS = (
     ("admit", "admit_url"),
     ("result", "result_url"),
 )
-SINGLE_INSTANCE_EVENT_TYPES = frozenset(
-    {"application_start", "application_deadline", "admit_card", "exam"}
-)
+SINGLE_INSTANCE_EVENT_TYPES = frozenset({"application_start", "application_deadline", "admit_card", "exam"})
 
 
 def _has_unsafe_text(result: ExtractionResult) -> bool:
@@ -167,15 +167,41 @@ def _priority_for_facts(facts: list[ExtractedFact], inst: Institution, today: da
     return min(prios, key=lambda p: _PRIORITY_RANK[p])
 
 
-def _best_link(result: ExtractionResult, doc: Document) -> str | None:
-    return (
-        result.links.apply
-        or result.links.admit
-        or result.links.result
-        or result.links.official
-        or result.official_notice_url
-        or (doc.url if doc.tier == 1 else None)
+_PORTAL_SUFFIXES = (".teletalk.com.bd", ".gov.bd")  # shared government application/result portals
+
+
+def _trusted_url(url: str | None, inst: Institution | None) -> str | None:
+    """A model-extracted link is shown only on the institution's own site or a government portal."""
+    if not url:
+        return None
+    try:
+        parts = urlsplit(url.strip())
+        host = (parts.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https") or not host:
+        return None
+    if is_official_host(url, inst) or any(host.endswith(s) for s in _PORTAL_SUFFIXES):
+        return url.strip()
+    return None
+
+
+def _post_links(result: ExtractionResult, doc: Document, inst: Institution | None) -> PostLinks:
+    notice = _trusted_url(result.official_notice_url, inst) or (doc.url if doc.tier == 1 else None)
+    return PostLinks(
+        apply=_trusted_url(result.links.apply, inst),
+        admit=_trusted_url(result.links.admit, inst),
+        result=_trusted_url(result.links.result, inst),
+        notice=notice or _trusted_url(result.links.official, inst),
     )
+
+
+def _post_details(result: ExtractionResult) -> list[tuple[str, str]]:
+    pairs = [
+        ("🔎 <u>ভর্তি পরীক্ষার নিয়ম ও মানবণ্টন</u>", result.exam_pattern_bn),
+        ("💳 আবেদন ফি", result.fee_bn),
+    ]  # eligibility is left out: model text there is long and often not eligibility at all
+    return [(label, text.strip()) for label, text in pairs if text and text.strip()]
 
 
 def _common_unit(facts: list[ExtractedFact]) -> str:
@@ -662,7 +688,9 @@ def _edit_one(
     )
 
     tier_label = "official" if (doc.tier == 1 or ex.confirmed_official) else "news"
-    link = _best_link(result, doc)
+    post_links = _post_links(result, doc, inst)
+    footer = channel_footer(settings.channel_name, settings.channel_link)
+    post_session = result.session or (cycle.session if cycle is not None else None)
     unsafe_text = _has_unsafe_text(result)
     has_verified_fact = bool(result.facts) and not (ex.evidence_problems or [])
     t2_confirmed = doc.tier != 1 and bool(ex.confirmed_official)
@@ -687,14 +715,18 @@ def _edit_one(
                 body = render_post(
                     "date_change",
                     institution=inst,
-                    unit=_common_unit(facts_for_post),
+                    unit=_common_unit([fact]),
                     title_bn=result.title_bn,
-                    facts=facts_for_post,
-                    link=link,
+                    facts=[fact],  # the headline names the event whose date changed
+                    link=None,
                     tier_label=tier_label,
                     priority=prio,
                     old_new=(old_str, new_str),
                     summary_bn=post_summary,
+                    today=today,
+                    session=post_session,
+                    links=post_links,
+                    footer=footer,
                 )
                 if auto_date_change:
                     session.add(
@@ -742,10 +774,15 @@ def _edit_one(
                 unit=_common_unit(result.facts),
                 title_bn=result.title_bn,
                 facts=result.facts,
-                link=link,
+                link=None,
                 tier_label=tier_label,
                 priority=prio,
                 summary_bn=None if (auto_ok and t2_confirmed) else result.summary_bn,
+                today=today,
+                session=post_session,
+                links=post_links,
+                details=[] if auto_ok else _post_details(result),  # unchecked text: admin-reviewed posts only
+                footer=footer,
             )
             primary_ev = new_or_upgraded[0][0] if new_or_upgraded else None
             if auto_ok:
