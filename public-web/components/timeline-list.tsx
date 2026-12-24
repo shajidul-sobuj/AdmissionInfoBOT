@@ -29,7 +29,7 @@ export function TimelineRowItem({ row, today, showDays }: { row: TimelineRow; to
   const d = formatDayBn(event.date!);
   const end = event.end_date && event.end_date !== event.date ? formatDayBn(event.end_date) : null;
   const left =
-    showDays && today && (status === "running" || status === "last_day")
+    showDays && today && (status === "running" || status === "last_day" || event.event_type === "application_deadline")
       ? daysUntil(event.end_date ?? event.date!, today)
       : null;
   const meta: React.ReactNode[] = [];
@@ -44,7 +44,7 @@ export function TimelineRowItem({ row, today, showDays }: { row: TimelineRow; to
         href={source.href}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex min-h-6 items-center gap-1 text-brand underline underline-offset-2"
+        className="inline-flex min-h-11 items-center gap-1 text-brand underline underline-offset-2"
       >
         {source.label}
         <ExternalLink size={14} aria-hidden="true" />

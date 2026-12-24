@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { selectApplying } from "./home";
+import { eventStatus } from "./dates";
+import type { TimelineRow } from "./timeline";
+
+const today = "2026-12-24";
+const row = (
+  id: number,
+  event_type: string,
+  date: string,
+  end_date: string | null = null,
+  o: { inst?: number; cycle?: number; unit?: number | null } = {},
+) =>
+  ({
+    event: { id, event_type, date, end_date, unit_id: o.unit ?? null, cycle_id: o.cycle ?? 1 },
+    inst: { id: o.inst ?? 1 },
+    cycle: { id: o.cycle ?? 1 },
+    unit: null,
+    status: eventStatus(date, end_date, today),
+  }) as unknown as TimelineRow;
+const ids = (rs: TimelineRow[]) => selectApplying(rs, today).map((r) => r.event.id);
+
+describe("selectApplying", () => {
+  it("includes a deadline after a past start", () => {
+    expect(ids([row(1, "application_start", "2026-12-20"), row(2, "application_deadline", "2027-01-03")])).toEqual([2]);
+  });
+  it("excludes a deadline whose start is still in the future", () => {
+    expect(ids([row(1, "application_start", "2026-12-28"), row(2, "application_deadline", "2027-01-10")])).toEqual([]);
+  });
+  it("includes a deadline with no start event", () => {
+    expect(ids([row(2, "application_deadline", "2027-01-03")])).toEqual([2]);
+  });
+  it("excludes a deadline in the past", () => {
+    expect(ids([row(2, "application_deadline", "2026-12-20")])).toEqual([]);
+  });
+  it("includes a range start spanning today", () => {
+    expect(ids([row(1, "application_start", "2026-12-20", "2027-01-05")])).toEqual([1]);
+  });
+  it("includes a deadline today, once", () => {
+    expect(ids([row(2, "application_deadline", today)])).toEqual([2]);
+  });
+  it("matches start to deadline by institution, cycle and unit", () => {
+    const rs = [
+      row(1, "application_start", "2026-12-28", null, { unit: 5 }),
+      row(2, "application_deadline", "2027-01-10", null, { unit: 5 }),
+      row(3, "application_deadline", "2027-01-10", null, { unit: null }),
+    ];
+    expect(ids(rs)).toEqual([3]);
+  });
+});

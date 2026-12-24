@@ -4,10 +4,8 @@ import { EmptyState, LoadError } from "@/components/empty-state";
 import { TimelineRowItem } from "@/components/timeline-list";
 import { getSeason, getUpdates } from "@/lib/data";
 import { bnDigits, daysUntil, dhakaToday, formatDayBn } from "@/lib/dates";
-import { EVENT_GROUPS } from "@/lib/labels";
+import { selectApplying } from "@/lib/home";
 import { buildTimeline, type TimelineRow } from "@/lib/timeline";
-
-const APPLICATION_TYPES = EVENT_GROUPS[0].types as readonly string[];
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -46,12 +44,12 @@ async function Overview() {
           updates.data.documents.length > 0 ? (
             <ul>
               {updates.data.documents.slice(0, 5).map((d) => (
-                <li key={d.id} className="border-b border-rule py-3">
+                <li key={d.id} className="border-b border-rule py-1">
                   <a
                     href={d.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold text-brand underline underline-offset-2"
+                    className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-2"
                   >
                     {d.title ?? "নোটিশ"}
                   </a>
@@ -79,16 +77,9 @@ function SeasonBlocks({
   data: Parameters<typeof buildTimeline>[0];
   today: string;
 }) {
-  const { upcoming } = buildTimeline(data, today);
+  const { past, upcoming } = buildTimeline(data, today);
   const rows = upcoming.flatMap((g) => g.rows);
-
-  const applying = rows.filter(
-    (r) =>
-      APPLICATION_TYPES.includes(r.event.event_type) &&
-      (r.status === "running" ||
-        r.status === "last_day" ||
-        (r.status === "today" && r.event.event_type === "application_deadline")),
-  );
+  const applying = selectApplying([...past, ...upcoming].flatMap((g) => g.rows), today);
   const soon = rows.filter(
     (r) =>
       !applying.includes(r) &&
