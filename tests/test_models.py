@@ -228,3 +228,28 @@ def test_migration_0003_admin_rpc_sql(monkeypatch):
     drop_joined = "\n".join(drop_sql).lower()
     for fn in ("admin_decide_post", "bot_decide_post", "admin_decide_change", "admin_set_setting"):
         assert f"drop function if exists public.{fn}(" in drop_joined
+
+
+def test_migration_0004_admin_feed_sql(monkeypatch):
+    """Activity feed and new-notice count are admin-only security definer functions (column grants on
+    documents hide status/baseline/updated_at from `authenticated`, so a security_invoker view fails)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0004", ROOT / "alembic/versions/0004_control_panel.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s)), raising=False)
+    mig._create_pg_objects()
+    joined = "\n".join(sql).lower()
+    assert "create view" not in joined
+    for fn in ("admin_activity_feed", "admin_new_notice_count"):
+        stmt = next(s.lower() for s in sql if f"function public.{fn}(" in s.lower() and "create" in s.lower())
+        assert "security definer" in stmt and "set search_path = public" in stmt
+        assert "if not public.is_admin() then" in stmt and "raise exception 'forbidden'" in stmt
+        assert f"revoke all on function public.{fn}(" in joined
+        assert f"grant execute on function public.{fn}(" in joined
+    feed = next(s.lower() for s in sql if "function public.admin_activity_feed(" in s.lower())
+    assert "d.status in ('needs_review', 'error') and not d.baseline" in feed
+    assert "offset" in feed
+    assert "alter table public.service_health enable row level security" in joined

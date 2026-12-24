@@ -3,20 +3,20 @@ import { activityHref, dayHeading, parseActivityFilters } from "./activity";
 
 describe("parseActivityFilters", () => {
   it("keeps valid values", () => {
-    expect(parseActivityFilters({ agent: "analyst", level: "error", before: "2026-12-24T00:00:00Z" })).toEqual({
+    expect(parseActivityFilters({ agent: "analyst", level: "error", page: "3" })).toEqual({
       agent: "analyst",
       level: "error",
-      before: "2026-12-24T00:00:00.000Z",
+      page: 3,
     });
   });
   it("accepts admin as agent", () => {
     expect(parseActivityFilters({ agent: "admin" }).agent).toBe("admin");
   });
   it("drops invalid values", () => {
-    expect(parseActivityFilters({ agent: "hacker", level: "debug", before: "nope" })).toEqual({
+    expect(parseActivityFilters({ agent: "hacker", level: "debug", page: "-2" })).toEqual({
       agent: undefined,
       level: undefined,
-      before: undefined,
+      page: 1,
     });
   });
 });

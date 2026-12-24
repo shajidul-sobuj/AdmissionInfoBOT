@@ -67,7 +67,7 @@ async function AgentDetail({ params, searchParams }: Props) {
             nameBn={agent.nameBn}
             initialEnabled={enabled}
             confirmOffBn={
-              key === "publisher" ? "প্রকাশক বন্ধ করলে চ্যানেলে কোনো পোস্ট যাবে না। বন্ধ করবেন?" : undefined
+              key === "publisher" ? "প্রকাশক বন্ধ করলে চ্যানেলে পোস্ট, আপনার কাছে অ্যালার্ট আর অনুমোদনের মেসেজ — কিছুই যাবে না। শুধু চ্যানেল পোস্ট থামাতে চাইলে সেটিংসে অটো-পোস্ট পজ করুন। তবুও বন্ধ করবেন?" : undefined
             }
           />
         )}

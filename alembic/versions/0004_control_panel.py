@@ -1,4 +1,4 @@
-"""Control panel: service_health table, activity_feed view, 'skipped' run status.
+"""Control panel: service_health table, admin activity feed functions, 'skipped' run status.
 
 Revision ID: 0004
 Revises: 0003
@@ -16,10 +16,9 @@ depends_on = None
 RUN_OLD = "status in ('running','success','partial','failed')"
 RUN_NEW = "status in ('running','success','partial','failed','skipped')"
 
-ACTIVITY_VIEW = """
-create view public.activity_feed with (security_invoker = true) as
+FEED_UNION = """
     select d.created_at as at, 'collector'::text as agent, 'info'::text as level,
-           d.title as title, 'document'::text as ref_type, d.id::bigint as ref_id
+           d.title::text as title, 'document'::text as ref_type, d.id::bigint as ref_id
       from public.documents d where not d.baseline
     union all
     select e.created_at, 'analyst', 'info', d.title, 'document', d.id::bigint
@@ -28,7 +27,7 @@ create view public.activity_feed with (security_invoker = true) as
     union all
     select d.updated_at, 'analyst', case when d.status = 'error' then 'error' else 'warn' end,
            d.title, 'document', d.id::bigint
-      from public.documents d where d.status in ('needs_review', 'error')
+      from public.documents d where d.status in ('needs_review', 'error') and not d.baseline
     union all
     select p.created_at, 'editor', 'info', left(p.text, 140), 'post', p.id::bigint
       from public.posts p where p.kind <> 'alert'
@@ -46,9 +45,72 @@ create view public.activity_feed with (security_invoker = true) as
            'change', c.id::bigint
       from public.changes c
     union all
-    select r.started_at, r.worker, 'error', coalesce(r.errors ->> 0, 'failed'), 'run', r.id::bigint
+    select r.started_at, r.worker::text, 'error', coalesce(r.errors ->> 0, 'failed'), 'run', r.id::bigint
       from public.worker_runs r where r.status = 'failed'
 """
+
+# documents.status/baseline/updated_at are hidden from `authenticated` by 0001's column grants, so the
+# feed is a security definer function gated by is_admin() rather than a security_invoker view.
+ADMIN_ACTIVITY_FEED = f"""
+create or replace function public.admin_activity_feed(
+    p_agent text default null,
+    p_level text default null,
+    p_offset integer default 0,
+    p_limit integer default 50
+) returns table (at timestamptz, agent text, level text, title text, ref_type text, ref_id bigint)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+    if not public.is_admin() then
+        raise exception 'forbidden';
+    end if;
+    return query
+    select f.at, f.agent, f.level, f.title, f.ref_type, f.ref_id
+      from ({FEED_UNION}) f
+     where f.at is not null
+       and (p_agent is null or f.agent = p_agent)
+       and (p_level is null or f.level = p_level)
+     order by f.at desc, f.ref_type, f.ref_id desc
+     offset greatest(p_offset, 0)
+     limit least(greatest(p_limit, 1), 100);
+end;
+$$;
+"""
+
+ADMIN_NEW_NOTICE_COUNT = """
+create or replace function public.admin_new_notice_count(p_since timestamptz)
+returns bigint
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+    if not public.is_admin() then
+        raise exception 'forbidden';
+    end if;
+    return (select count(*) from public.documents d where not d.baseline and d.created_at >= p_since);
+end;
+$$;
+"""
+
+FUNCTIONS = (
+    ("admin_activity_feed", "text, text, integer, integer"),
+    ("admin_new_notice_count", "timestamptz"),
+)
+
+
+def _create_pg_objects() -> None:
+    op.execute("alter table public.service_health enable row level security")
+    op.execute("create policy admin_read on public.service_health for select using (public.is_admin())")
+    op.execute(ADMIN_ACTIVITY_FEED)
+    op.execute(ADMIN_NEW_NOTICE_COUNT)
+    for fn, args in FUNCTIONS:
+        op.execute(f"revoke all on function public.{fn}({args}) from public, anon")
+        op.execute(f"grant execute on function public.{fn}({args}) to authenticated")
 
 
 def upgrade() -> None:
@@ -66,16 +128,14 @@ def upgrade() -> None:
         b.drop_constraint("ck_run_status", type_="check")
         b.create_check_constraint("ck_run_status", RUN_NEW)
     if op.get_bind().dialect.name == "postgresql":
-        op.execute("alter table public.service_health enable row level security")
-        op.execute("create policy admin_read on public.service_health for select using (public.is_admin())")
-        op.execute(ACTIVITY_VIEW)
-        op.execute("revoke all on public.activity_feed from anon")
-        op.execute("grant select on public.activity_feed to authenticated")
+        _create_pg_objects()
 
 
 def downgrade() -> None:
     if op.get_bind().dialect.name == "postgresql":
-        op.execute("drop view if exists public.activity_feed")
+        for fn, args in FUNCTIONS:
+            op.execute(f"drop function if exists public.{fn}({args})")
+    op.execute("update worker_runs set status = 'success' where status = 'skipped'")
     with op.batch_alter_table("worker_runs") as b:
         b.drop_constraint("ck_run_status", type_="check")
         b.create_check_constraint("ck_run_status", RUN_OLD)

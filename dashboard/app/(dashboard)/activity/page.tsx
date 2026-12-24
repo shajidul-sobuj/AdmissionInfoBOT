@@ -18,13 +18,13 @@ const AGENT_NAME: Record<string, string> = {
 
 const timeFmt = new Intl.DateTimeFormat("bn-BD", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit" });
 
-type Props = { searchParams: Promise<{ agent?: string | string[]; level?: string | string[]; before?: string | string[] }> };
+type Props = { searchParams: Promise<{ agent?: string | string[]; level?: string | string[]; page?: string | string[] }> };
 
-function href(agent?: string, level?: string, before?: string) {
+function href(agent?: string, level?: string, page?: number) {
   const sp = new URLSearchParams();
   if (agent) sp.set("agent", agent);
   if (level) sp.set("level", level);
-  if (before) sp.set("before", before);
+  if (page && page > 1) sp.set("page", String(page));
   const qs = sp.toString();
   return qs ? `/activity?${qs}` : "/activity";
 }
@@ -48,25 +48,23 @@ function Chip({ active, to, children }: { active: boolean; to: string; children:
 async function ActivityContent({ searchParams }: Props) {
   const { supabase } = await requireAdmin();
   const raw = await searchParams;
-  const { agent, level, before } = parseActivityFilters({
+  const { agent, level, page } = parseActivityFilters({
     agent: firstParam(raw.agent),
     level: firstParam(raw.level),
-    before: firstParam(raw.before),
+    page: firstParam(raw.page),
   });
 
-  let query = supabase
-    .from("activity_feed")
-    .select("at,agent,level,title,ref_type,ref_id")
-    .not("at", "is", null)
-    .order("at", { ascending: false })
-    .limit(ACTIVITY_PAGE_SIZE);
-  if (agent) query = query.eq("agent", agent);
-  if (level) query = query.eq("level", level);
-  if (before) query = query.lt("at", before);
-  const { data, error } = await query;
-  const rows = (data ?? []) as ActivityRow[];
+  // Ask for one extra row to know whether an older page exists.
+  const { data, error } = await supabase.rpc("admin_activity_feed", {
+    p_agent: agent ?? null,
+    p_level: level ?? null,
+    p_offset: (page - 1) * ACTIVITY_PAGE_SIZE,
+    p_limit: ACTIVITY_PAGE_SIZE + 1,
+  });
+  const all = (data ?? []) as ActivityRow[];
+  const hasOlder = all.length > ACTIVITY_PAGE_SIZE;
+  const rows = all.slice(0, ACTIVITY_PAGE_SIZE);
   const now = new Date();
-  const nextBefore = rows.length === ACTIVITY_PAGE_SIZE ? rows[rows.length - 1].at : undefined;
 
   const headings = rows.map((r, i) => {
     const day = dayHeading(r.at, now);
@@ -146,15 +144,15 @@ async function ActivityContent({ searchParams }: Props) {
       )}
 
       <div className="flex justify-between gap-2">
-        {before ? (
-          <Link href={href(agent, level)} className="rounded-lg px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
-            ← সর্বশেষে ফিরুন
+        {page > 1 ? (
+          <Link href={href(agent, level, page - 1)} className="rounded-lg px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
+            ← নতুনগুলো
           </Link>
         ) : (
           <span />
         )}
-        {nextBefore && (
-          <Link href={href(agent, level, nextBefore)} className="rounded-lg px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
+        {hasOlder && (
+          <Link href={href(agent, level, page + 1)} className="rounded-lg px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
             আরও পুরনো →
           </Link>
         )}

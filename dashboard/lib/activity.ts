@@ -1,14 +1,13 @@
 import { isAgentKey } from "./agents";
+import { parsePageParam } from "./format";
 
 export const ACTIVITY_LEVELS = ["info", "warn", "error"] as const;
 export type ActivityLevel = (typeof ACTIVITY_LEVELS)[number];
 
-export function parseActivityFilters(sp: { agent?: string; level?: string; before?: string }) {
+export function parseActivityFilters(sp: { agent?: string; level?: string; page?: string }) {
   const agent = sp.agent && (sp.agent === "admin" || isAgentKey(sp.agent)) ? sp.agent : undefined;
   const level = ACTIVITY_LEVELS.includes(sp.level as ActivityLevel) ? (sp.level as ActivityLevel) : undefined;
-  const beforeDate = sp.before ? new Date(sp.before) : null;
-  const before = beforeDate && !Number.isNaN(beforeDate.getTime()) ? beforeDate.toISOString() : undefined;
-  return { agent, level, before };
+  return { agent, level, page: parsePageParam(sp.page) };
 }
 
 export function activityHref(refType: string | null, refId: number | null, agent: string): string | null {

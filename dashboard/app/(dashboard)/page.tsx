@@ -53,11 +53,7 @@ async function OverviewContent() {
         .eq("status", "posted")
         .neq("kind", "alert")
         .gte("posted_at", todayStart),
-      supabase
-        .from("documents")
-        .select("*", { count: "exact", head: true })
-        .eq("baseline", false)
-        .gte("created_at", todayStart),
+      supabase.rpc("admin_new_notice_count", { p_since: todayStart }),
       supabase
         .from("worker_runs")
         .select("*", { count: "exact", head: true })
@@ -65,12 +61,7 @@ async function OverviewContent() {
         .gte("started_at", dayAgo),
       supabase.from("settings").select("value").eq("key", "paused").maybeSingle(),
       supabase.from("service_health").select("service,status,detail,latency_ms,checked_at"),
-      supabase
-        .from("activity_feed")
-        .select("at,agent,level,title,ref_type,ref_id")
-        .not("at", "is", null)
-        .order("at", { ascending: false })
-        .limit(10),
+      supabase.rpc("admin_activity_feed", { p_limit: 10 }),
       loadAgentOverview(supabase),
     ]);
 
@@ -111,7 +102,7 @@ async function OverviewContent() {
         <Kpi label="অনুমোদনের অপেক্ষায়" value={pendingPosts.count ?? 0} href="/posts" alert />
         <Kpi label="পরিবর্তন রিভিউ" value={pendingChanges.count ?? 0} href="/changes" alert />
         <Kpi label="আজ চ্যানেলে পোস্ট" value={sentToday.count ?? 0} href="/posts" />
-        <Kpi label="আজ নতুন নোটিশ" value={newToday.count ?? 0} href="/documents" />
+        <Kpi label="আজ নতুন নোটিশ" value={Number(newToday.data ?? 0)} href="/documents" />
         <Kpi label="ব্যর্থ রান (২৪ ঘণ্টা)" value={failedRuns.count ?? 0} href="/activity?level=error" alert />
       </div>
 
@@ -167,7 +158,11 @@ async function OverviewContent() {
           <h2 id="activity-title" className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">সাম্প্রতিক কার্যকলাপ</h2>
           <Link href="/activity" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">সব দেখুন →</Link>
         </div>
-        {activityRows.length === 0 ? (
+        {activity.error ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            কার্যকলাপ আনতে সমস্যা: {activity.error.message}
+          </p>
+        ) : activityRows.length === 0 ? (
           <p className="text-sm text-zinc-600 dark:text-zinc-400">এখনো কোনো কার্যকলাপ নেই।</p>
         ) : (
           <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
