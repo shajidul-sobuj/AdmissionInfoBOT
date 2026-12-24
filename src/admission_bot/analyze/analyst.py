@@ -402,21 +402,10 @@ def _process(
 
 
 MAX_ANALYZE_ATTEMPTS = 12  # overloaded free AI models can stay busy for hours; runs are 30 min apart
-_TRANSIENT_HINTS = (
-    "servererror", "500", "502", "503", "504", "timeout", "timed out",
-    "connectionerror", "networkerror", "apiconnectionerror",
-)  # fmt: skip
-
-
 def _is_transient_analyze_error(exc: Exception) -> bool:
     if isinstance(exc, httpx.HTTPError):
         return True
-    if isinstance(exc, AllProvidersFailed):
-        if exc.transient:
-            return True
-        msg = str(exc).lower()
-        return any(tok in msg for tok in _TRANSIENT_HINTS)
-    return False
+    return isinstance(exc, AllProvidersFailed) and exc.transient
 
 
 def analyze(
@@ -436,7 +425,7 @@ def analyze(
     ids = session.scalars(
         select(Document.id)
         .where(Document.status == "fetched")
-        .order_by(Document.baseline.asc(), Document.id.asc())
+        .order_by(Document.baseline.asc(), Document.attempts.asc(), Document.id.asc())
     ).all()
     baseline_from: int | None = None  # calls used when the baseline backlog began
     for doc_id in ids:

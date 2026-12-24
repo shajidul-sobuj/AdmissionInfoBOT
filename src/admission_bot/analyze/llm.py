@@ -39,6 +39,10 @@ class UnsupportedInput(Exception):
     """The provider cannot handle this kind of input (e.g. PDF-only on a text model)."""
 
 
+class InputTooLarge(UnsupportedInput):
+    """The provider refused the input after a real request, so the call still counts."""
+
+
 class AllProvidersFailed(Exception):
     """Every provider failed with a non-quota error; the message summarises each."""
 
@@ -151,7 +155,7 @@ class GroqProvider:
         if client is None:
             import groq
 
-            client = groq.Groq(api_key=api_key)
+            client = groq.Groq(api_key=api_key, max_retries=0)  # the router does the waiting
         self._client = client
         self._model = model
         self.model = model
@@ -181,7 +185,7 @@ class GroqProvider:
             raise QuotaExhausted("groq: rate limited", retry_after=retry_after) from e
         except groq.APIStatusError as e:
             if e.status_code == 413:  # over the free plan's tokens-per-minute size
-                raise UnsupportedInput("groq: input too large") from e
+                raise InputTooLarge("groq: input too large") from e
             raise
         return ExtractionResult.model_validate_json(completion.choices[0].message.content or "")
 
@@ -226,9 +230,12 @@ class LLMRouter:
 
     def extract(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
         """Try each provider; if only short rate limits stand in the way, wait them out and retry."""
+        # Providers that already failed on this input: kept across waits, never tried twice.
+        errors: dict[str, str] = {}
+        hard_excs: list[Exception] = []  # failures other than UnsupportedInput
         while True:
             try:
-                return self._extract_once(text, pdf)
+                return self._extract_once(text, pdf, errors, hard_excs)
             except (QuotaExhausted, AllProvidersFailed):
                 if not self._cooling or self.calls_used >= self.max_calls:
                     raise
@@ -241,14 +248,14 @@ class LLMRouter:
                 self._waited += wait
                 self._sleep(wait)
 
-    def _extract_once(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
+    def _extract_once(
+        self, text: str | None, pdf: bytes | None, errors: dict[str, str], hard_excs: list[Exception]
+    ) -> ExtractionResult:
         if not self.providers:
             raise AllProvidersFailed("no LLM providers configured")
-        errors: list[str] = []
-        hard_excs: list[Exception] = []  # failures other than UnsupportedInput
         capped = False
         for provider in self.providers:
-            if provider.name in self._exhausted:
+            if provider.name in self._exhausted or provider.name in errors:
                 continue
             if self._cooling.get(provider.name, 0) > self._clock():
                 continue
@@ -269,19 +276,22 @@ class LLMRouter:
                 self._exhausted.add(provider.name)
                 log.warning("LLM provider %s quota exhausted for this run", provider.name)
             except UnsupportedInput as e:
-                self.calls_used -= 1  # rejected locally, no real call was made
-                errors.append(f"{provider.name}: UnsupportedInput: {e}")
+                if not isinstance(e, InputTooLarge):
+                    self.calls_used -= 1  # rejected locally, no real call was made
+                errors[provider.name] = f"UnsupportedInput: {e}"
             except Exception as e:  # noqa: BLE001 - any provider failure falls through
                 hard_excs.append(e)
-                errors.append(f"{provider.name}: {type(e).__name__}: {str(e)[:150]}")
+                errors[provider.name] = f"{type(e).__name__}: {str(e)[:150]}"
                 log.warning("LLM provider %s failed: %s", provider.name, type(e).__name__)
         # Quota somewhere and the rest merely cannot take this input: defer this doc for the next run.
         if capped or not errors:
             raise QuotaExhausted("LLM call cap reached" if capped else "all LLM providers exhausted")
-        if (self._exhausted or self._cooling) and not hard_excs:
+        limited = bool(self._exhausted or self._cooling)
+        if limited and not hard_excs:
             raise Deferred("all capable LLM providers exhausted")
-        all_transient = bool(hard_excs) and all(_is_transient_provider_error(e) for e in hard_excs)
-        raise AllProvidersFailed("; ".join(errors), transient=all_transient)
+        # A rate-limited provider never saw this input, so it deserves another run.
+        transient = limited or any(_is_transient_provider_error(e) for e in hard_excs)
+        raise AllProvidersFailed("; ".join(f"{n}: {m}" for n, m in errors.items()), transient=transient)
 
 
 def build_router(settings: Settings) -> LLMRouter:

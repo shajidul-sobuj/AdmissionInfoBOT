@@ -739,3 +739,18 @@ def test_overloaded_provider_does_not_park_a_notice_after_three_runs(world, sett
     run(world, [httpx.ReadTimeout("busy")], settings, storage, client)
     world.refresh(doc)
     assert doc.status == "fetched" and doc.attempts == 3
+
+
+def test_repeatedly_failing_notice_does_not_block_newer_ones(world, settings, storage, client):
+    flaky = add_doc(world, title="Admission notice flaky", attempts=2)
+    fresh = add_doc(world, title="Admission notice fresh")
+    run(world, [result()], settings, storage, client, max_calls=1)
+    world.refresh(flaky), world.refresh(fresh)
+    assert fresh.status == "analyzed" and flaky.status == "fetched"
+
+
+def test_bad_model_output_mentioning_500_is_not_retried(world, settings, storage, client):
+    doc = add_doc(world)
+    run(world, [ValueError("fee 500 taka")], settings, storage, client)
+    world.refresh(doc)
+    assert doc.status == "needs_review"
