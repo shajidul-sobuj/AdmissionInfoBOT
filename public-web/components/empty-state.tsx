@@ -13,7 +13,7 @@ export function EmptyState({
   loadError?: boolean;
 }) {
   return (
-    <div className="border-y border-rule py-6" data-load-error={loadError ? "true" : undefined}>
+    <div className="border-y border-rule py-6" {...(loadError ? { "data-load-error": "true" } : {})}>
       <p className="text-lg font-semibold">{title}</p>
       <p className="mt-1 text-muted">{body}</p>
       <a

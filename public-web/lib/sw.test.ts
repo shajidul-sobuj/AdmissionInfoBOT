@@ -61,6 +61,16 @@ describe("service worker caching", () => {
     expect(sw.put).not.toHaveBeenCalled();
   });
 
+  it("caches a good page whose flight payload only mentions the key", async () => {
+    const sw = load();
+    const body =
+      '<main>ok</main><script>self.__next_f.push([1,"{\\"data-load-error\\":\\"$undefined\\"}"])</script>' +
+      '<script>x={"data-load-error":"$undefined"}</script>';
+    sw.fetchMock.mockResolvedValue(html(body));
+    await sw.run("http://x.test/updates");
+    expect(sw.put).toHaveBeenCalledTimes(1);
+  });
+
   it("does not cache non-ok responses", async () => {
     const sw = load();
     sw.fetchMock.mockResolvedValue(html("nope", { status: 500 }));

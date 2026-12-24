@@ -17,14 +17,15 @@ self.addEventListener("activate", (event) => {
 
 // Outage pages are HTTP 200 with the error state; they carry this marker and
 // must never replace the last good cached copy.
-const ERROR_MARKER = "data-load-error";
+// Matches only the rendered HTML attribute, not flight-payload mentions of the key.
+const ERROR_MARKER = /data-load-error="true"/;
 
 async function cacheIfGood(cacheName, request, response) {
   if (!response.ok) return;
   const copy = response.clone();
   if (copy.headers.get("content-type")?.includes("text/html")) {
     const body = await copy.clone().text();
-    if (body.includes(ERROR_MARKER)) return;
+    if (ERROR_MARKER.test(body)) return;
   }
   const cache = await caches.open(cacheName);
   await cache.put(request, copy);
