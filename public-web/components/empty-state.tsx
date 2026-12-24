@@ -6,15 +6,18 @@ export function EmptyState({
   title,
   body,
   loadError,
+  titleAs: Title = "p",
 }: {
   title: string;
   body: string;
   /** Marks a data-load failure; the service worker never caches pages containing it. */
   loadError?: boolean;
+  /** Page-level states (404, error) use "h1" so the page still has one. */
+  titleAs?: "p" | "h1";
 }) {
   return (
     <div className="border-y border-rule py-6" {...(loadError ? { "data-load-error": "true" } : {})}>
-      <p className="text-lg font-semibold">{title}</p>
+      <Title className="text-lg font-semibold">{title}</Title>
       <p className="mt-1 text-muted">{body}</p>
       <a
         href={CHANNEL_URL}

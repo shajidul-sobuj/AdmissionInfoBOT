@@ -10,6 +10,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
   return (
     <main>
       <EmptyState
+        titleAs="h1"
         loadError
         title="তথ্য আনতে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করুন"
         body="পেজটি দেখানো যায়নি। আবার চেষ্টা করুন, অথবা চ্যানেলে আপডেট দেখুন।"

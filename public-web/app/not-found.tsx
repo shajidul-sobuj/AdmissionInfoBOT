@@ -5,6 +5,7 @@ export default function NotFound() {
   return (
     <main>
       <EmptyState
+        titleAs="h1"
         title="পেজটি পাওয়া যায়নি"
         body="লিংকটি ভুল হতে পারে, অথবা পেজটি সরানো হয়েছে।"
       />

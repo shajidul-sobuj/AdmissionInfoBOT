@@ -31,7 +31,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="bn" className={`${bengali.variable} ${tiro.variable} antialiased`}>
       <body className="min-h-screen pb-20 md:pb-0">
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={<div aria-hidden="true" className="hidden h-[45px] border-b border-rule bg-surface md:block" />}
+        >
           <Nav />
         </Suspense>
         <div className="mx-auto w-full max-w-[680px] px-4 py-6 md:ml-0 md:mr-auto md:px-6">

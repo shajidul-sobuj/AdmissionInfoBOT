@@ -90,8 +90,9 @@ export function FocusTimer() {
     }
   }
 
-  const btn =
-    "inline-flex min-h-11 items-center gap-2 rounded-full border border-rule bg-surface px-5 font-semibold hover:border-brand";
+  const btnBase = "inline-flex min-h-11 items-center gap-2 rounded-full border px-5 font-semibold";
+  const btn = `${btnBase} border-rule bg-surface hover:border-brand`;
+  const btnPrimary = `${btnBase} border-brand bg-brand text-surface`;
 
   return (
     <section className="rounded-lg border border-rule bg-surface p-4" aria-labelledby="timer-h">
@@ -116,7 +117,7 @@ export function FocusTimer() {
             থামান
           </button>
         ) : (
-          <button type="button" onClick={start} className={`${btn} border-brand bg-brand text-surface`}>
+          <button type="button" onClick={start} className={btnPrimary}>
             <Play size={20} aria-hidden="true" />
             শুরু
           </button>
