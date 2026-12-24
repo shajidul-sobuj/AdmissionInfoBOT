@@ -69,3 +69,20 @@ class Storage:
             resp.raise_for_status()
             return resp.content
         return (self.local_dir / key).read_bytes()
+
+    def delete(self, key: str) -> None:
+        """Delete the object stored under `key`; a missing object counts as deleted."""
+        parts = Path(key).parts
+        if not key or key.startswith("/") or ".." in parts:
+            raise ValueError(f"invalid storage key: {key!r}")
+        if self.remote:
+            resp = httpx.delete(
+                f"{self.supabase_url}/storage/v1/object/{self.bucket}/{key}",
+                headers={"Authorization": f"Bearer {self._service_key}"},
+                timeout=self.timeout,
+            )
+            if resp.status_code in (400, 404) and "not found" in resp.text.lower():
+                return
+            resp.raise_for_status()
+            return
+        (self.local_dir / key).unlink(missing_ok=True)

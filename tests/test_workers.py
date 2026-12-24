@@ -39,6 +39,7 @@ def test_worker_exception_marks_failed_alerts_and_next_worker_runs(tmp_path):
         "editor": ok("editor"),
         "reminder": ok("reminder"),
         "publisher": ok("publisher"),
+        "cleanup": ok("cleanup"),
     }
     runs = run_all(dry_run=False, session_factory=factory, now=T0, worker_fns=fns)
 

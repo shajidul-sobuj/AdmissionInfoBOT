@@ -31,7 +31,14 @@ def test_cli_init_db_seed_and_run_all_dry_run_fake(tmp_path, monkeypatch):
     with Session(engine) as s:
         assert len(s.scalars(select(Institution)).all()) > 0
         runs = s.scalars(select(WorkerRun).order_by(WorkerRun.id)).all()
-        assert [r.worker for r in runs] == ["collector", "analyst", "editor", "reminder", "publisher"]
+        assert [r.worker for r in runs] == [
+            "collector",
+            "analyst",
+            "editor",
+            "reminder",
+            "publisher",
+            "cleanup",
+        ]
         assert all(r.status == "success" for r in runs)
 
 

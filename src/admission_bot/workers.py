@@ -20,6 +20,7 @@ from admission_bot.config import Settings
 from admission_bot.db.models import AppSetting, Post, WorkerRun
 from admission_bot.db.session import make_engine
 from admission_bot.edit.editor import edit
+from admission_bot.maintain.cleanup import cleanup
 from admission_bot.publish.publisher import publish
 from admission_bot.publish.telegram import FakeTelegram, TelegramClient
 from admission_bot.remind.reminder import remind
@@ -28,7 +29,7 @@ from admission_bot.text import html_escape, strip_nul
 
 log = logging.getLogger(__name__)
 
-WORKER_NAMES = ("collector", "analyst", "editor", "reminder", "publisher")
+WORKER_NAMES = ("collector", "analyst", "editor", "reminder", "publisher", "cleanup")
 ALERT_COOLDOWN = timedelta(hours=6)
 STALE_RUN_TIMEOUT = timedelta(minutes=30)
 _PARTIAL_COUNT_KEYS = (
@@ -84,9 +85,7 @@ def _maybe_queue_worker_alert(
 ) -> bool:
     """Queue one admin alert per worker per 6 hours on failure, quota exhaustion, or partial errors."""
     is_quota = status == "partial" and bool(stats.get("quota_exhausted"))
-    alert_keys = (
-        [k for k in _ALERT_PARTIAL_KEYS if int(stats.get(k) or 0) > 0] if status == "partial" else []
-    )
+    alert_keys = [k for k in _ALERT_PARTIAL_KEYS if int(stats.get(k) or 0) > 0] if status == "partial" else []
     if status != "failed" and not is_quota and not alert_keys:
         return False
     key = f"worker_alert:{worker}"
@@ -207,7 +206,7 @@ def build_worker_fns(
     dry_run: bool,
     fake: bool,
 ) -> dict[str, Callable[[], dict[str, Any]]]:
-    """Construct the five worker callables wired to DB, HTTP, LLM, storage, and Telegram."""
+    """Construct the worker callables wired to DB, HTTP, LLM, storage, and Telegram."""
     today = now.astimezone(settings.tz).date()
 
     def _collector() -> dict[str, Any]:
@@ -241,12 +240,20 @@ def build_worker_fns(
         with session_factory() as s:
             return publish(s, tg, settings, now, dry_run=dry_run)
 
+    def _cleanup() -> dict[str, Any]:
+        if fake:
+            return {"checked": 0, "deleted": 0, "fake": True}
+        storage = Storage.from_settings(settings)
+        with session_factory() as s:
+            return cleanup(s, storage, settings, now, dry_run=dry_run)
+
     return {
         "collector": _collector,
         "analyst": _analyst,
         "editor": _editor,
         "reminder": _reminder,
         "publisher": _publisher,
+        "cleanup": _cleanup,
     }
 
 
