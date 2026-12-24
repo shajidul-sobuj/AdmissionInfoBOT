@@ -49,24 +49,16 @@ async function DocumentsContent({ searchParams }: DocumentsPageProps) {
 
   const page = parsePageParam(sp.page);
   const from = (page - 1) * PAGE_SIZE;
-  const to = from + PAGE_SIZE - 1;
 
-  let query = supabase
-    .from("documents")
-    .select(
-      "id,title,tier,status,published_at,created_at,error,public,baseline,sources(name)",
-      { count: "exact" },
-    )
-    .order("created_at", { ascending: false })
-    .range(from, to);
-
-  if (selectedStatus) {
-    query = query.eq("status", selectedStatus);
-  }
-
-  const { data, count, error } = await query;
-  const docs = (data ?? []) as unknown as DocumentWithSource[];
-  const totalCount = count ?? 0;
+  // Admin-only RPC: status/baseline/error are column-hidden from `authenticated` (public read grants).
+  const { data, error } = await supabase.rpc("admin_documents_page", {
+    p_status: selectedStatus ?? null,
+    p_offset: from,
+    p_limit: PAGE_SIZE,
+  });
+  const result = (data ?? { total: 0, rows: [] }) as { total: number; rows: DocumentWithSource[] };
+  const docs = result.rows;
+  const totalCount = result.total;
 
   return (
     <div className="space-y-5">

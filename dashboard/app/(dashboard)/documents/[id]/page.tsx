@@ -30,11 +30,7 @@ async function DocumentDetailContent({ params }: DocumentDetailProps) {
   }
 
   const [docRes, extractionRes] = await Promise.all([
-    supabase
-      .from("documents")
-      .select("*, sources(name,url), institutions(name_bn,short)")
-      .eq("id", docId)
-      .maybeSingle(),
+    supabase.rpc("admin_document", { p_id: docId }),
     supabase
       .from("extractions")
       .select("*")

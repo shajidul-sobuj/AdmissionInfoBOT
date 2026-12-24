@@ -243,7 +243,7 @@ def test_migration_0004_admin_feed_sql(monkeypatch):
     mig._create_pg_objects()
     joined = "\n".join(sql).lower()
     assert "create view" not in joined
-    for fn in ("admin_activity_feed", "admin_new_notice_count"):
+    for fn in ("admin_activity_feed", "admin_new_notice_count", "admin_documents_page", "admin_document"):
         stmt = next(s.lower() for s in sql if f"function public.{fn}(" in s.lower() and "create" in s.lower())
         assert "security definer" in stmt and "set search_path = public" in stmt
         assert "if not public.is_admin() then" in stmt and "raise exception 'forbidden'" in stmt

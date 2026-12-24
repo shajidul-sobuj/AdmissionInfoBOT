@@ -97,9 +97,73 @@ end;
 $$;
 """
 
+# The Documents pages read columns that 0001 hides from `authenticated`; serve them admin-only.
+ADMIN_DOCUMENTS_PAGE = """
+create or replace function public.admin_documents_page(
+    p_status text default null,
+    p_offset integer default 0,
+    p_limit integer default 50
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+    if not public.is_admin() then
+        raise exception 'forbidden';
+    end if;
+    return jsonb_build_object(
+        'total', (select count(*) from public.documents d where p_status is null or d.status = p_status),
+        'rows', coalesce((
+            select jsonb_agg(to_jsonb(x) order by x.created_at desc, x.id desc)
+              from (
+                select d.id, d.title, d.tier, d.status, d.published_at, d.created_at, d.error,
+                       d.public, d.baseline, jsonb_build_object('name', s.name) as sources
+                  from public.documents d
+                  left join public.sources s on s.id = d.source_id
+                 where p_status is null or d.status = p_status
+                 order by d.created_at desc, d.id desc
+                offset greatest(p_offset, 0)
+                 limit least(greatest(p_limit, 1), 100)
+              ) x
+        ), '[]'::jsonb)
+    );
+end;
+$$;
+"""
+
+ADMIN_DOCUMENT = """
+create or replace function public.admin_document(p_id bigint)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+    if not public.is_admin() then
+        raise exception 'forbidden';
+    end if;
+    return (
+        select to_jsonb(d)
+               || jsonb_build_object('sources', jsonb_build_object('name', s.name, 'url', s.url))
+               || jsonb_build_object('institutions', case when i.id is null then null
+                      else jsonb_build_object('name_bn', i.name_bn, 'short', i.short) end)
+          from public.documents d
+          left join public.sources s on s.id = d.source_id
+          left join public.institutions i on i.id = d.institution_id
+         where d.id = p_id
+    );
+end;
+$$;
+"""
+
 FUNCTIONS = (
     ("admin_activity_feed", "text, text, integer, integer"),
     ("admin_new_notice_count", "timestamptz"),
+    ("admin_documents_page", "text, integer, integer"),
+    ("admin_document", "bigint"),
 )
 
 
@@ -108,6 +172,8 @@ def _create_pg_objects() -> None:
     op.execute("create policy admin_read on public.service_health for select using (public.is_admin())")
     op.execute(ADMIN_ACTIVITY_FEED)
     op.execute(ADMIN_NEW_NOTICE_COUNT)
+    op.execute(ADMIN_DOCUMENTS_PAGE)
+    op.execute(ADMIN_DOCUMENT)
     for fn, args in FUNCTIONS:
         op.execute(f"revoke all on function public.{fn}({args}) from public, anon")
         op.execute(f"grant execute on function public.{fn}({args}) to authenticated")
