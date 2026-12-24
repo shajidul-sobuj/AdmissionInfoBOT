@@ -83,6 +83,19 @@ institutions:
      aliases: [ড্যাফোডিল, DIU, Daffodil International University]}
   - {slug: uiu, logo_url: "/logos/uiu.png", official_url: "https://www.uiu.ac.bd", confirm_hosts: [uiu.ac.bd], name_bn: ইউনাইটেড ইন্টারন্যাশনাল ইউনিভার্সিটি, name_en: "United International University", category: private, popularity_tier: 2,
      aliases: [ইউআইইউ, UIU, United International University]}
+  # Added for the 2026-27 catalog import (names/URLs/accents from the owner's verified catalog).
+  - {slug: bmu, official_url: "https://bmu.edu.bd", accent: "#1e3a8a", name_bn: বাংলাদেশ মেরিটাইম ইউনিভার্সিটি, name_en: "Bangladesh Maritime University", category: public, popularity_tier: 2,
+     aliases: [বাংলাদেশ মেরিটাইম ইউনিভার্সিটি, মেরিটাইম, বিএমইউ, BMU, BSMRMU, Bangladesh Maritime University]}
+  - {slug: aaub, official_url: "https://aaub.edu.bd", accent: "#0369a1", name_bn: "এভিয়েশন অ্যান্ড অ্যারোস্পেস ইউনিভার্সিটি, বাংলাদেশ", name_en: "Aviation and Aerospace University, Bangladesh", category: engineering, popularity_tier: 2,
+     aliases: [এভিয়েশন অ্যান্ড অ্যারোস্পেস, এভিয়েশন, অ্যারোস্পেস, AAUB, Aviation and Aerospace University]}
+  - {slug: mist, official_url: "https://admission.mist.ac.bd", accent: "#334155", name_bn: মিলিটারি ইনস্টিটিউট অব সায়েন্স অ্যান্ড টেকনোলজি, name_en: "Military Institute of Science and Technology", category: engineering, popularity_tier: 2,
+     aliases: [এমআইএসটি, মিলিটারি ইনস্টিটিউট, মিলিটারি ইনস্টিটিউট অব সায়েন্স অ্যান্ড টেকনোলজি, MIST, Military Institute of Science and Technology]}
+  - {slug: iut, official_url: "https://admission.iutoic-dhaka.edu", accent: "#047857", name_bn: ইসলামিক ইউনিভার্সিটি অব টেকনোলজি, name_en: "Islamic University of Technology", category: engineering, popularity_tier: 2,
+     aliases: [আইইউটি, ইসলামিক ইউনিভার্সিটি অব টেকনোলজি, IUT, IUTOIC, Islamic University of Technology]}
+  - {slug: dcu, official_url: "https://collegeadmission.eis.du.ac.bd", accent: "#7c3aed", name_bn: ঢাকা কেন্দ্রীয় বিশ্ববিদ্যালয়, name_en: "Dhaka Central University (seven colleges)", category: public, popularity_tier: 2,
+     aliases: [ঢাকা কেন্দ্রীয় বিশ্ববিদ্যালয়, ঢাকা কেন্দ্রীয়, সাত কলেজ, 7 college, Dhaka Central University, DCU]}
+  - {slug: bou, official_url: "https://bou.ac.bd", accent: "#475569", name_bn: বাংলাদেশ উন্মুক্ত বিশ্ববিদ্যালয়, name_en: "Bangladesh Open University", category: degree, popularity_tier: 3,
+     aliases: [বাংলাদেশ উন্মুক্ত বিশ্ববিদ্যালয়, উন্মুক্ত বিশ্ববিদ্যালয়, বাউবি, BOU, Bangladesh Open University]}
 sources:
   - name: জাতীয় বিশ্ববিদ্যালয় — ভর্তি বিজ্ঞপ্তি
     url: https://www.nu.ac.bd/admission-notice.php
