@@ -38,7 +38,6 @@ log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
 PDF_PAGES = 5
 MAX_IMAGE_PIXELS = 16_000_000  # what we decode at once (about 64 MB); the free server has 512 MB
-MAX_JPEG_PIXELS = 80_000_000  # ordinary JPEGs can be decoded at reduced size, so they may be larger
 IMAGE_BOX = (2500, 3500)  # an A4 page at 300 dpi, plenty for the AI to read
 IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
 OLD_NOTICE_DAYS = 45  # an API notice older than this is history, even when first seen today
@@ -138,12 +137,10 @@ def _image_to_pdf(data: bytes) -> bytes:
     """Scanned notices published as pictures: the AI providers and the storage bucket take PDFs."""
     out = BytesIO()
     with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as img:
-        shrinkable = img.format == "JPEG" and not (img.info.get("progressive") or img.info.get("progression"))
-        if img.width * img.height > (MAX_JPEG_PIXELS if shrinkable else MAX_IMAGE_PIXELS):
-            raise DownloadTooLarge(f"image is {img.width}x{img.height}")
-        img.draft("RGB", IMAGE_BOX)  # JPEG only: decodes large scans at reduced size
+        # Before any decoding: some JPEG layouts are buffered at full size even when shrunk by draft().
         if img.width * img.height > MAX_IMAGE_PIXELS:
             raise DownloadTooLarge(f"image is {img.width}x{img.height}")
+        img.draft("RGB", IMAGE_BOX)  # JPEG only: decodes large scans at reduced size
         img.thumbnail(IMAGE_BOX)
         (img if img.mode == "RGB" else img.convert("RGB")).save(out, "PDF")
     return out.getvalue()

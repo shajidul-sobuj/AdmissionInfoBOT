@@ -772,15 +772,17 @@ def test_large_scans_are_shrunk_and_huge_ones_refused():
 
     from admission_bot.collect.collector import DownloadTooLarge, _image_to_pdf
 
-    def img(size, fmt):
+    def img(size, fmt, **kw):
         buf = BytesIO()
-        Image.new("L", size, 255).save(buf, fmt)
+        Image.new("L", size, 255).save(buf, fmt, **kw)
         return buf.getvalue()
 
-    page = PdfReader(BytesIO(_image_to_pdf(img((5000, 7000), "JPEG")))).pages[0]
+    page = PdfReader(BytesIO(_image_to_pdf(img((3300, 4600), "JPEG")))).pages[0]
     assert max(page.mediabox.width, page.mediabox.height) <= 3500
-    with pytest.raises(DownloadTooLarge):
-        _image_to_pdf(img((5000, 7000), "PNG"))
+    size = (5000, 7000)
+    for huge in (img(size, "PNG"), img(size, "JPEG"), img(size, "JPEG", progressive=True)):
+        with pytest.raises(DownloadTooLarge):
+            _image_to_pdf(huge)
 
 
 @respx.mock
@@ -805,22 +807,3 @@ def test_google_drive_error_page_is_not_saved_as_the_notice(db, settings, storag
     collect(db, client, storage, settings, NOW)
     doc = db.scalar(select(Document))
     assert doc.status == "error" and "Drive" in doc.error
-
-
-def test_image_size_is_checked_before_shrinking(monkeypatch):
-    from PIL import Image
-
-    from admission_bot.collect import collector
-
-    def jpeg(size, **kw):
-        buf = BytesIO()
-        Image.new("L", size, 255).save(buf, "JPEG", **kw)
-        return buf.getvalue()
-
-    # A progressive JPEG is buffered at full size by the decoder, however small the output.
-    with pytest.raises(collector.DownloadTooLarge):
-        collector._image_to_pdf(jpeg((5000, 7000), progressive=True))
-    assert collector._image_to_pdf(jpeg((1000, 1400), progressive=True))[:5] == b"%PDF-"
-    monkeypatch.setattr(collector, "MAX_JPEG_PIXELS", 30_000_000)
-    with pytest.raises(collector.DownloadTooLarge):
-        collector._image_to_pdf(jpeg((5000, 7000)))
