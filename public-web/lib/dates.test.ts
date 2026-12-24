@@ -3,6 +3,7 @@ import {
   STATUS_LABELS,
   bnDigits,
   daysUntil,
+  dhakaDateOf,
   dhakaToday,
   eventStatus,
   formatDayBn,
@@ -69,5 +70,16 @@ describe("daysUntil", () => {
     expect(daysUntil("2027-01-10", "2026-12-25")).toBe(16);
     expect(daysUntil("2026-12-25", "2026-12-25")).toBe(0);
     expect(daysUntil("2026-12-20", "2026-12-25")).toBe(-5);
+  });
+});
+
+describe("dhakaDateOf", () => {
+  it("shows the Dhaka date of a UTC timestamp", () => {
+    expect(dhakaDateOf("2026-12-24T19:00:00+00:00")).toBe("2026-12-25");
+    expect(dhakaDateOf("2026-12-24T17:59:00Z")).toBe("2026-12-24");
+  });
+  it("returns null for missing or invalid input", () => {
+    expect(dhakaDateOf(null)).toBeNull();
+    expect(dhakaDateOf("not a date")).toBeNull();
   });
 });

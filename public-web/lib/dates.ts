@@ -76,3 +76,10 @@ export function eventStatus(
 export function daysUntil(date: string, today: string): number {
   return Math.round((parseIso(date).utc - parseIso(today).utc) / 86_400_000);
 }
+
+/** Dhaka calendar date ("YYYY-MM-DD") of a timestamptz string; null if absent/invalid. */
+export function dhakaDateOf(ts: string | null | undefined): string | null {
+  if (!ts) return null;
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? null : dhakaFormat.format(d);
+}

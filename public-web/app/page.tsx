@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { EmptyState, LoadError } from "@/components/empty-state";
 import { ExamCountdown } from "@/components/exam-countdown";
 import { TimelineRowItem } from "@/components/timeline-list";
 import { getSeason, getUpdates } from "@/lib/data";
-import { daysUntil, dhakaToday, formatDayBn } from "@/lib/dates";
+import { daysUntil, dhakaDateOf, dhakaToday, formatDayBn } from "@/lib/dates";
 import { selectApplying } from "@/lib/home";
 import { buildTimeline, type TimelineRow } from "@/lib/timeline";
 
@@ -43,6 +44,7 @@ async function Overview() {
       <Block title="সর্বশেষ আপডেট">
         {updates.ok ? (
           updates.data.documents.length > 0 ? (
+            <>
             <ul>
               {updates.data.documents.slice(0, 5).map((d) => (
                 <li key={d.id} className="border-b border-rule py-1">
@@ -54,12 +56,16 @@ async function Overview() {
                   >
                     {d.title ?? "নোটিশ"}
                   </a>
-                  {d.published_at && (
-                    <p className="text-sm text-muted">{formatDayBn(d.published_at.slice(0, 10)).full}</p>
+                  {dhakaDateOf(d.published_at) && (
+                    <p className="text-sm text-muted">{formatDayBn(dhakaDateOf(d.published_at)!).full}</p>
                   )}
                 </li>
               ))}
             </ul>
+            <Link href="/updates" className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4">
+              সব আপডেট দেখুন
+            </Link>
+            </>
           ) : (
             <EmptyState title="এখনো কোনো আপডেট নেই" body="নতুন নোটিশ এলে এখানে দেখা যাবে। সবার আগে পেতে চ্যানেলে থাকুন।" />
           )
