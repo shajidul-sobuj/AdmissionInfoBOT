@@ -1,6 +1,6 @@
 # Institution registry + source list. `admission-bot seed` upserts this into the database
 # (by slug / url), so it is safe to edit and re-run. Every source URL here was fetched and checked
-# on 2026-12-22. Run `admission-bot check-sources` after adding new ones.
+# on 2026-12-22 (homepage sources added and checked 2026-12-24). Run `admission-bot check-sources` after adding new ones.
 #
 # trust_tier (stored as sources.tier): 1 = official (*.ac.bd / *.gov.bd / university portal), 2 = reputed news, 3 = other.
 # Only tier 1 can be auto-posted; everything else goes to admin approval.
@@ -45,6 +45,44 @@ institutions:
      aliases: [বেসরকারি বিশ্ববিদ্যালয়, private university]}
   - {slug: other, name_bn: অন্যান্য, name_en: Other, category: other, popularity_tier: 3, aliases: []}
 
+  - {slug: brur, official_url: "https://brur.ac.bd", confirm_hosts: [brur.ac.bd], name_bn: বেগম রোকেয়া বিশ্ববিদ্যালয়, name_en: "Begum Rokeya University, Rangpur", category: public, popularity_tier: 2,
+     aliases: [বেরোবি, বেগম রোকেয়া বিশ্ববিদ্যালয়, Begum Rokeya University, BRUR]}
+  - {slug: cou, official_url: "https://cou.ac.bd", confirm_hosts: [cou.ac.bd], name_bn: কুমিল্লা বিশ্ববিদ্যালয়, name_en: "Comilla University", category: public, popularity_tier: 2,
+     aliases: [কুবি, কুমিল্লা বিশ্ববিদ্যালয়, Comilla University, Cumilla University, CoU]}
+  - {slug: jkkniu, official_url: "https://jkkniu.edu.bd", confirm_hosts: [jkkniu.edu.bd], name_bn: জাতীয় কবি কাজী নজরুল ইসলাম বিশ্ববিদ্যালয়, name_en: "Jatiya Kabi Kazi Nazrul Islam University", category: public, popularity_tier: 2,
+     aliases: [জাককানইবি, কাজী নজরুল ইসলাম বিশ্ববিদ্যালয়, Kazi Nazrul Islam University, JKKNIU]}
+  - {slug: hstu, official_url: "https://hstu.ac.bd", confirm_hosts: [hstu.ac.bd], name_bn: হাজী মোহাম্মদ দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়, name_en: "Hajee Mohammad Danesh Science and Technology University", category: public, popularity_tier: 2,
+     aliases: [হাবিপ্রবি, হাজী দানেশ, HSTU, Hajee Danesh]}
+  - {slug: just, official_url: "https://just.edu.bd", confirm_hosts: [just.edu.bd], name_bn: যশোর বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়, name_en: "Jashore University of Science and Technology", category: public, popularity_tier: 2,
+     aliases: [যবিপ্রবি, যশোর বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়, JUST, Jessore University of Science and Technology]}
+  - {slug: pust, official_url: "https://pust.ac.bd", confirm_hosts: [pust.ac.bd], name_bn: পাবনা বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়, name_en: "Pabna University of Science and Technology", category: public, popularity_tier: 2,
+     aliases: [পাবিপ্রবি, পাবনা বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়, PUST]}
+  - {slug: bu, official_url: "https://bu.ac.bd", confirm_hosts: [bu.ac.bd], name_bn: বরিশাল বিশ্ববিদ্যালয়, name_en: "University of Barishal", category: public, popularity_tier: 2,
+     aliases: [বরিশাল বিশ্ববিদ্যালয়, University of Barishal, Barishal University]}
+  - {slug: cuet, official_url: "https://cuet.ac.bd", confirm_hosts: [cuet.ac.bd], name_bn: চট্টগ্রাম প্রকৌশল ও প্রযুক্তি বিশ্ববিদ্যালয়, name_en: "Chittagong University of Engineering & Technology", category: engineering, popularity_tier: 1,
+     aliases: [চট্টগ্রাম প্রকৌশল ও প্রযুক্তি বিশ্ববিদ্যালয়, Chittagong University of Engineering]}
+  - {slug: kuet, official_url: "https://www.kuet.ac.bd", confirm_hosts: [kuet.ac.bd], name_bn: খুলনা প্রকৌশল ও প্রযুক্তি বিশ্ববিদ্যালয়, name_en: "Khulna University of Engineering & Technology", category: engineering, popularity_tier: 1,
+     aliases: [খুলনা প্রকৌশল ও প্রযুক্তি বিশ্ববিদ্যালয়, Khulna University of Engineering]}
+  - {slug: ruet, official_url: "https://www.ruet.ac.bd", confirm_hosts: [ruet.ac.bd], name_bn: রাজশাহী প্রকৌশল ও প্রযুক্তি বিশ্ববিদ্যালয়, name_en: "Rajshahi University of Engineering & Technology", category: engineering, popularity_tier: 1,
+     aliases: [রাজশাহী প্রকৌশল ও প্রযুক্তি বিশ্ববিদ্যালয়, Rajshahi University of Engineering]}
+  - {slug: butex, official_url: "https://www.butex.edu.bd", confirm_hosts: [butex.edu.bd], name_bn: বাংলাদেশ টেক্সটাইল বিশ্ববিদ্যালয়, name_en: "Bangladesh University of Textiles", category: engineering, popularity_tier: 2,
+     aliases: [বুটেক্স, টেক্সটাইল বিশ্ববিদ্যালয়, BUTEX, Bangladesh University of Textiles]}
+  - {slug: sau, official_url: "https://sau.edu.bd", confirm_hosts: [sau.edu.bd], name_bn: শেরেবাংলা কৃষি বিশ্ববিদ্যালয়, name_en: "Sher-e-Bangla Agricultural University", category: agri, popularity_tier: 2,
+     aliases: [শেকৃবি, শেরেবাংলা কৃষি বিশ্ববিদ্যালয়, SAU, Sher-e-Bangla Agricultural University]}
+  - {slug: afmc, official_url: "https://afmc.edu.bd", confirm_hosts: [afmc.edu.bd], name_bn: আর্মড ফোর্সেস মেডিকেল কলেজ, name_en: "Armed Forces Medical College", category: medical, popularity_tier: 2,
+     aliases: [এএফএমসি, আর্মড ফোর্সেস মেডিকেল কলেজ, AFMC, Armed Forces Medical College]}
+  - {slug: aiub, official_url: "https://www.aiub.edu", confirm_hosts: [aiub.edu], name_bn: আমেরিকান ইন্টারন্যাশনাল ইউনিভার্সিটি-বাংলাদেশ, name_en: "American International University-Bangladesh", category: private, popularity_tier: 2,
+     aliases: [এআইইউবি, AIUB, American International University]}
+  - {slug: ewu, official_url: "https://www.ewubd.edu", confirm_hosts: [ewubd.edu], name_bn: ইস্ট ওয়েস্ট ইউনিভার্সিটি, name_en: "East West University", category: private, popularity_tier: 2,
+     aliases: [ইস্ট ওয়েস্ট ইউনিভার্সিটি, EWU, East West University]}
+  - {slug: aust, official_url: "https://aust.edu", confirm_hosts: [aust.edu], name_bn: আহ্‌ছানউল্লা বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়, name_en: "Ahsanullah University of Science and Technology", category: private, popularity_tier: 2,
+     aliases: [আহছানউল্লা, AUST, Ahsanullah University]}
+  - {slug: ulab, official_url: "https://ulab.edu.bd", confirm_hosts: [ulab.edu.bd], name_bn: ইউনিভার্সিটি অব লিবারেল আর্টস বাংলাদেশ, name_en: "University of Liberal Arts Bangladesh", category: private, popularity_tier: 3,
+     aliases: [ইউল্যাব, ULAB, University of Liberal Arts]}
+  - {slug: diu, official_url: "https://daffodilvarsity.edu.bd", confirm_hosts: [daffodilvarsity.edu.bd], name_bn: ড্যাফোডিল ইন্টারন্যাশনাল ইউনিভার্সিটি, name_en: "Daffodil International University", category: private, popularity_tier: 2,
+     aliases: [ড্যাফোডিল, DIU, Daffodil International University]}
+  - {slug: uiu, official_url: "https://www.uiu.ac.bd", confirm_hosts: [uiu.ac.bd], name_bn: ইউনাইটেড ইন্টারন্যাশনাল ইউনিভার্সিটি, name_en: "United International University", category: private, popularity_tier: 2,
+     aliases: [ইউআইইউ, UIU, United International University]}
 sources:
   - name: জাতীয় বিশ্ববিদ্যালয় — ভর্তি বিজ্ঞপ্তি
     url: https://www.nu.ac.bd/admission-notice.php
@@ -160,3 +198,136 @@ sources:
     trust_tier: 2
     parser_config:
       require_keywords: [ভর্তি, গুচ্ছ, এমবিবিএস, admission, admissions, MBBS, university admission, HSC]
+
+  - name: চট্টগ্রাম বিশ্ববিদ্যালয় — হোমপেজ নোটিশ
+    url: https://cu.ac.bd/
+    kind: html
+    trust_tier: 1
+    institution: cu
+
+  - name: জাহাঙ্গীরনগর বিশ্ববিদ্যালয় — হোমপেজ নোটিশ
+    url: https://juniv.edu
+    kind: html
+    trust_tier: 1
+    institution: ju
+
+  - name: জগন্নাথ বিশ্ববিদ্যালয় — হোমপেজ নোটিশ
+    url: https://jnu.ac.bd
+    kind: html
+    trust_tier: 1
+    institution: jnu
+
+  - name: বেগম রোকেয়া বিশ্ববিদ্যালয় — হোমপেজ নোটিশ
+    url: https://brur.ac.bd
+    kind: html
+    trust_tier: 1
+    institution: brur
+
+  - name: কুমিল্লা বিশ্ববিদ্যালয় — হোমপেজ নোটিশ
+    url: https://cou.ac.bd
+    kind: html
+    trust_tier: 1
+    institution: cou
+
+  - name: জাককানইবি — হোমপেজ নোটিশ
+    url: https://jkkniu.edu.bd
+    kind: html
+    trust_tier: 1
+    institution: jkkniu
+
+  - name: হাবিপ্রবি — হোমপেজ নোটিশ
+    url: https://hstu.ac.bd
+    kind: html
+    trust_tier: 1
+    institution: hstu
+
+  - name: যবিপ্রবি — হোমপেজ নোটিশ
+    url: https://just.edu.bd
+    kind: html
+    trust_tier: 1
+    institution: just
+
+  - name: পাবিপ্রবি — হোমপেজ নোটিশ
+    url: https://pust.ac.bd
+    kind: html
+    trust_tier: 1
+    institution: pust
+
+  - name: বরিশাল বিশ্ববিদ্যালয় — হোমপেজ নোটিশ
+    url: https://bu.ac.bd
+    kind: html
+    trust_tier: 1
+    institution: bu
+
+  - name: চুয়েট — হোমপেজ নোটিশ
+    url: https://cuet.ac.bd/
+    kind: html
+    trust_tier: 1
+    institution: cuet
+
+  - name: কুয়েট — হোমপেজ নোটিশ
+    url: https://www.kuet.ac.bd
+    kind: html
+    trust_tier: 1
+    institution: kuet
+    parser_config: {insecure_tls: true}
+
+  - name: রুয়েট — হোমপেজ নোটিশ
+    url: https://www.ruet.ac.bd
+    kind: html
+    trust_tier: 1
+    institution: ruet
+
+  - name: বুটেক্স — হোমপেজ নোটিশ
+    url: https://www.butex.edu.bd/homepage/
+    kind: html
+    trust_tier: 1
+    institution: butex
+
+  - name: শেকৃবি — হোমপেজ নোটিশ
+    url: https://sau.edu.bd
+    kind: html
+    trust_tier: 1
+    institution: sau
+
+  - name: এএফএমসি — হোমপেজ নোটিশ
+    url: https://afmc.edu.bd
+    kind: html
+    trust_tier: 1
+    institution: afmc
+
+  - name: এআইইউবি — হোমপেজ নোটিশ
+    url: https://www.aiub.edu
+    kind: html
+    trust_tier: 1
+    institution: aiub
+
+  - name: ইস্ট ওয়েস্ট ইউনিভার্সিটি — হোমপেজ নোটিশ
+    url: https://www.ewubd.edu
+    kind: html
+    trust_tier: 1
+    institution: ewu
+
+  - name: আহছানউল্লা (AUST) — হোমপেজ নোটিশ
+    url: https://aust.edu
+    kind: html
+    trust_tier: 1
+    institution: aust
+
+  - name: ইউল্যাব — হোমপেজ নোটিশ
+    url: https://ulab.edu.bd
+    kind: html
+    trust_tier: 1
+    institution: ulab
+
+  - name: ড্যাফোডিল — হোমপেজ নোটিশ
+    url: https://daffodilvarsity.edu.bd
+    kind: html
+    trust_tier: 1
+    institution: diu
+
+  - name: ইউআইইউ — হোমপেজ নোটিশ
+    url: https://www.uiu.ac.bd
+    kind: html
+    trust_tier: 1
+    institution: uiu
