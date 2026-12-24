@@ -6,7 +6,7 @@ import logging
 import re
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import Any
 from urllib.parse import urljoin, urlsplit
@@ -37,7 +37,10 @@ log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 PDF_PAGES = 5
-MAX_IMAGE_PIXELS = 40_000_000  # decompression-bomb guard; an A4 scan at 600 dpi is 35 million
+MAX_IMAGE_PIXELS = 16_000_000  # what we decode at once (about 64 MB); the free server has 512 MB
+IMAGE_BOX = (2500, 3500)  # an A4 page at 300 dpi, plenty for the AI to read
+IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
+OLD_NOTICE_DAYS = 45  # an API notice older than this is history, even when first seen today
 MAX_TEXT_CHARS = 50_000
 MAX_TITLE_CHARS = 300
 COLLECT_DEADLINE_SECONDS = 8 * 60.0
@@ -134,16 +137,22 @@ def _image_to_pdf(data: bytes) -> bytes:
     """Scanned notices published as pictures: the AI providers and the storage bucket take PDFs."""
     out = BytesIO()
     with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as img:
+        img.draft("RGB", IMAGE_BOX)  # JPEG only: decodes large scans at reduced size
         if img.width * img.height > MAX_IMAGE_PIXELS:
             raise DownloadTooLarge(f"image is {img.width}x{img.height}")
-        img.convert("RGB").save(out, "PDF")
+        img.thumbnail(IMAGE_BOX)
+        (img if img.mode == "RGB" else img.convert("RGB")).save(out, "PDF")
     return out.getvalue()
 
 
 def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings: Settings) -> None:
     cfg = doc.source.parser_config or {}
-    content, resp = _get_capped(client, _download_url(doc.url), settings, doc.source.url, cfg)
-    is_image = resp.headers.get("content-type", "").lower().startswith("image/")
+    url = _download_url(doc.url)
+    content, resp = _get_capped(client, url, settings, doc.source.url, cfg)
+    ctype = resp.headers.get("content-type", "").lower()
+    if url != doc.url and "html" in ctype:
+        raise ValueError("Google Drive returned a page instead of the file")
+    is_image = ctype.startswith("image/") or content.startswith(IMAGE_MAGIC)
     if is_image:
         content = _image_to_pdf(content)
     if _is_pdf(doc.url, resp, content):
@@ -210,7 +219,8 @@ def _discover(
             raise NoLinksError("feed has no entries")
         return parse_rss(content, cfg), None
     if cfg.get("json_items"):  # notice board served as a JSON API (JavaScript portals)
-        links = parse_json_links(content, source.url, cfg)
+        links = parse_json_links(content, source.url, cfg, lambda url: host_allowed(url, source.url, cfg))
+        links.sort(key=lambda x: x.published_at or datetime.max.replace(tzinfo=UTC), reverse=True)
         if not links and not _json_has_items(content, cfg):
             raise NoLinksError("JSON API returned no items (format may have changed)")
         return links, None
@@ -276,6 +286,8 @@ def _collect_source(
     ).all()
     for doc in retry:
         _attempt_body(session, doc, client, storage, settings, now)
+    old_before = now - timedelta(days=OLD_NOTICE_DAYS)
+    is_api = bool((source.parser_config or {}).get("json_items"))
     for link in links:
         chash = content_hash(link.url, link.title)
         if session.scalar(select(Document.id).where(Document.content_hash == chash)):
@@ -283,7 +295,8 @@ def _collect_source(
         doc = Document(
             source_id=source.id, institution_id=source.institution_id, url=strip_nul(link.url),
             title=strip_nul(link.title), published_at=link.published_at, content_hash=chash,
-            tier=source.tier, status="new", baseline=baseline,
+            tier=source.tier, status="new",
+            baseline=baseline or bool(is_api and link.published_at and link.published_at < old_before),
         )  # fmt: skip
         session.add(doc)
         session.flush()

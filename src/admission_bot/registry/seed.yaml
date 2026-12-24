@@ -382,6 +382,7 @@ sources:
       json_url: [pdf, external_link]
       json_date: publish_date
       require_keywords: [ভর্তি, admission]
+      allowed_hosts: [drive.google.com, drive.usercontent.google.com]
 
   - name: বুটেক্স (BUTEX) — নোটিশ API
     url: "https://www.butex.edu.bd/wp-json/wp/v2/posts?per_page=50&_fields=date,title,link,content"

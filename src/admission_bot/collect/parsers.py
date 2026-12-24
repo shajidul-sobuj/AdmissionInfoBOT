@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html import unescape
@@ -131,18 +132,22 @@ def _first_str(item: dict[str, Any], keys: Any) -> str:
     return ""
 
 
-def _attached_file(html: str) -> str | None:
+def _attached_file(html: str, post_url: str, allowed: Callable[[str], bool] | None) -> str | None:
     """The PDF (or else scanned image) of a post whose body has no real text of its own."""
     tree = LexborHTMLParser(html)
     root = tree.body or tree.root
     if root is None or len(root.text(strip=True)) >= MIN_NOTICE_TEXT_CHARS:
         return None
     tags = (("a", "href"), ("iframe", "src"), ("embed", "src"), ("object", "data"), ("img", "src"))
-    urls = [
-        (node.attributes.get(attr) or "").strip()
-        for tag, attr in tags
-        for node in tree.css(f"{tag}[{attr}]")
-    ]
+    urls: list[str] = []
+    for tag, attr in tags:
+        for node in tree.css(f"{tag}[{attr}]"):
+            try:
+                url = urljoin(post_url, (node.attributes.get(attr) or "").strip())
+                if allowed is None or allowed(url):
+                    urls.append(url)
+            except ValueError:  # malformed link in the post
+                continue
     for suffixes in ((".pdf",), (".jpg", ".jpeg", ".png", ".webp")):
         for url in urls:
             if urlsplit(url).path.lower().endswith(suffixes):
@@ -150,12 +155,18 @@ def _attached_file(html: str) -> str | None:
     return None
 
 
-def parse_json_links(content: bytes | str, base_url: str, cfg: dict[str, Any]) -> list[FoundLink]:
+def parse_json_links(
+    content: bytes | str,
+    base_url: str,
+    cfg: dict[str, Any],
+    allowed: Callable[[str], bool] | None = None,
+) -> list[FoundLink]:
     """Notice links from a JSON API (portals whose notice board is a JavaScript app).
 
     cfg: json_items = top-level key holding the list; json_title / json_url = key or list of keys
     (first non-empty wins; dots reach into nested objects); json_date = key with an ISO date;
-    json_file = key holding the post's HTML, whose attached file replaces the link.
+    json_file = key holding the post's HTML, whose attached file replaces the link
+    when `allowed` accepts its address.
     Keyword filters apply as for HTML.
     """
     try:
@@ -173,10 +184,14 @@ def parse_json_links(content: bytes | str, base_url: str, cfg: dict[str, Any]) -
         href = _first_str(item, cfg.get("json_url", "url")).strip()
         if not title or not href or not _passes_keywords(title, cfg):
             continue
+        try:
+            url = urljoin(base_url, href)
+        except ValueError:
+            continue
         if cfg.get("json_file"):
-            href = _attached_file(_first_str(item, cfg["json_file"])) or href
+            url = _attached_file(_first_str(item, cfg["json_file"]), url, allowed) or url
         published = _json_date(item.get(cfg.get("json_date", "")))
-        out.append(FoundLink(strip_nul(urljoin(base_url, href)), title, published))
+        out.append(FoundLink(strip_nul(url), title, published))
     return out
 
 

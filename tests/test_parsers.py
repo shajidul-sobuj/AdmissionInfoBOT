@@ -205,3 +205,28 @@ def test_wordpress_api_uses_an_image_only_when_the_page_has_no_text():
     text = "<p>" + "ভর্তি পরীক্ষা ১০ জানুয়ারি। " * 20 + '</p><img src="/up/logo.png">'
     assert parse_json_links(_wp(text), url, WP_CFG)[0].url == "https://x.edu.bd/n/"
     assert parse_json_links(_wp(""), url, WP_CFG)[0].url == "https://x.edu.bd/n/"
+
+
+def test_attachment_resolves_against_the_post_and_offsite_ones_are_ignored():
+    api = "https://x.edu.bd/wp-json/wp/v2/posts"
+
+    def allowed(url: str) -> bool:
+        return url.startswith("https://x.edu.bd/")
+
+    assert (
+        parse_json_links(_wp('<a href="a.pdf">f</a>'), api, WP_CFG, allowed)[0].url
+        == "https://x.edu.bd/n/a.pdf"
+    )
+    offsite = '<a href="https://evil.example/a.pdf">f</a>'
+    assert parse_json_links(_wp(offsite), api, WP_CFG, allowed)[0].url == "https://x.edu.bd/n/"
+    assert parse_json_links(_wp(offsite + '<img src="/s.jpg">'), api, WP_CFG, allowed)[0].url.endswith(
+        "/s.jpg"
+    )
+
+
+def test_one_malformed_url_does_not_fail_the_whole_api():
+    items = [{"title": "ভর্তি ১", "url": "http://[bad"}, {"title": "ভর্তি ২", "url": "/ok.pdf"}]
+    links = parse_json_links(json.dumps({"data": items}), "https://x.ac.bd/api", {"json_items": "data"})
+    assert [x.title for x in links] == ["ভর্তি ২"]
+    bad = '<a href="http://[bad/a.pdf">x</a>'
+    assert parse_json_links(_wp(bad), "https://x.edu.bd/api", WP_CFG)[0].url == "https://x.edu.bd/n/"
