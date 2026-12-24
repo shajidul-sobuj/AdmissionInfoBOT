@@ -11,7 +11,7 @@ const bengali = Noto_Sans_Bengali({
 });
 
 const tiro = Tiro_Bangla({
-  variable: "--font-date",
+  variable: "--font-tiro",
   subsets: ["bengali", "latin"],
   weight: "400",
   display: "swap",

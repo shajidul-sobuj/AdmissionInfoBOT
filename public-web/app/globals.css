@@ -31,7 +31,7 @@
   --color-muted: var(--muted);
   --color-rule: var(--rule);
   --font-sans: var(--font-bn), system-ui, sans-serif;
-  --font-date: var(--font-date), var(--font-bn), serif;
+  --font-date: var(--font-tiro), var(--font-bn), serif;
   --text-sm: 14px;
   --text-base: 16px;
   --text-lg: 19px;
