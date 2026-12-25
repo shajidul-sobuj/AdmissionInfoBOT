@@ -20,6 +20,7 @@ export type PublicCycle = {
   result_url: string | null;
   application_fee_bn: string | null;
   eligibility_bn: string | null;
+  eligibility_rules: unknown;
   exam_pattern_bn: string | null;
   negative_marking_bn: string | null;
   second_time_bn: string | null;

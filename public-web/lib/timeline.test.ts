@@ -14,7 +14,7 @@ const inst = (id: number, name_bn: string, official_url: string | null = null): 
 });
 const cycle = (id: number, institution_id: number, session: string, extra: Partial<PublicCycle> = {}): PublicCycle => ({
   id, institution_id, session, active: true, apply_url: null, admit_url: null,
-  result_url: null, application_fee_bn: null, eligibility_bn: null,
+  result_url: null, application_fee_bn: null, eligibility_bn: null, eligibility_rules: null,
   exam_pattern_bn: null, negative_marking_bn: null, second_time_bn: null,
   exam_centers_bn: null, verified_at: null, ...extra,
 });

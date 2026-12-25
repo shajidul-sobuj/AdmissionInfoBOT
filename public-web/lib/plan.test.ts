@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { findClashes, parseFeeTaka, parseGpa, parsePlan } from "./plan";
+import { cleanDeadline, findClashes, parseFeeTaka, parseGpa, parsePlan, profileOf } from "./plan";
 
-const DEFAULTS = { v: 1, saved: [], group: null, ssc: null, hsc: null };
+const DEFAULTS = {
+  v: 1,
+  saved: [],
+  group: null,
+  ssc: null,
+  hsc: null,
+  secondTime: false,
+  units: {},
+  deadlines: [],
+};
 
 describe("parsePlan", () => {
   it("returns defaults for null, garbage and non-objects", () => {
@@ -16,15 +25,38 @@ describe("parsePlan", () => {
     expect(parsePlan('{"v":2,"saved":["a"]}')).toEqual(DEFAULTS);
   });
 
-  it("returns defaults when a GPA is outside 0 to 5 or the wrong type", () => {
-    expect(parsePlan('{"v":1,"saved":["a"],"group":null,"ssc":6,"hsc":null}')).toEqual(DEFAULTS);
-    expect(parsePlan('{"v":1,"saved":[],"group":null,"ssc":null,"hsc":-1}')).toEqual(DEFAULTS);
-    expect(parsePlan('{"v":1,"saved":[],"group":null,"ssc":"5","hsc":null}')).toEqual(DEFAULTS);
+  it("a bad field falls back alone and never drops the saved list", () => {
+    const bad = {
+      v: 1,
+      saved: ["ku"],
+      group: "arts",
+      ssc: 0.5,
+      hsc: "5",
+      secondTime: "yes",
+      units: [1],
+      deadlines: "x",
+    };
+    expect(parsePlan(JSON.stringify(bad))).toEqual({ ...DEFAULTS, saved: ["ku"] });
   });
 
-  it("returns defaults for an unknown group or non-array saved", () => {
-    expect(parsePlan('{"v":1,"saved":[],"group":"arts","ssc":null,"hsc":null}')).toEqual(DEFAULTS);
+  it("returns defaults for a non-array saved", () => {
     expect(parsePlan('{"v":1,"saved":"a","group":null,"ssc":null,"hsc":null}')).toEqual(DEFAULTS);
+  });
+
+  it("loads units and deadlines, dropping broken entries", () => {
+    const ok = { id: "d1", title: "ফি জমা", date: "2027-01-05", url: "https://ku.ac.bd/" };
+    const raw = JSON.stringify({
+      v: 1,
+      saved: ["ku"],
+      secondTime: true,
+      units: { ku: ["A", 3], du: "B" },
+      deadlines: [ok, { ...ok, id: "d2", url: "javascript:alert(1)" }, { ...ok, date: "2027-02-30" }, null],
+    });
+    expect(parsePlan(raw)).toMatchObject({
+      secondTime: true,
+      units: { ku: ["A"] },
+      deadlines: [ok, { ...ok, id: "d2", url: null }],
+    });
   });
 
   it("keeps a valid plan and drops non-string or duplicate slugs", () => {
@@ -41,7 +73,34 @@ describe("parsePlan", () => {
       group: "science",
       ssc: 5,
       hsc: 4.5,
+      secondTime: false,
+      units: {},
+      deadlines: [],
     });
+  });
+});
+
+it("profileOf needs group and both GPAs", () => {
+  const p = { ...parsePlan(null), group: "science" as const, ssc: 5 };
+  expect(profileOf(p)).toBeNull();
+  expect(profileOf({ ...p, hsc: 4 })).toEqual({ group: "science", ssc: 5, hsc: 4, secondTime: false });
+});
+
+describe("cleanDeadline", () => {
+  const base = { title: " ফি জমা ", date: "2027-01-05", url: "" };
+  it("accepts a title and a real date; the link is optional", () => {
+    expect(cleanDeadline(base)).toMatchObject({ title: "ফি জমা", date: "2027-01-05", url: null });
+    expect(cleanDeadline({ ...base, url: "https://ku.ac.bd" })).toMatchObject({ url: "https://ku.ac.bd/" });
+  });
+  it.each([
+    { title: "  " },
+    { title: "ক".repeat(81) },
+    { date: "" },
+    { date: "2027-02-30" },
+    { url: "javascript:alert(1)" },
+    { url: "ku.ac.bd" },
+  ])("rejects %o", (bad) => {
+    expect(cleanDeadline({ ...base, ...bad })).toHaveProperty("error");
   });
 });
 
@@ -50,7 +109,8 @@ describe("parseGpa", () => {
     expect(parseGpa("")).toBeNull();
     expect(parseGpa(" 4.50 ")).toBe(4.5);
     expect(parseGpa("৪.৭৫")).toBe(4.75);
-    expect(parseGpa("5.1")).toBeUndefined();
+    expect(parseGpa("4,5")).toBe(4.5);
+    for (const bad of ["5.1", "5.01", "0.99", "0", "4.5.1", "4,5,1"]) expect(parseGpa(bad)).toBeUndefined();
     expect(parseGpa("abc")).toBeUndefined();
   });
 });

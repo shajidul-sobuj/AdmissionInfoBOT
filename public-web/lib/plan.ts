@@ -1,4 +1,6 @@
 import { daysUntil } from "./dates";
+import type { Profile } from "./eligibility";
+import { safeExternalUrl } from "./timeline";
 
 export const PLAN_KEY = "ail.plan.v1";
 
@@ -9,15 +11,30 @@ export const GROUPS: { key: Group; label: string }[] = [
   { key: "business", label: "ব্যবসায় শিক্ষা" },
 ];
 
+export type OwnDeadline = { id: string; title: string; date: string; url: string | null };
+
 export type PlanState = {
   v: 1;
   saved: string[];
   group: Group | null;
   ssc: number | null;
   hsc: number | null;
+  secondTime: boolean;
+  /** Picked unit codes per university slug. */
+  units: Record<string, string[]>;
+  deadlines: OwnDeadline[];
 };
 
-export const DEFAULT_PLAN: PlanState = { v: 1, saved: [], group: null, ssc: null, hsc: null };
+export const DEFAULT_PLAN: PlanState = {
+  v: 1,
+  saved: [],
+  group: null,
+  ssc: null,
+  hsc: null,
+  secondTime: false,
+  units: {},
+  deadlines: [],
+};
 
 const BN_TO_ASCII: Record<string, string> = {};
 [..."০১২৩৪৫৬৭৮৯"].forEach((c, i) => (BN_TO_ASCII[c] = String(i)));
@@ -27,12 +44,38 @@ export function toAscii(s: string): string {
 }
 
 function isGpa(x: unknown): x is number {
-  return typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 5;
+  return typeof x === "number" && Number.isFinite(x) && x >= 1 && x <= 5;
 }
 
-/** Anything unexpected (bad JSON, wrong version or types, GPA out of range) resets to defaults. */
+function isRealDate(iso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+}
+
+const isString = (s: unknown): s is string => typeof s === "string";
+
+function parseUnits(x: unknown): Record<string, string[]> {
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return {};
+  return Object.fromEntries(
+    Object.entries(x)
+      .filter((e): e is [string, unknown[]] => Array.isArray(e[1]))
+      .map(([slug, codes]) => [slug, codes.filter(isString)]),
+  );
+}
+
+function parseDeadlines(x: unknown): OwnDeadline[] {
+  if (!Array.isArray(x)) return [];
+  return x.flatMap((d: Partial<OwnDeadline> | null) =>
+    d && isString(d.id) && isString(d.title) && isString(d.date) && isRealDate(d.date)
+      ? [{ id: d.id, title: d.title, date: d.date, url: isString(d.url) ? safeExternalUrl(d.url) : null }]
+      : [],
+  );
+}
+
+/** Unreadable data resets to defaults; one bad field falls back alone, so the saved list survives. */
 export function parsePlan(raw: string | null): PlanState {
-  const fresh = (): PlanState => ({ ...DEFAULT_PLAN, saved: [] });
+  const fresh = (): PlanState => ({ ...DEFAULT_PLAN, saved: [], units: {}, deadlines: [] });
   if (!raw) return fresh();
   let o: unknown;
   try {
@@ -43,20 +86,44 @@ export function parsePlan(raw: string | null): PlanState {
   if (typeof o !== "object" || o === null || Array.isArray(o)) return fresh();
   const r = o as Record<string, unknown>;
   if (r.v !== 1 || !Array.isArray(r.saved)) return fresh();
-  const group = r.group ?? null;
-  const ssc = r.ssc ?? null;
-  const hsc = r.hsc ?? null;
-  if (group !== null && !GROUPS.some((g) => g.key === group)) return fresh();
-  if ((ssc !== null && !isGpa(ssc)) || (hsc !== null && !isGpa(hsc))) return fresh();
-  const saved = [...new Set(r.saved.filter((s): s is string => typeof s === "string"))];
-  return { v: 1, saved, group: group as Group | null, ssc, hsc };
+  return {
+    v: 1,
+    saved: [...new Set(r.saved.filter(isString))],
+    group: GROUPS.find((g) => g.key === r.group)?.key ?? null,
+    ssc: isGpa(r.ssc) ? r.ssc : null,
+    hsc: isGpa(r.hsc) ? r.hsc : null,
+    secondTime: r.secondTime === true,
+    units: parseUnits(r.units),
+    deadlines: parseDeadlines(r.deadlines),
+  };
 }
 
-/** "" -> null (cleared), a valid 0 to 5 number -> number, anything else -> undefined (invalid). */
+/** The student's profile, once group and both GPAs are known. */
+export function profileOf(p: PlanState): Profile | null {
+  if (p.group === null || p.ssc === null || p.hsc === null) return null;
+  return { group: p.group, ssc: p.ssc, hsc: p.hsc, secondTime: p.secondTime };
+}
+
+/** A checked deadline from the form, or what to fix. */
+export function cleanDeadline(i: {
+  title: string;
+  date: string;
+  url: string;
+}): OwnDeadline | { error: string } {
+  const title = i.title.trim();
+  if (!title) return { error: "কীসের ডেডলাইন, সেটা লেখো" };
+  if (title.length > 80) return { error: "নামটা ৮০ অক্ষরের মধ্যে লেখো" };
+  if (!isRealDate(i.date)) return { error: "একটা তারিখ বাছাই করো" };
+  const url = i.url.trim() ? safeExternalUrl(i.url) : null;
+  if (i.url.trim() && !url) return { error: "লিংকটা https:// দিয়ে শুরু হতে হবে" };
+  return { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, title, date: i.date, url };
+}
+
+/** "" -> null (cleared), a GPA from 1.00 to 5.00 -> number, anything else -> undefined (invalid). */
 export function parseGpa(text: string): number | null | undefined {
-  const t = toAscii(text).trim();
+  const t = toAscii(text).trim().replace(",", ".");
   if (t === "") return null;
-  if (!/^\d+(\.\d+)?$/.test(t)) return undefined;
+  if (!/^\d(\.\d{1,2})?$/.test(t)) return undefined;
   const n = Number(t);
   return isGpa(n) ? n : undefined;
 }
