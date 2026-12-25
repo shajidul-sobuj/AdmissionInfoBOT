@@ -34,3 +34,9 @@ export function icsRows(dates: MyDate[]): IcsRow[] {
 export function downloadIcs(dates: MyDate[], name: string) {
   saveBlob(new Blob([buildIcs(icsRows(dates), new Date())], { type: "text/calendar;charset=utf-8" }), name);
 }
+
+export async function canvasBlob(canvas: HTMLCanvasElement, type: "image/png" | "image/jpeg"): Promise<Blob> {
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.9));
+  if (!blob) throw new Error("no image");
+  return blob;
+}

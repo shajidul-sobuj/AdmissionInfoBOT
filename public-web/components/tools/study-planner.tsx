@@ -7,12 +7,12 @@ import { bnDigits, daysUntil, formatDayBn } from "@/lib/dates";
 import { SUBJECTS, type Subject } from "@/lib/hsc";
 import type { Group } from "@/lib/plan";
 import { buildStudyPlan, chaptersOf, topicFrom, type StudyDay, type StudyPlan, type Topic } from "@/lib/study";
-import { drawStudyCard, spanBn } from "@/lib/study-card";
+import { spanBn, studyImage, studyPdf } from "@/lib/study-card";
 import { useSaved } from "@/lib/use-saved";
 import { useStudy } from "@/lib/use-study";
 import { useSyllabus } from "@/lib/use-syllabus";
 import { Loading } from "../bits";
-import { SaveImage } from "../save-image";
+import { SaveFile } from "../save-file";
 import { OwnTopics } from "./own-topics";
 
 const GROUP_LABELS: [Group, string][] = [
@@ -283,11 +283,8 @@ function Planner({ unis, today, site }: { unis: Uni[]; today: string; site: stri
             </p>
           </div>
           <div className="row">
-            <SaveImage
-              label="Download full plan"
-              fileName="study-plan.png"
-              draw={(canvas, font) => drawStudyCard(canvas, plan, study.deadline!, font, site)}
-            />
+            <SaveFile label="Download PDF" fileName="study-plan.pdf" make={(font) => studyPdf(plan, study.deadline!, font, site)} />
+            <SaveFile label="Save as image" fileName="study-plan.png" make={(font) => studyImage(plan, study.deadline!, font, site)} />
           </div>
           {plan.left === 0 && <p className="text-ok font-semibold">সব অধ্যায় শেষ। এখন শুধু রিভিশন।</p>}
           <PlanList plan={plan} today={today} tick={tick} />

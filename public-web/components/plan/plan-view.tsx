@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Mail, Send, TriangleAlert } from "lucide-react";
-import { downloadIcs } from "@/lib/calendar-file";
+import { canvasBlob, downloadIcs } from "@/lib/calendar-file";
 import { examTitle, pickedUnits, myDates, myExams, myUnis, type Notices, type Uni } from "@/lib/catalog";
 import { bnDigits, formatDayBn } from "@/lib/dates";
 import { answer } from "@/lib/fresh";
 import { findClashes, parseFeeTaka } from "@/lib/plan";
 import { drawShareCard } from "@/lib/share-card";
 import { useSaved } from "@/lib/use-saved";
-import { SaveImage } from "../save-image";
+import { SaveFile } from "../save-file";
 import { Loading, Section } from "../bits";
 import { CHANNEL_URL } from "../empty-state";
 import { MyUniCard } from "../my-uni";
@@ -120,7 +120,17 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
               <CalendarPlus aria-hidden="true" />
               Add to calendar
             </button>
-            {exams.length > 0 && <SaveImage fileName="admission-routine.png" draw={(canvas, font) => drawShareCard(canvas, exams, font, site)} />}
+            {exams.length > 0 && (
+              <SaveFile
+                label="Save as image"
+                fileName="admission-routine.png"
+                make={(font) => {
+                  const canvas = document.createElement("canvas");
+                  drawShareCard(canvas, exams, font, site);
+                  return canvasBlob(canvas, "image/png");
+                }}
+              />
+            )}
           </div>
         )}
         {saved.length > 0 ? (

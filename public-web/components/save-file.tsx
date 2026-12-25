@@ -1,49 +1,47 @@
 "use client";
 
 import { useState } from "react";
-import { ImageDown } from "lucide-react";
+import { FileDown, ImageDown } from "lucide-react";
 import { saveBlob } from "@/lib/calendar-file";
 
 type Props = {
-  /** Draws on the canvas with the given font family. */
-  draw: (canvas: HTMLCanvasElement, font: string) => void;
+  /** Makes the file with the given font family. */
+  make: (font: string) => Promise<Blob>;
   fileName: string;
-  label?: string;
+  label: string;
 };
 
-/** Makes an image in the browser, then shares it or saves it as a PNG. */
-export function SaveImage({ draw, fileName, label = "Save as image" }: Props) {
+/** Makes a picture or PDF in the browser, then shares it or saves it. */
+export function SaveFile({ make, fileName, label }: Props) {
   const [message, setMessage] = useState("");
+  const Icon = fileName.endsWith(".pdf") ? FileDown : ImageDown;
 
-  async function make() {
-    setMessage("ছবি তৈরি হচ্ছে…");
+  async function save() {
+    setMessage("তৈরি হচ্ছে…");
     try {
       const family = getComputedStyle(document.documentElement).getPropertyValue("--font-head").trim();
       // Canvas does not trigger font loading by itself. Only the first family is asked for: the
       // generated fallback is local("Arial"), and loading it fails on phones without Arial.
       const own = family.split(",")[0];
       await Promise.allSettled([600, 700].map((w) => document.fonts.load(`${w} 40px ${own}`, "ভর্তি পরীক্ষা ১২ A")));
-      const canvas = document.createElement("canvas");
-      draw(canvas, family);
-      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
-      if (!blob) throw new Error("no image");
-      const file = new File([blob], fileName, { type: "image/png" });
+      const blob = await make(family);
+      const file = new File([blob], fileName, { type: blob.type });
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
         setMessage("");
       } else {
         saveBlob(blob, file.name);
-        setMessage("ছবি নামানো হয়েছে");
+        setMessage("নামানো হয়েছে");
       }
     } catch (err) {
-      setMessage((err as Error).name === "AbortError" ? "" : "ছবি বানানো গেল না। আবার চেষ্টা করো।");
+      setMessage((err as Error).name === "AbortError" ? "" : "বানানো গেল না। আবার চেষ্টা করো।");
     }
   }
 
   return (
     <>
-      <button type="button" className="btn" onClick={make}>
-        <ImageDown aria-hidden="true" />
+      <button type="button" className="btn" onClick={save}>
+        <Icon aria-hidden="true" />
         {label}
       </button>
       <span role="status" className="muted self-center">
