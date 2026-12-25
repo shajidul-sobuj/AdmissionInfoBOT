@@ -23,6 +23,13 @@ from admission_bot.registry.catalog_import import (
     load_catalog,
     load_snapshot,
 )
+from admission_bot.registry.eligibility import (
+    DEFAULT_RULES,
+    apply_rules,
+    load_rules,
+    plan_rules,
+    review_table,
+)
 from admission_bot.registry.loader import DEFAULT_SEED, seed_registry
 from admission_bot.server import run_cycle_exclusive
 from admission_bot.workers import WORKER_NAMES, run_all, run_one
@@ -124,6 +131,34 @@ def cmd_import_catalog(
         typer.echo("Applied.")
     else:
         typer.echo("\nDry run: nothing was written. Re-run with --apply to write.")
+
+
+@app.command("import-eligibility")
+def cmd_import_eligibility(
+    path: Path = DEFAULT_RULES, apply: bool = False, table: Path | None = None
+) -> None:
+    """Write the reviewed eligibility rules. Dry run unless --apply; --table PATH saves the review table."""
+    rules = load_rules(path)
+    engine = make_engine(Settings().database_url)
+    try:
+        with sessionmaker(bind=engine, expire_on_commit=False)() as session:
+            if apply:
+                rows = apply_rules(session, rules)
+                session.commit()
+            else:
+                if engine.dialect.name == "postgresql":
+                    session.execute(text("SET TRANSACTION READ ONLY"))
+                    ro = session.execute(text("SHOW transaction_read_only")).scalar()
+                    typer.echo(f"read-only transaction: {ro}")
+                rows = plan_rules(session, rules)
+                session.rollback()
+    finally:
+        engine.dispose()
+    if table is not None:
+        table.write_text(review_table(rows), encoding="utf-8")
+    for r in rows:
+        typer.echo(f"{r.slug}: {r.status}")
+    typer.echo("Applied." if apply else "Dry run: nothing was written. Re-run with --apply to write.")
 
 
 @app.command("run-all")
