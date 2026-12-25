@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Search } from "lucide-react";
 import { Ext, Loading, Logo, PageHead, Section } from "@/components/bits";
 import { LoadError } from "@/components/empty-state";
+import { PageGate } from "@/components/page-gate";
 import { isBucket } from "@/lib/catalog";
 import { cleanPage, PAGE_SIZE } from "@/lib/circulars";
 import { getCirculars, getSeason } from "@/lib/data";
@@ -136,11 +137,11 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
 
 export default function CircularsPage(props: { searchParams: SearchParams }) {
   return (
-    <>
+    <PageGate page="/circulars">
       <PageHead title="Circulars" sub="নতুন নোটিশ এখানে জমা হয়। পুরোনো নোটিশ ভার্সিটির নিজের সাইটে আছে, লিংক নিচে।" />
       <Suspense fallback={<Loading />}>
         <Content searchParams={props.searchParams} />
       </Suspense>
-    </>
+    </PageGate>
   );
 }

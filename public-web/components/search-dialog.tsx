@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { matchUni } from "@/lib/search";
 import { useSaved } from "@/lib/use-saved";
+import { useApp } from "./app-context";
 import { Logo } from "./bits";
 
 export type SearchItem = {
@@ -33,6 +34,7 @@ export function SearchDialog({ items }: { items: SearchItem[] }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [q, setQ] = useState("");
   const { plan } = useSaved();
+  const { hidden } = useApp();
 
   function open() {
     setQ("");
@@ -58,7 +60,7 @@ export function SearchDialog({ items }: { items: SearchItem[] }) {
     .filter((i) => matchUni(q, i))
     .sort((a, b) => Number(isSaved(b)) - Number(isSaved(a)))
     .slice(0, 8);
-  const pages = PAGES.filter((p) => matchUni(q, { ...p, short: null, aliases: [] }));
+  const pages = PAGES.filter((p) => !hidden.includes(p.href) && matchUni(q, { ...p, short: null, aliases: [] }));
 
   return (
     <>

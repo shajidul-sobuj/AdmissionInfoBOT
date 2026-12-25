@@ -8,6 +8,7 @@ import { type Profile } from "@/lib/eligibility";
 import { GROUPS, profileOf } from "@/lib/plan";
 import { answer } from "@/lib/fresh";
 import { useSaved } from "@/lib/use-saved";
+import { IfOn } from "../app-context";
 import { Bubble, Section, Ticket } from "../bits";
 import { ExamCountdown } from "../exam-countdown";
 import { gpaText } from "../profile-form";
@@ -194,7 +195,11 @@ export function HomeView({ unis, notices, today, updated, week, examsToday, chil
         </Section>
       )}
 
-      {profile ? <Results unis={unis} profile={profile} today={today} /> : <OpenNow unis={unis} today={today} />}
+      {profile ? <Results unis={unis} profile={profile} today={today} /> : (
+        <IfOn part="home:open">
+          <OpenNow unis={unis} today={today} />
+        </IfOn>
+      )}
     </div>
   );
 }

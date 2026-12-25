@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { Loading, PageHead } from "@/components/bits";
 import { LoadError } from "@/components/empty-state";
+import { PageGate } from "@/components/page-gate";
 import { isBucket } from "@/lib/catalog";
 import { compareRows } from "@/lib/compare";
 import { getInstitution, getSeason } from "@/lib/data";
@@ -94,11 +95,11 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
 
 export default function ComparePage(props: { searchParams: SearchParams }) {
   return (
-    <>
+    <PageGate page="/compare">
       <PageHead title="Compare" sub="দুই ভার্সিটির তারিখ, ফি আর নিয়ম পাশাপাশি।" />
       <Suspense fallback={<Loading />}>
         <Content searchParams={props.searchParams} />
       </Suspense>
-    </>
+    </PageGate>
   );
 }

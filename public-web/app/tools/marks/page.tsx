@@ -28,7 +28,7 @@ async function Calculator() {
 
 export default function Page() {
   return (
-    <ToolPage title={TITLE} sub={SUB}>
+    <ToolPage page="/tools/marks" title={TITLE} sub={SUB}>
       <Suspense fallback={<Loading />}>
         <Calculator />
       </Suspense>

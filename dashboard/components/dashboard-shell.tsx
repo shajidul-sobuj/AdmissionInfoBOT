@@ -12,9 +12,11 @@ import {
   GitCompare,
   HeartPulse,
   LayoutDashboard,
+  Megaphone,
   Radio,
   Send,
   Settings,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 
@@ -35,6 +37,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/changes", labelBn: "পরিবর্তন", labelEn: "Changes", shortBn: "পরিবর্তন", icon: GitCompare },
   { href: "/documents", labelBn: "ডকুমেন্ট", labelEn: "Documents", shortBn: "ডকুমেন্ট", icon: FileText },
   { href: "/institutions", labelBn: "প্রতিষ্ঠান ও সেশন", labelEn: "Institutions", shortBn: "প্রতিষ্ঠান", icon: Building2 },
+  { href: "/notices", labelBn: "নোটিশ ও বিজ্ঞাপন", labelEn: "Notices", shortBn: "নোটিশ", icon: Megaphone },
+  { href: "/public-app", labelBn: "পাবলিক অ্যাপ", labelEn: "Public app", shortBn: "অ্যাপ", icon: Smartphone },
   { href: "/sources", labelBn: "সোর্স", labelEn: "Sources", shortBn: "সোর্স", icon: Radio },
   { href: "/settings", labelBn: "সেটিংস", labelEn: "Settings", shortBn: "সেটিংস", icon: Settings },
 ];

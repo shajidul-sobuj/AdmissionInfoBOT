@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { formatDayBn } from "@/lib/dates";
+import { IfOn } from "./app-context";
 import { RESULT_LABELS, type Result } from "@/lib/eligibility";
 
 // Small pieces used by both server and client components.
@@ -59,9 +60,11 @@ export function Section({ title, link, id, children }: { title: string; link?: {
       <div className="section-head">
         <h2>{title}</h2>
         {link && (
-          <Link href={link.href} className="link">
-            {link.label}
-          </Link>
+          <IfOn part={link.href}>
+            <Link href={link.href} className="link">
+              {link.label}
+            </Link>
+          </IfOn>
         )}
       </div>
       {children}

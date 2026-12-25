@@ -328,6 +328,32 @@ class ServiceHealth(Base):
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
+class Announcement(Base):
+    """Notice or ad for the public web app (written in the dashboard, not used by the bot)."""
+
+    __tablename__ = "announcements"
+    __table_args__ = (
+        CheckConstraint(_in("kind", ("notice", "ad")), name="ck_announcement_kind"),
+        CheckConstraint(_in("place", ("popup", "heading")), name="ck_announcement_place"),
+        CheckConstraint(_in("repeat", ("once", "daily")), name="ck_announcement_repeat"),
+    )
+
+    id: Mapped[int] = mapped_column(IdType, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    place: Mapped[str] = mapped_column(String(8))
+    title: Mapped[str] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    link_url: Mapped[str | None] = mapped_column(Text)
+    link_label: Mapped[str | None] = mapped_column(Text)
+    image_url: Mapped[str | None] = mapped_column(Text)
+    repeat: Mapped[str] = mapped_column(String(8), server_default="once")
+    active: Mapped[bool] = mapped_column(Boolean, server_default="1")
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
 class AppSetting(Base):
     __tablename__ = "settings"
 

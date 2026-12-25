@@ -1,6 +1,4 @@
-import { Send } from "lucide-react";
-
-export const CHANNEL_URL = "https://t.me/Admission_Info_Lagbe";
+import { ChannelLink } from "./app-context";
 
 export function EmptyState({
   title,
@@ -25,10 +23,7 @@ export function EmptyState({
       <p>{body}</p>
       <div className="mt-3 flex flex-wrap justify-center gap-2">
         {children}
-        <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="btn">
-          <Send aria-hidden="true" />
-          Telegram channel
-        </a>
+        <ChannelLink className="btn" />
       </div>
     </div>
   );

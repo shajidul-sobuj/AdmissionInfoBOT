@@ -1,8 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import { CalendarDays, ListChecks, ShieldCheck } from "lucide-react";
 import { rankResults, type Uni } from "@/lib/catalog";
 import { bnDigits, formatDayBn } from "@/lib/dates";
 import type { Profile } from "@/lib/eligibility";
+import { useApp } from "../app-context";
 
 type Props = {
   unis: Uni[];
@@ -16,6 +19,7 @@ type Props = {
 
 /** The first thing on Home: this week in one line, and the way to the student's own answer. */
 export function Hero({ unis, profile, hasRules, today, updated, week, examsToday }: Props) {
+  const { heroTitle, heroText } = useApp();
   const d = formatDayBn(today);
   const open = unis.filter((u) => u.open).length;
   const yes = profile ? rankResults(unis, profile).yesCount : null;
@@ -33,7 +37,9 @@ export function Hero({ unis, profile, hasRules, today, updated, week, examsToday
         )}
       </div>
       <h1>
-        {week > 0 ? (
+        {heroTitle ? (
+          heroTitle
+        ) : week > 0 ? (
           <>
             এই সপ্তাহে <em>{bnDigits(week)}টি</em> ভর্তি পরীক্ষা
           </>
@@ -46,7 +52,9 @@ export function Hero({ unis, profile, hasRules, today, updated, week, examsToday
         )}
       </h1>
       <p>
-        {!hasRules
+        {heroText
+          ? heroText
+          : !hasRules
           ? "পরীক্ষার তারিখ, আবেদনের শেষ দিন আর অফিসিয়াল নোটিশ এক জায়গায়।"
           : profile
             ? "তোমার জিপিএ অনুযায়ী কোথায় আবেদন করতে পারবে, নিচে সাজানো আছে।"

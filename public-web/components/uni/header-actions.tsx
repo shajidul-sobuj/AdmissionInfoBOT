@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { IfOn } from "../app-context";
 import { useState } from "react";
 import { CalendarPlus, Scale, Share2 } from "lucide-react";
 import { downloadIcs } from "@/lib/calendar-file";
@@ -42,10 +43,12 @@ export function HeaderActions({ uni, today }: { uni: Uni; today: string }) {
           <Share2 aria-hidden="true" />
           Share
         </button>
-        <Link href={`/compare?a=${uni.slug}`} className="btn">
-          <Scale aria-hidden="true" />
-          Compare
-        </Link>
+        <IfOn part="/compare">
+          <Link href={`/compare?a=${uni.slug}`} className="btn">
+            <Scale aria-hidden="true" />
+            Compare
+          </Link>
+        </IfOn>
       </div>
       <p role="status" className="muted break-words">
         {message}

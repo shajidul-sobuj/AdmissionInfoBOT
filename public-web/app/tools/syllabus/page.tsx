@@ -23,7 +23,7 @@ async function Planner() {
 
 export default function Page() {
   return (
-    <ToolPage title={TITLE} sub={SUB}>
+    <ToolPage page="/tools/syllabus" title={TITLE} sub={SUB}>
       <Suspense fallback={<Loading />}>
         <Planner />
       </Suspense>

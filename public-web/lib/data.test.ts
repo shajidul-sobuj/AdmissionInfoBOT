@@ -99,3 +99,14 @@ describe("getters", () => {
     expect(tables).not.toContain("changes");
   });
 });
+
+it("a failed read of the admin's settings runs the site as normal and says it failed", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const d = await loadWith(() => ({
+    rpc: async () => ({ data: null, error: { message: "no function" } }),
+    from: () => chain({ data: null, error: { message: "no table" } }),
+  }));
+  expect(await d.readApp()).toMatchObject({ ok: false, notices: [], app: { maintenance: false, hidden: [] } });
+  vi.doUnmock("./supabase");
+  vi.doUnmock("next/cache");
+});

@@ -109,6 +109,7 @@ function wipe() {
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
   window.dispatchEvent(new Event("ail:syllabus-change"));
+  window.dispatchEvent(new Event("ail:notices-change"));
 }
 
 const actions = { toggle, undoRemove, setProfile, setUnits, addDeadline, removeDeadline, wipe };

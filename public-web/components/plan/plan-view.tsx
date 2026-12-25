@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CalendarPlus, Mail, Send, TriangleAlert } from "lucide-react";
+import { CalendarPlus, TriangleAlert } from "lucide-react";
 import { canvasBlob, downloadIcs } from "@/lib/calendar-file";
 import { examTitle, pickedUnits, myDates, myExams, myUnis, type Notices, type Uni } from "@/lib/catalog";
 import { bnDigits, formatDayBn } from "@/lib/dates";
@@ -13,7 +13,7 @@ import { drawShareCard } from "@/lib/share-card";
 import { useSaved } from "@/lib/use-saved";
 import { SaveFile } from "../save-file";
 import { Loading, Section } from "../bits";
-import { CHANNEL_URL } from "../empty-state";
+import { ChannelLink, EmailLink } from "../app-context";
 import { MyUniCard } from "../my-uni";
 import { ProfileForm } from "../profile-form";
 import { Deadlines } from "./deadlines";
@@ -168,14 +168,8 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
             তোমার জিপিএ, সেভ করা তালিকা, ডেডলাইন আর পড়ার হিসাব শুধু এই ব্রাউজারে থাকে, আমাদের কাছে আসে না। ছবি রিসাইজও তোমার ফোনেই হয়, কোথাও আপলোড হয় না।
           </p>
           <div className="flex flex-wrap gap-2">
-            <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
-              <Send aria-hidden="true" />
-              Telegram channel
-            </a>
-            <a href="mailto:admissioninfolagbe@gmail.com" className="btn">
-              <Mail aria-hidden="true" />
-              Email us
-            </a>
+            <ChannelLink className="btn btn-primary" />
+            <EmailLink label="Email us" />
             <WipeButton />
           </div>
           <Link href="/about" className="link link-row">

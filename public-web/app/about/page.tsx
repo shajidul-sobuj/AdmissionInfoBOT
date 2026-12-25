@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { Mail, Send } from "lucide-react";
+import { ChannelLink, EmailLink } from "@/components/app-context";
 import { PageHead } from "@/components/bits";
-import { CHANNEL_URL } from "@/components/empty-state";
 
 export const metadata: Metadata = {
   title: "About us",
@@ -41,14 +40,8 @@ export default function AboutPage() {
         <h2 className="mb-2 text-lg font-semibold">Contact</h2>
         <p className="mb-3">ভুল চোখে পড়লে জানাও, ঠিক করে দেব।</p>
         <div className="flex flex-wrap gap-2">
-          <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
-            <Send aria-hidden="true" />
-            Telegram channel
-          </a>
-          <a href="mailto:admissioninfolagbe@gmail.com" className="btn">
-            <Mail aria-hidden="true" />
-            admissioninfolagbe@gmail.com
-          </a>
+          <ChannelLink className="btn btn-primary" />
+          <EmailLink />
         </div>
       </div>
     </>

@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: TITLE, description: SUB };
 
 export default function Page() {
   return (
-    <ToolPage title={TITLE} sub={SUB}>
+    <ToolPage page="/tools/timer" title={TITLE} sub={SUB}>
       <FocusTimer />
     </ToolPage>
   );

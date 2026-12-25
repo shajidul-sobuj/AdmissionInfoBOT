@@ -1,5 +1,6 @@
 import { cacheLife } from "next/cache";
 import { getSupabase } from "./supabase";
+import { DEFAULT_APP, parseApp, parseNotices, type App, type Notice } from "./app-config";
 import { cleanQuery, PAGE_SIZE } from "./circulars";
 import type {
   PublicChange,
@@ -310,4 +311,35 @@ export async function getCirculars(
     console.error("getCirculars failed", err);
     return { ok: false };
   }
+}
+
+const NOTICE_COLS = "id,kind,place,title,body,link_url,link_label,image_url,repeat,starts_at,ends_at";
+
+export type AppState = { app: App; notices: Notice[] };
+
+/** The admin's settings, notices and ads, straight from the database. `ok` is false when a part could not be read. */
+export async function readApp(): Promise<AppState & { ok: boolean }> {
+  try {
+    const db = getSupabase();
+    const [config, rows] = await Promise.all([
+      db.rpc("public_app_config"),
+      // RLS returns only what is switched on and inside its dates.
+      db.from("announcements").select(NOTICE_COLS).order("id", { ascending: false }).limit(20),
+    ]);
+    if (config.error) console.error("app config read failed", config.error);
+    if (rows.error) console.error("notices read failed", rows.error);
+    return { ok: !config.error && !rows.error, app: parseApp(config.data), notices: parseNotices(rows.data) };
+  } catch (err) {
+    console.error("readApp failed", err);
+    return { ok: false, app: DEFAULT_APP, notices: [] };
+  }
+}
+
+/** The same for the page's own HTML. When it cannot be read, the site runs as normal without it. */
+export async function getApp(): Promise<AppState> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+
+  const { app, notices } = await readApp();
+  return { app, notices };
 }

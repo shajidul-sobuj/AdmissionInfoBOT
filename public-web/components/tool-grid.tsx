@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IfOn } from "./app-context";
 import { Calculator, CalendarHeart, CircleCheck, ClipboardList, FileText, ImageDown, ListChecks, Scale, SquareMinus, Timer } from "lucide-react";
 
 const tool = (href: string, title: string, text: string, Icon: typeof Timer) => ({ href, title, text, Icon });
@@ -23,15 +24,17 @@ export function ToolGrid({ tools }: { tools: typeof ADMISSION_TOOLS }) {
   return (
     <div className="tool-grid">
       {tools.map(({ href, title, text, Icon }) => (
-        <Link key={href} href={href} className="tool-tile">
-          <span className="tool-ic">
-            <Icon aria-hidden="true" />
-          </span>
-          <span>
-            <b>{title}</b>
-            <span>{text}</span>
-          </span>
-        </Link>
+        <IfOn key={href} part={href}>
+          <Link href={href} className="tool-tile">
+            <span className="tool-ic">
+              <Icon aria-hidden="true" />
+            </span>
+            <span>
+              <b>{title}</b>
+              <span>{text}</span>
+            </span>
+          </Link>
+        </IfOn>
       ))}
     </div>
   );

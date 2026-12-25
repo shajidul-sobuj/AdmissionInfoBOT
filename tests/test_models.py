@@ -27,7 +27,7 @@ def test_create_all_sqlite(db):
     assert tables == {
         "institutions", "admission_cycles", "units", "timeline_events", "documents", "changes",
         "sources", "extractions", "posts", "worker_runs", "settings", "admins", "event_documents",
-        "service_health",
+        "service_health", "announcements",
     }  # fmt: skip
 
 
@@ -306,3 +306,25 @@ def test_migration_0006_public_recent_posts_sql(monkeypatch):
     )
     mig.downgrade()
     assert sql == [f"drop function if exists {sig}"]
+
+
+def test_migration_0007_app_control_sql(monkeypatch):
+    """The public sees live notices only, and only the settings row meant for it."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0007", ROOT / "alembic/versions/0007_app_control.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    assert mig.revision == "0007" and mig.down_revision == "0006"
+
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s)), raising=False)
+    mig._create_pg_objects()
+    read = next(s for s in sql if "public_read" in s)
+    assert "to anon" in read and "active and starts_at <= now()" in read and "ends_at > now()" in read
+    anon = [s for s in sql if s.startswith("grant") and s.endswith("to anon")]
+    assert len(anon) == 1 and anon[0].startswith("grant select (")
+    config = next(s for s in sql if "function public.public_app_config()" in s and "create" in s)
+    assert "where key = 'public_app'" in config and "set search_path = public" in config
+    storage = next(s for s in sql if "storage.objects" in s)
+    assert storage.count("bucket_id = 'app-images' and public.is_admin()") == 2

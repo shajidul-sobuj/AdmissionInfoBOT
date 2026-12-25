@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { IfOn } from "../app-context";
 import { bnDigits } from "@/lib/dates";
 import { useChecked } from "@/lib/use-checked";
 
@@ -60,9 +61,11 @@ export function DocumentChecklist() {
         ))}
       </ul>
       {g.title === "Application" && (
-        <Link href="/tools/photo" className="link link-row">
-          Resize photo & signature
-        </Link>
+        <IfOn part="/tools/photo">
+          <Link href="/tools/photo" className="link link-row">
+            Resize photo & signature
+          </Link>
+        </IfOn>
       )}
     </section>
   ));

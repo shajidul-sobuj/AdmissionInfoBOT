@@ -548,6 +548,19 @@ details.fold { interpolate-size: allow-keywords; }
 details.fold::details-content { height: 0; overflow: clip; transition: height 0.25s var(--ease), content-visibility 0.25s allow-discrete; }
 details.fold[open]::details-content { height: auto; }
 
+/* ── Notices and ads from the admin ── */
+.notice-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; margin-bottom: 14px; padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--card); }
+.notice-bar > svg { width: 22px; height: 22px; margin-top: 2px; color: var(--brand); }
+.notice-bar b { overflow-wrap: anywhere; }
+.notice-bar p, .popup p { color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.notice-bar .notice-img { width: 72px; height: 72px; object-fit: cover; }
+.notice-img { border-radius: 10px; background: var(--paper-2); }
+/* A returning student may have closed these: wait for the check instead of flashing them. */
+html.has-seen .notice-bar.unchecked { display: none; }
+.popup .notice-img { display: block; width: 100%; max-height: 46dvh; object-fit: contain; margin-bottom: 12px; }
+.popup h2 { font-size: 21px; overflow-wrap: anywhere; }
+.popup .btn { width: 100%; margin-top: 16px; }
+
 /* ── Dialogs ── */
 dialog { margin: auto; width: min(560px, calc(100vw - 24px)); max-height: 85dvh; overflow-y: auto; padding: 18px; border: 0; border-radius: var(--r-lg); background: var(--card); color: var(--ink); box-shadow: var(--shadow-3); }
 dialog::backdrop { background: var(--overlay); }

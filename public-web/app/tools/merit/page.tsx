@@ -31,7 +31,7 @@ async function Official() {
 
 export default function Page() {
   return (
-    <ToolPage title={TITLE} sub={SUB}>
+    <ToolPage page="/tools/merit" title={TITLE} sub={SUB}>
       <Suspense fallback={<Loading />}>
         <Official />
       </Suspense>

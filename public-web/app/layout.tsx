@@ -2,13 +2,14 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Noto_Sans_Bengali, Hind_Siliguri } from "next/font/google";
-import { CHANNEL_URL } from "@/components/empty-state";
+import { AppProvider, ChannelLink, IfOn } from "@/components/app-context";
 import { ActiveNavLinks, NavLinks } from "@/components/nav";
+import { PopupNotice, SiteBody } from "@/components/notices";
 import { SearchDialog } from "@/components/search-dialog";
 import { SwRegister } from "@/components/sw-register";
 import { Toaster } from "@/components/toaster";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { getSeason } from "@/lib/data";
+import { getApp, getSeason } from "@/lib/data";
 import { logoFor } from "@/lib/logos";
 import { siteUrl } from "@/lib/site";
 import { isBucket } from "@/lib/catalog";
@@ -79,7 +80,8 @@ const MORE = [
   { href: "/about", label: "About us" },
 ];
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const initial = await getApp();
   return (
     <html lang="bn" className={`${head.variable} ${hind.variable}`} suppressHydrationWarning>
       <head>
@@ -89,53 +91,56 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </noscript>
       </head>
       <body>
-        <a href="#main" className="skip-link">
-          Skip to content
-        </a>
-        <div className="shell">
-          <div className="sidebar">
-            <Brand />
-            <nav aria-label="Main menu" className="side-nav">
-              <Suspense fallback={<NavLinks variant="side" />}>
-                <ActiveNavLinks variant="side" />
-              </Suspense>
-            </nav>
-          </div>
-          <div className="main-col">
-            <header className="appbar">
+        <AppProvider initial={initial}>
+          <a href="#main" className="skip-link">
+            Skip to content
+          </a>
+          <div className="shell">
+            <div className="sidebar">
               <Brand />
-              <div className="appbar-actions">
-                <Suspense fallback={<span className="icon-btn" aria-hidden="true" />}>
-                  <Search />
+              <nav aria-label="Main menu" className="side-nav">
+                <Suspense fallback={<NavLinks variant="side" />}>
+                  <ActiveNavLinks variant="side" />
                 </Suspense>
-                <ThemeToggle />
-              </div>
-            </header>
-            <main id="main" tabIndex={-1} className="page">
-              {children}
-            </main>
-            <footer className="site-foot">
-              <nav aria-label="More pages" className="flex flex-wrap gap-x-5">
-                {MORE.map((m) => (
-                  <Link key={m.href} href={m.href} className="link-row">
-                    {m.label}
-                  </Link>
-                ))}
-                <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="link-row">
-                  Telegram channel
-                </a>
               </nav>
-              <p>আবেদনের আগে অফিসিয়াল বিজ্ঞপ্তি মিলিয়ে নাও।</p>
-            </footer>
+            </div>
+            <div className="main-col">
+              <header className="appbar">
+                <Brand />
+                <div className="appbar-actions">
+                  <Suspense fallback={<span className="icon-btn" aria-hidden="true" />}>
+                    <Search />
+                  </Suspense>
+                  <ThemeToggle />
+                </div>
+              </header>
+              <main id="main" tabIndex={-1} className="page">
+                <SiteBody>{children}</SiteBody>
+              </main>
+              <footer className="site-foot">
+                <nav aria-label="More pages" className="flex flex-wrap gap-x-5">
+                  {MORE.map((m) => (
+                    <IfOn key={m.href} part={m.href}>
+                      <Link href={m.href} className="link-row">
+                        {m.label}
+                      </Link>
+                    </IfOn>
+                  ))}
+                  <ChannelLink className="link-row" />
+                </nav>
+                <p>আবেদনের আগে অফিসিয়াল বিজ্ঞপ্তি মিলিয়ে নাও।</p>
+              </footer>
+            </div>
           </div>
-        </div>
-        <nav aria-label="Bottom menu" className="dock">
-          <Suspense fallback={<NavLinks variant="dock" />}>
-            <ActiveNavLinks variant="dock" />
-          </Suspense>
-        </nav>
-        <Toaster />
-        <SwRegister />
+          <nav aria-label="Bottom menu" className="dock">
+            <Suspense fallback={<NavLinks variant="dock" />}>
+              <ActiveNavLinks variant="dock" />
+            </Suspense>
+          </nav>
+          <Toaster />
+          <SwRegister />
+          <PopupNotice />
+        </AppProvider>
       </body>
     </html>
   );

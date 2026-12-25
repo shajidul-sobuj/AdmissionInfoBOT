@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { Ext, Loading, PageHead } from "@/components/bits";
 import { Change } from "@/components/change";
-import { CHANNEL_URL, EmptyState, LoadError } from "@/components/empty-state";
+import { ChannelLink } from "@/components/app-context";
+import { EmptyState, LoadError } from "@/components/empty-state";
 import { MarkSeen, NewBadge } from "@/components/new-badge";
 import { getSeason, getUpdates } from "@/lib/data";
 import { formatDayBn } from "@/lib/dates";
@@ -33,7 +34,7 @@ function Item({ item }: { item: UpdateItem }) {
       {item.kind === "post" && (
         <>
           <p className="max-w-prose whitespace-pre-line break-words">{postPlainText(item.text)}</p>
-          <Ext href={CHANNEL_URL}>View in channel</Ext>
+          <ChannelLink className="link link-row" label="View in channel" />
         </>
       )}
       {item.kind === "notice" && <Ext href={item.href}>{item.title}</Ext>}

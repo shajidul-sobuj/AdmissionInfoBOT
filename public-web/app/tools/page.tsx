@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { IfOn } from "@/components/app-context";
 import { PageHead, Section } from "@/components/bits";
 import { ADMISSION_TOOLS, STUDY_TOOLS, ToolGrid } from "@/components/tool-grid";
 
@@ -14,9 +15,11 @@ export default function ToolsPage() {
       <Section title="Admission">
         <ToolGrid tools={ADMISSION_TOOLS} />
       </Section>
-      <Section title="Study">
-        <ToolGrid tools={STUDY_TOOLS} />
-      </Section>
+      <IfOn part={STUDY_TOOLS.map((t) => t.href)}>
+        <Section title="Study">
+          <ToolGrid tools={STUDY_TOOLS} />
+        </Section>
+      </IfOn>
     </>
   );
 }
