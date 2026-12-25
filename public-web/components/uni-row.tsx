@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { daysLeft, type Uni } from "@/lib/catalog";
+import { formatDayBn } from "@/lib/dates";
 import type { Result } from "@/lib/eligibility";
 import { Bubble, Ext, Logo } from "./bits";
 
@@ -18,7 +19,9 @@ export function UniRow({ uni, result, note, today }: { uni: Uni; result?: Result
       <div className="side">
         {uni.open ? (
           <>
-            <p className={uni.open.end <= today ? "text-danger" : ""}>{daysLeft(uni.open.end, today)}</p>
+            <p className={uni.open.end <= today ? "text-danger" : ""}>
+              {formatDayBn(uni.open.end).day} {formatDayBn(uni.open.end).month}, {daysLeft(uni.open.end, today)}
+            </p>
             {uni.open.applyUrl && <Ext href={uni.open.applyUrl}>আবেদন করো</Ext>}
           </>
         ) : (

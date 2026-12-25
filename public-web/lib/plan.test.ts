@@ -39,8 +39,8 @@ describe("parsePlan", () => {
     expect(parsePlan(JSON.stringify(bad))).toEqual({ ...DEFAULTS, saved: ["ku"] });
   });
 
-  it("returns defaults for a non-array saved", () => {
-    expect(parsePlan('{"v":1,"saved":"a","group":null,"ssc":null,"hsc":null}')).toEqual(DEFAULTS);
+  it("a broken saved list does not take the GPA with it", () => {
+    expect(parsePlan('{"v":1,"saved":"a","group":null,"ssc":4.5,"hsc":null}')).toEqual({ ...DEFAULTS, ssc: 4.5 });
   });
 
   it("loads units and deadlines, dropping broken entries", () => {
@@ -116,6 +116,11 @@ describe("parseGpa", () => {
 });
 
 describe("findClashes", () => {
+  it("sees an exam inside another's range, without claiming the day", () => {
+    const r = { slug: "ku", date: "2027-01-10", endDate: "2027-01-13", label: "KU" };
+    const out = findClashes([r, { slug: "du", date: "2027-01-12", label: "DU" }, { slug: "ru", date: "2027-01-14", label: "RU" }]);
+    expect(out).toEqual([{ date: "2027-01-12", a: "KU", b: "DU", kind: "range" }]);
+  });
   it("flags two institutions on the same day", () => {
     const out = findClashes([
       { slug: "ku", date: "2027-01-17", label: "খুবি" },

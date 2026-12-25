@@ -14,6 +14,10 @@ export function Bubble({ result, small, label = true }: { result: Result; small?
   );
 }
 
+/** The first two written characters; older browsers without Segmenter get two code points. */
+const initials = (name: string) =>
+  ("Segmenter" in Intl ? [...new Intl.Segmenter("bn").segment(name)].map((s) => s.segment) : [...name]).slice(0, 2).join("");
+
 export function Logo({ src, name, size = "" }: { src: string | null; name: string; size?: "" | "sm" | "lg" | "xl" }) {
   return (
     <span className={`logo ${size}`} aria-hidden="true">
@@ -21,7 +25,7 @@ export function Logo({ src, name, size = "" }: { src: string | null; name: strin
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" loading="lazy" />
       ) : (
-        <b>{[...new Intl.Segmenter("bn").segment(name)].slice(0, 2).map((s) => s.segment).join("")}</b>
+        <b>{initials(name)}</b>
       )}
     </span>
   );

@@ -4,6 +4,8 @@ export type IcsRow = {
   endDate: string | null;
   title: string;
   url: string | null;
+  /** Extra text for the entry. */
+  note?: string | null;
   /** Known start in epoch ms; without it the event covers the whole day. */
   startMs?: number | null;
 };
@@ -71,6 +73,7 @@ export function buildIcs(rows: IcsRow[], now: Date): string {
           ]),
       `SUMMARY:${esc(r.title)}`,
     );
+    if (r.note) lines.push(`DESCRIPTION:${esc(r.note)}`);
     if (r.url) lines.push(`URL:${r.url}`);
     for (const trigger of r.startMs ? ["-P1D", "-PT2H"] : ["-P1D"]) {
       lines.push(

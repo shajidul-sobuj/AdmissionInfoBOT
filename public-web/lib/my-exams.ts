@@ -7,6 +7,8 @@ export type ExamInput = {
   unitCode: string | null;
   unitName: string | null;
   date: string;
+  /** Last day, when the exam runs over several days. */
+  endDate?: string | null;
   time: string | null;
 };
 

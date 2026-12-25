@@ -36,6 +36,11 @@ describe("selectApplying", () => {
   it("includes a range start spanning today", () => {
     expect(ids([row(1, "application_start", "2026-12-20", "2027-01-05")])).toEqual([1]);
   });
+  it("a registration window counts only when it is not after a deadline", () => {
+    const reg = row(1, "registration", "2026-12-20", "2027-01-05");
+    expect(ids([reg])).toEqual([1]);
+    expect(ids([row(2, "application_deadline", "2026-12-10"), reg])).toEqual([]);
+  });
   it("includes a deadline today, once", () => {
     expect(ids([row(2, "application_deadline", today)])).toEqual([2]);
   });

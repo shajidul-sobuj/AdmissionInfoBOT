@@ -33,3 +33,7 @@ export function rowsByDay(rows: TimelineRow[]): Map<string, TimelineRow[]> {
   }
   return out;
 }
+
+/** Rows whose days touch the span from `from` to `to`. */
+export const rowsWithin = (rows: TimelineRow[], from: string, to: string) =>
+  rows.filter((r) => r.event.date! <= to && (r.event.end_date ?? r.event.date!) >= from);

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { ArrowLeft, Check } from "lucide-react";
 import { Ext, Loading, Logo, Section } from "@/components/bits";
+import { StaleNote } from "@/components/stale-note";
 import { LoadError } from "@/components/empty-state";
 import { Change } from "@/components/change";
 import { HeaderActions } from "@/components/uni/header-actions";
@@ -12,7 +13,7 @@ import { UnitList } from "@/components/uni/unit-list";
 import { TimelineRowItem } from "@/components/timeline-list";
 import { buildUnis } from "@/lib/catalog";
 import { getInstitution, type InstitutionDetail } from "@/lib/data";
-import { bnDigits, dhakaDateOf, dhakaToday, formatDayBn } from "@/lib/dates";
+import { bnDigits, dhakaDateOf, dhakaToday, formatDayBn, rangeBn } from "@/lib/dates";
 import { CATEGORY_LABELS, eventLabel } from "@/lib/labels";
 import { buildSteps, type Step } from "@/lib/steps";
 import { buildTimeline, newestActiveCycles, safeExternalUrl } from "@/lib/timeline";
@@ -44,6 +45,16 @@ const STATE_TEXT: Record<Step["state"], string> = {
   next: "সামনে",
   missing: "তারিখ এখনো আসেনি",
 };
+/** An opening day that has passed means "open", not "over". */
+function stateText(s: Step): string {
+  const last = s.dates.at(-1);
+  if (s.state === "done" && last?.end === null) {
+    if (s.key === "start" || s.key === "admit") return "শুরু হয়েছে";
+    if (s.key === "result") return "তারিখ পেরিয়েছে";
+  }
+  return STATE_TEXT[s.state];
+}
+
 const LINK_TEXT: Partial<Record<Step["key"], string>> = {
   deadline: "আবেদন করো",
   admit: "প্রবেশপত্র নামাও",
@@ -61,7 +72,7 @@ function Journey({ steps }: { steps: Step[] }) {
           <div>
             <p className="j-title">{s.label}</p>
             <p className="j-when">
-              {s.dates.length ? `${s.dates.map((d) => formatDayBn(d).full).join(", ")} (${STATE_TEXT[s.state]})` : STATE_TEXT.missing}
+              {s.dates.length ? `${s.dates.map((d) => rangeBn(d.date, d.end)).join(", ")} (${stateText(s)})` : STATE_TEXT.missing}
             </p>
             {s.link && LINK_TEXT[s.key] && <Ext href={s.link}>{LINK_TEXT[s.key]}</Ext>}
           </div>
@@ -95,6 +106,7 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
 
   return (
     <>
+      <StaleNote today={today} />
       <Link href="/universities" className="back-link min-h-11">
         <ArrowLeft size={18} aria-hidden="true" />
         সব ভার্সিটি

@@ -1,4 +1,4 @@
-import { bnDigits, daysUntil } from "./dates";
+import { bnDigits, daysUntil, formatDayBn, formatTimeBn } from "./dates";
 import { evaluateCycle, parseRules, resultForCode, type Profile, type Result, type Rules, type UnitResult } from "./eligibility";
 import { selectApplying } from "./home";
 import { eventLabel } from "./labels";
@@ -34,6 +34,8 @@ export type Uni = {
   logo: string | null;
   rules: Rules | null;
   secondTimeText: string | null;
+  /** Unit codes of the current cycle. */
+  unitCodes: string[];
   stage: Stage;
   open: { end: string; applyUrl: string | null } | null;
   fee: string | null;
@@ -44,6 +46,8 @@ export type Uni = {
 type Season = Parameters<typeof buildTimeline>[0];
 
 const endOf = (r: TimelineRow) => r.event.end_date ?? r.event.date!;
+
+const lastDay = (r: TimelineRow) => (r.event.end_date === r.event.date ? null : r.event.end_date);
 
 /** Registry buckets ("অন্যান্য", "বেসরকারি বিশ্ববিদ্যালয়") are not universities. */
 export const isBucket = (slug: string) => slug === "other" || slug === "private";
@@ -71,6 +75,7 @@ export function buildUnis(season: Season, today: string): Uni[] {
         logo: logoFor(inst),
         rules: cycle && parseRules(cycle),
         secondTimeText: cycle?.second_time_bn ?? null,
+        unitCodes: cycle ? season.units.filter((x) => x.cycle_id === cycle.id).map((x) => x.code) : [],
         stage: stageOf(rows, today),
         open: ends.length ? { end: ends[0], applyUrl: safeExternalUrl(cycle?.apply_url) } : null,
         fee: cycle?.application_fee_bn ?? null,
@@ -83,6 +88,7 @@ export function buildUnis(season: Season, today: string): Uni[] {
             unitCode: r.unit?.code ?? null,
             unitName: r.unit?.name_bn ?? null,
             date: r.event.date!,
+            endDate: lastDay(r),
             time: r.event.time_text,
             url: r.source?.href ?? null,
           })),
@@ -93,7 +99,7 @@ export function buildUnis(season: Season, today: string): Uni[] {
           unit: r.unit?.name_bn ?? null,
           unitCode: r.unit?.code ?? null,
           date: r.event.date!,
-          endDate: r.event.end_date,
+          endDate: lastDay(r),
           time: r.event.time_text,
           url: r.source?.href ?? null,
         })),
@@ -130,13 +136,18 @@ export function noteFor({ result, units }: Ranked): string {
   return units.length === 1 ? "আবেদন করতে পারবে" : `${bnDigits(same.length)}টি ইউনিটে যোগ্য`;
 }
 
+/** The units the student picked that still exist; a renamed unit must not hide the exam. */
+export const pickedUnits = (u: Uni, plan: PlanState) =>
+  (plan.units[u.slug] ?? []).filter((c) => u.unitCodes.includes(c));
+
 /** Is this unit part of the student's own routine? */
 function mineIn(u: Uni, plan: PlanState) {
   const p = profileOf(plan);
+  const current = { ...plan, units: { ...plan.units, [u.slug]: pickedUnits(u, plan) } };
   return (e: { unitCode: string | null }) =>
     isMyExam(
       { slug: u.slug, unitCode: e.unitCode },
-      plan,
+      current,
       p && e.unitCode !== null ? resultForCode(u.rules, e.unitCode, p, u.secondTimeText) : "unknown",
     );
 }
@@ -148,22 +159,33 @@ export function myExams(unis: Uni[], plan: PlanState): UniExam[] {
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Exams worth counting down to: the student's own, else those they qualify for, else all. */
+/**
+ * Exams worth counting down to: the student's own, else all but those they cannot sit or whose
+ * notice does not name their group. Not knowing the rules is no reason to hide an exam.
+ */
 export function countdownExams(unis: Uni[], plan: PlanState): UniExam[] {
   const own = myExams(unis, plan);
   if (own.length) return own;
-  const all = unis.flatMap((u) => u.exams.map((e) => ({ u, e }))).sort((a, b) => a.e.date.localeCompare(b.e.date));
   const p = profileOf(plan);
-  const only = (r: Result) =>
-    p ? all.filter(({ u, e }) => e.unitCode !== null && resultForCode(u.rules, e.unitCode, p, u.secondTimeText) === r) : [];
-  const [yes, maybe] = [only("yes"), only("maybe")];
-  return (yes.length ? yes : maybe.length ? maybe : all).map(({ e }) => e);
+  const fits = (u: Uni, e: UniExam) => {
+    if (!p || e.unitCode === null) return true;
+    const result = resultForCode(u.rules, e.unitCode, p, u.secondTimeText);
+    if (result !== "maybe") return result !== "no";
+    return u.rules!.units.some((r) => r.unit_codes.includes(e.unitCode!) && r.groups.includes(p.group));
+  };
+  const all = unis.flatMap((u) => u.exams.map((e) => ({ u, e }))).sort((a, b) => a.e.date.localeCompare(b.e.date));
+  const fitting = all.filter(({ u, e }) => fits(u, e));
+  return (fitting.length ? fitting : all).map(({ e }) => e);
 }
 
 export type MyDate = {
   key: string;
   slug: string | null;
   title: string;
+  /** Title without "শেষ দিন", for a calendar entry that covers the whole range. */
+  event: string;
+  /** Title of the closing day, for an application given as a range. */
+  closes: string | null;
   /** The day that matters now: the end of something already running. */
   when: string;
   date: string;
@@ -175,21 +197,32 @@ export type MyDate = {
 /** Every date of the student's own routine from today on, own deadlines included, nearest first. */
 export function myDates(unis: Uni[], plan: PlanState, today: string): MyDate[] {
   const official = unis.flatMap((u) =>
-    u.dates.filter(mineIn(u, plan)).map((d) => ({
-      key: `event-${d.id}`,
-      slug: u.slug,
-      title: `${u.short ?? u.name}: ${d.label}${d.unit ? ` (${d.unit})` : ""}`,
-      when: d.date < today ? (d.endDate ?? d.date) : d.date,
-      date: d.date,
-      endDate: d.endDate,
-      time: d.time,
-      url: d.url,
-    })),
+    u.dates.filter(mineIn(u, plan)).map((d) => {
+      const name = (label: string) => `${u.short ?? u.name}: ${label}${d.unit ? ` (${d.unit})` : ""}`;
+      const event = name(d.label);
+      const applying = d.type === "application_start" || d.type === "registration";
+      const closes = d.endDate && applying ? name("আবেদনের শেষ দিন") : null;
+      const running = d.endDate !== null && d.date < today;
+      return {
+        key: `event-${d.id}`,
+        slug: u.slug,
+        title: running ? (closes ?? `${event}, শেষ দিন`) : event,
+        event,
+        closes,
+        when: running ? d.endDate! : d.date,
+        date: d.date,
+        endDate: d.endDate,
+        time: d.time,
+        url: d.url,
+      };
+    }),
   );
   const own = plan.deadlines.map((d) => ({
     key: `own-${d.id}`,
     slug: null,
     title: d.title,
+    event: d.title,
+    closes: null,
     when: d.date,
     date: d.date,
     endDate: null,
@@ -200,6 +233,10 @@ export function myDates(unis: Uni[], plan: PlanState, today: string): MyDate[] {
 }
 
 export const examTitle = (e: ExamInput) => (e.unitName ? `${e.name}, ${e.unitName}` : e.name);
+
+/** What a ticket adds under the title: the time, or how long a coming range lasts. */
+export const dateNote = (d: MyDate) =>
+  [d.endDate && d.when === d.date ? `${formatDayBn(d.endDate).full} পর্যন্ত` : null, formatTimeBn(d.time)].filter(Boolean).join(", ");
 
 /** "আজই শেষ" or "৬ দিন বাকি" */
 export function daysLeft(iso: string, today: string): string {

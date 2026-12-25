@@ -1,0 +1,30 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { dhakaToday, formatDayBn } from "@/lib/dates";
+
+function subscribe(check: () => void) {
+  const id = setInterval(check, 60_000);
+  document.addEventListener("visibilitychange", check);
+  return () => {
+    clearInterval(id);
+    document.removeEventListener("visibilitychange", check);
+  };
+}
+
+/** Says so when the page was made on another day: an offline copy, or a tab left open overnight. */
+export function StaleNote({ today }: { today: string }) {
+  const now = useSyncExternalStore(subscribe, () => dhakaToday(new Date()), () => today);
+  if (now === today) return null;
+  return (
+    <div role="alert" className="clash warn mb-4">
+      <div>
+        <b>এই পেজ {formatDayBn(today).full} তারিখের</b>
+        <p>“কত দিন বাকি” এখন আর ঠিক নেই, তারিখ দেখে হিসাব করো। ইন্টারনেট থাকলে নতুন করে খোলো।</p>
+        <button type="button" className="btn mt-2" onClick={() => window.location.reload()}>
+          নতুন করে খোলো
+        </button>
+      </div>
+    </div>
+  );
+}

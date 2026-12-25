@@ -4,8 +4,9 @@ import { connection } from "next/server";
 import { Calculator, FileText, ImageDown, ListChecks, Scale, Timer } from "lucide-react";
 import { Ext, Loading, Logo, Section, Ticket } from "@/components/bits";
 import { LoadError } from "@/components/empty-state";
+import { StaleNote } from "@/components/stale-note";
 import { HomeView } from "@/components/home/home-view";
-import { buildUnis } from "@/lib/catalog";
+import { buildUnis, isBucket } from "@/lib/catalog";
 import { getSeason, getUpdates } from "@/lib/data";
 import { daysUntil, dhakaToday, formatDayBn, formatTimeBn } from "@/lib/dates";
 import { eventLabel } from "@/lib/labels";
@@ -41,6 +42,7 @@ async function Overview() {
 
   return (
     <>
+      <StaleNote today={today} />
       <HomeView unis={buildUnis(season.data, today)} today={today} />
 
       <Section title="এই সপ্তাহের পরীক্ষা" link={{ href: "/timeline", label: "সব তারিখ" }}>
@@ -49,7 +51,7 @@ async function Overview() {
             {week.map((r) => (
               <Ticket
                 key={r.event.id}
-                href={`/u/${r.inst.slug}`}
+                href={isBucket(r.inst.slug) ? "/timeline" : `/u/${r.inst.slug}`}
                 iso={r.event.date!}
                 title={r.inst.short ?? r.inst.name_bn}
                 logo={<Logo src={logoFor(r.inst)} name={r.inst.short ?? r.inst.name_bn} size="sm" />}

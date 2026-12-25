@@ -46,6 +46,7 @@ export function SavedScope({
   const css = [
     `${scope} [data-slug]:not(${keep}){display:none}`,
     `${scope} section:not(:has(${keep})){display:none}`,
+    `${scope} ul:not(:has(${keep})) + .saved-none{display:block}`,
     `${scope} [data-count]{display:none}`,
   ].join("");
   return (

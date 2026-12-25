@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { Uni } from "@/lib/catalog";
-import { formatDayBn, formatTimeBn } from "@/lib/dates";
+import { pickedUnits, type Uni } from "@/lib/catalog";
+import { formatTimeBn, rangeBn } from "@/lib/dates";
 import { evaluateUnit, resultForCode, RESULT_LABELS, ruleText, type Result } from "@/lib/eligibility";
 import { profileOf } from "@/lib/plan";
 import { useSaved } from "@/lib/use-saved";
@@ -13,7 +13,7 @@ export function UnitList({ uni, units }: { uni: Uni; units: { code: string; name
   const { plan, setUnits } = useSaved();
   const profile = profileOf(plan);
   const saved = plan.saved.includes(uni.slug);
-  const picked = plan.units[uni.slug] ?? [];
+  const picked = pickedUnits(uni, plan);
   const rules = uni.rules?.units ?? [];
 
   const flip = (code: string) =>
@@ -38,7 +38,7 @@ export function UnitList({ uni, units }: { uni: Uni; units: { code: string; name
                 <span className="list-title block">{u.name}</span>
                 <span className="list-sub block">
                   {exams.length
-                    ? exams.map((e) => [formatDayBn(e.date).full, formatTimeBn(e.time)].filter(Boolean).join(", ")).join("; ")
+                    ? exams.map((e) => [rangeBn(e.date, e.endDate ?? null), formatTimeBn(e.time)].filter(Boolean).join(", ")).join("; ")
                     : "সামনে পরীক্ষার তারিখ নেই"}
                 </span>
               </span>

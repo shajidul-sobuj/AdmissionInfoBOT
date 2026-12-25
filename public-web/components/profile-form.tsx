@@ -78,6 +78,6 @@ function Form({ plan, ready, submitLabel, onSaved }: Props & { plan: PlanState; 
 export function ProfileForm(props: Props) {
   const { plan, ready } = useSaved();
   // Remounts once the stored plan is readable, and after "delete my data".
-  const key = `${ready}${plan.group}${plan.ssc}${plan.hsc}${plan.secondTime}`;
+  const key = `${ready}${plan.group === null}`;
   return <Form key={key} plan={plan} ready={ready} {...props} />;
 }

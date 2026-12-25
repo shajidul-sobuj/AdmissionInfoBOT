@@ -53,6 +53,7 @@ function parseUnit(u: unknown): UnitRule | null {
   const minimums = [u.total, u.total_hi, u.each, u.ssc, u.hsc];
   if (!minimums.every((n) => n === null || n === undefined || isNumber(n))) return null;
   if (u.condition !== null && u.condition !== undefined && typeof u.condition !== "string") return null;
+  if (isNumber(u.total_hi) && !isNumber(u.total)) return null;
   const num = (x: unknown) => (isNumber(x) ? x : null);
   return {
     label: u.label,
@@ -116,13 +117,16 @@ export function evaluateUnit(
   const second = secondTimeText?.normalize("NFC").trim() ?? "";
   if (p.secondTime && second.startsWith("নেই")) return no("সেকেন্ড টাইম নেই");
 
-  if (rule.condition) return maybe(rule.condition);
-  if (rule.total_hi !== null && total < cents(rule.total_hi)) {
-    return maybe(`ইউনিটভেদে মোট ${gpa(rule.total!)} থেকে ${gpa(rule.total_hi)} লাগে`);
-  }
-  if (!named) return maybe("তোমার বিভাগের কথা বিজ্ঞপ্তিতে আলাদা করে লেখা নেই");
-  if (p.secondTime && !second) return maybe("সেকেন্ড টাইমের নিয়ম জানা যায়নি");
-  return { result: "yes", why: p.secondTime ? `সেকেন্ড টাইম: ${second}` : "" };
+  const doubts = [
+    rule.condition,
+    rule.total_hi !== null && total < cents(rule.total_hi)
+      ? `ইউনিটভেদে মোট ${gpa(rule.total!)} থেকে ${gpa(rule.total_hi)} লাগে`
+      : null,
+    named ? null : "তোমার বিভাগের কথা বিজ্ঞপ্তিতে আলাদা করে লেখা নেই",
+    p.secondTime && !second ? "সেকেন্ড টাইমের নিয়ম জানা যায়নি" : null,
+  ].filter(Boolean);
+  const why = [...doubts, p.secondTime && second ? `সেকেন্ড টাইম: ${second}` : null].filter(Boolean).join("; ");
+  return doubts.length ? maybe(why) : { result: "yes", why };
 }
 
 const best = <T extends { result: Result }>(rows: T[]): T =>

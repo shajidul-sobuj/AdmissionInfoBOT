@@ -238,7 +238,7 @@
     "each": null,
     "ssc": null,
     "hsc": null,
-    "condition": null
+    "condition": "প্রাথমিক বাছাইয়ের পর চূড়ান্ত আবেদন"
    },
    {
     "label": "বাণিজ্য (B)",
@@ -254,7 +254,7 @@
     "each": null,
     "ssc": null,
     "hsc": null,
-    "condition": null
+    "condition": "প্রাথমিক বাছাইয়ের পর চূড়ান্ত আবেদন"
    },
    {
     "label": "বিজ্ঞান (C)",

@@ -10,6 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { getSeason } from "@/lib/data";
 import { logoFor } from "@/lib/logos";
 import { siteUrl } from "@/lib/site";
+import { isBucket } from "@/lib/catalog";
 import { noScriptCss, themeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -58,7 +59,7 @@ function Brand() {
 async function Search() {
   const season = await getSeason();
   const items = season.ok
-    ? season.data.institutions.map((i) => ({
+    ? season.data.institutions.filter((i) => !isBucket(i.slug)).map((i) => ({
         slug: i.slug,
         name: i.name_bn,
         nameEn: i.name_en,

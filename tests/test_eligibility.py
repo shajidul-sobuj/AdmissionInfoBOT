@@ -125,3 +125,12 @@ def test_cli_dry_run_writes_nothing_and_apply_writes(tmp_path, monkeypatch):
     with Session(engine) as s:
         assert s.get(AdmissionCycle, cycle_id).eligibility_rules["version"] == 1
     engine.dispose()
+
+
+def test_a_total_range_needs_its_lower_end():
+    with pytest.raises(ValueError, match="total_hi needs total"):
+        ruleset(units=[{**RULE, "total": None, "total_hi": 8.0}])
+
+
+def test_ru_screening_applies_to_every_unit():
+    assert all(u.condition for u in load_rules()["ru"].units)

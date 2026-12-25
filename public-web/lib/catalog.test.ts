@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildUnis, rankResults, type Uni } from "./catalog";
 import type { Rules, Profile } from "./eligibility";
-import { countdownExams, myDates, myExams, noteFor } from "./catalog";
+import { countdownExams, pickedUnits, myDates, myExams, noteFor } from "./catalog";
 import { DEFAULT_PLAN } from "./plan";
 
 const today = "2026-12-25";
@@ -60,7 +60,7 @@ const rules = (over: Partial<Rules["units"][number]> = {}): Rules => ({
 });
 const uni = (slug: string, over: Partial<Uni> = {}): Uni => ({
   slug, name: slug, short: null, nameEn: null, category: null, aliases: [], logo: null, rules: rules(),
-  secondTimeText: null, stage: { label: "", tone: "muted" }, open: null, fee: null, exams: [], dates: [], ...over,
+  secondTimeText: null, unitCodes: ["A", "B", "C"], stage: { label: "", tone: "muted" }, open: null, fee: null, exams: [], dates: [], ...over,
 });
 const me: Profile = { group: "science", ssc: 4, hsc: 4, secondTime: false };
 
@@ -91,7 +91,7 @@ describe("rankResults", () => {
 
 describe("myExams", () => {
   const exam = (unitCode: string | null, date: string) => ({
-    id: 1, slug: "ku", name: "ku", unitCode, unitName: null, date, time: null, url: null,
+    id: 1, slug: "ku", name: "ku", unitCode, unitName: null, date, endDate: null, time: null, url: null,
   });
   const ku = uni("ku", { exams: [exam("B", "2027-01-02"), exam("A", "2027-01-01")] });
   const plan = { ...DEFAULT_PLAN, saved: ["ku"] };
@@ -100,6 +100,12 @@ describe("myExams", () => {
     expect(myExams([ku], plan).map((e) => e.unitCode)).toEqual(["A", "B"]);
     const low = { ...plan, group: "science" as const, ssc: 3, hsc: 3 };
     expect(myExams([ku], low).map((e) => e.unitCode)).toEqual(["B"]);
+  });
+  it("ignores a picked unit that no longer exists", () => {
+    const picked = (codes: string[]) => ({ ...plan, units: { ku: codes } });
+    expect(myExams([ku], picked(["OLD"])).map((e) => e.unitCode)).toEqual(["A", "B"]);
+    expect(myExams([ku], picked(["OLD", "B"])).map((e) => e.unitCode)).toEqual(["B"]);
+    expect(pickedUnits(ku, picked(["OLD", "B"]))).toEqual(["B"]);
   });
 });
 
@@ -126,6 +132,18 @@ describe("myDates", () => {
       ["event-1", "2027-01-05"],
     ]);
   });
+  it("a running range is named by its end, a coming one is not", () => {
+    const u = uni("ku", {
+      dates: [
+        { ...date(1, null, "2026-12-20", "2027-01-05"), type: "application_start", label: "আবেদন শুরু" },
+        date(2, null, "2026-12-20", "2027-01-06"),
+        { ...date(3, null, "2027-01-07", "2027-01-09"), type: "application_start", label: "আবেদন শুরু" },
+      ],
+    });
+    const out = myDates([u], { ...DEFAULT_PLAN, saved: ["ku"] }, today);
+    expect(out.map((d) => d.title)).toEqual(["ku: আবেদনের শেষ দিন", "ku: প্রবেশপত্র, শেষ দিন", "ku: আবেদন শুরু"]);
+    expect(out.map((d) => d.closes)).toEqual(["ku: আবেদনের শেষ দিন", null, "ku: আবেদনের শেষ দিন"]);
+  });
   it("is empty when nothing is saved", () => expect(myDates([ku], DEFAULT_PLAN, today)).toEqual([]));
 });
 
@@ -140,17 +158,22 @@ describe("noteFor", () => {
 });
 
 describe("countdownExams", () => {
-  const exam = (slug: string, unitCode: string | null, date: string) => ({ id: 1, url: null, slug, name: slug, short: null, unitCode, unitName: null, date, time: null });
+  const exam = (slug: string, unitCode: string | null, date: string) => ({ id: 1, url: null, slug, name: slug, short: null, unitCode, unitName: null, date, endDate: null, time: null });
   const a = uni("a", { rules: rules({ unit_codes: ["A"] }), exams: [exam("a", "A", "2027-02-01")] });
   const b = uni("b", { rules: rules({ unit_codes: ["C"], condition: "শর্ত" }), exams: [exam("b", "C", "2027-01-01")] });
   const plan = { ...DEFAULT_PLAN, ...me };
 
   it("without a profile takes every exam, by date", () =>
     expect(countdownExams([a, b], DEFAULT_PLAN).map((e) => e.slug)).toEqual(["b", "a"]));
-  it("with a profile takes units the student surely qualifies for", () =>
-    expect(countdownExams([a, b], plan).map((e) => e.slug)).toEqual(["a"]));
-  it("falls back to conditional units when there is no sure one", () =>
-    expect(countdownExams([b], plan).map((e) => e.slug)).toEqual(["b"]));
+  it("with a profile keeps conditional units of the student's own group", () =>
+    expect(countdownExams([a, b], plan).map((e) => e.slug)).toEqual(["b", "a"]));
+  it("skips units that name another group, and units they cannot sit", () => {
+    const arts = uni("arts", { rules: rules({ groups: ["humanities"], other_groups: "maybe" }), exams: [exam("arts", "A", "2027-01-01")] });
+    const high = uni("high", { rules: rules({ total: 9 }), exams: [exam("high", "A", "2027-01-01")] });
+    expect(countdownExams([a, arts, high], plan).map((e) => e.slug)).toEqual(["a"]);
+  });
+  it("keeps exams whose rules are not known", () =>
+    expect(countdownExams([uni("x", { rules: null, exams: [exam("x", null, "2027-01-01")] })], plan)).toHaveLength(1));
   it("own exams come first", () =>
     expect(countdownExams([a, b], { ...plan, saved: ["b"] }).map((e) => e.slug)).toEqual(["b"]));
 });

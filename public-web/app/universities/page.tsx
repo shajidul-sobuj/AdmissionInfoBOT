@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { Loading, PageHead } from "@/components/bits";
 import { LoadError } from "@/components/empty-state";
+import { StaleNote } from "@/components/stale-note";
 import { UniversitySearch } from "@/components/university-search";
 import { buildUnis } from "@/lib/catalog";
 import { getSeason } from "@/lib/data";
@@ -19,7 +20,12 @@ async function Content() {
   const season = await getSeason();
   if (!season.ok) return <LoadError />;
   const today = dhakaToday(new Date());
-  return <UniversitySearch unis={buildUnis(season.data, today)} today={today} />;
+  return (
+    <>
+      <StaleNote today={today} />
+      <UniversitySearch unis={buildUnis(season.data, today)} today={today} />
+    </>
+  );
 }
 
 export default function UniversitiesPage() {

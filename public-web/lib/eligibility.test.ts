@@ -77,6 +77,18 @@ describe("evaluateUnit", () => {
     expect(evaluateUnit(r, me({ ssc: 3, hsc: 3 }), null).result).toBe("no");
   });
 
+  it("keeps every doubt, not only the first", () => {
+    const r = rule({ other_groups: "maybe", condition: "বাছাই হয়" });
+    expect(evaluateUnit(r, me({ group: "business", secondTime: true }), "আছে")).toEqual({
+      result: "maybe",
+      why: "বাছাই হয়; তোমার বিভাগের কথা বিজ্ঞপ্তিতে আলাদা করে লেখা নেই; সেকেন্ড টাইম: আছে",
+    });
+  });
+
+  it("a range without its lower end is rejected instead of crashing", () => {
+    expect(parseRules(cycle([rule({ total_hi: 8 })]))).toBeNull();
+  });
+
   it("applies the second-time text only to second timers", () => {
     expect(evaluateUnit(rule(), me(), "নেই").result).toBe("yes");
     expect(evaluateUnit(rule(), me({ secondTime: true }), "নেই (শুধু HSC ২০২৬)").result).toBe("no");

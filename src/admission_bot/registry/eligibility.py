@@ -9,9 +9,9 @@ import json
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -48,6 +48,12 @@ class UnitRule(_Strict):
     ssc: Gpa | None = None
     hsc: Gpa | None = None
     condition: str | None = None
+
+    @model_validator(mode="after")
+    def _range_needs_a_start(self) -> Self:
+        if self.total_hi is not None and self.total is None:
+            raise ValueError("total_hi needs total")
+        return self
 
 
 class Merit(_Strict):

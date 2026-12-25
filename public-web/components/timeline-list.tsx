@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { bnDigits, daysUntil, formatDayBn, formatTimeBn, STATUS_LABELS, type EventStatus } from "@/lib/dates";
+import { isBucket } from "@/lib/catalog";
 import { eventLabel } from "@/lib/labels";
 import { logoFor } from "@/lib/logos";
 import type { MonthGroup, TimelineRow } from "@/lib/timeline";
@@ -41,14 +42,18 @@ export function TimelineRowItem({ row, today, own }: { row: TimelineRow; today: 
               <p className="ticket-name">{eventLabel(event.event_type)}</p>
             ) : (
               <>
-                <Link href={`/u/${inst.slug}`} className="ticket-name hover:underline">
-                  {name}
-                </Link>
+                {isBucket(inst.slug) ? (
+                  <p className="ticket-name">{name}</p>
+                ) : (
+                  <Link href={`/u/${inst.slug}`} className="ticket-name hover:underline">
+                    {name}
+                  </Link>
+                )}
                 <p>{eventLabel(event.event_type)}</p>
               </>
             )}
           </div>
-          {!own && <SaveButton slug={inst.slug} name={name} />}
+          {!own && !isBucket(inst.slug) && <SaveButton slug={inst.slug} name={name} />}
         </div>
         <div className="ticket-meta">
           {unit && <span>{unit.name_bn}</span>}

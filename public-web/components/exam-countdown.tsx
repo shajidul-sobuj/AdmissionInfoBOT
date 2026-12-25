@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { examTitle, type UniExam } from "@/lib/catalog";
-import { bnDigits, daysUntil, examStartMs, formatDayBn, formatTimeBn } from "@/lib/dates";
+import { bnDigits, daysUntil, examStartMs, formatDayBn, formatTimeBn, rangeBn } from "@/lib/dates";
 
 /** Current time in ms, each second while the tab is visible; null on the server and before the first tick. */
 function useNow(): number | null {
@@ -60,7 +60,7 @@ export function ExamCountdown({ exams, today, mine }: { exams: UniExam[]; today:
         <h2>
           <Link href={`/u/${next.slug}`}>{examTitle(next)}</Link>
         </h2>
-        <p>{[d.weekday, d.full, formatTimeBn(next.time)].filter(Boolean).join(", ")}</p>
+        <p>{[next.endDate ? rangeBn(next.date, next.endDate) : `${d.weekday}, ${d.full}`, formatTimeBn(next.time)].filter(Boolean).join(", ")}</p>
       </div>
       {left !== null ? (
         <Digits

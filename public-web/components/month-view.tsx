@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { bnDigits, formatDayBn, MONTHS_FULL } from "@/lib/dates";
-import { monthGrid, rowsByDay, shiftMonth } from "@/lib/month";
+import { monthGrid, rowsByDay, rowsWithin, shiftMonth } from "@/lib/month";
 import type { TimelineRow } from "@/lib/timeline";
 import { TimelineRowItem } from "./timeline-list";
 
@@ -31,9 +31,8 @@ export function MonthView({
   const byDay = rowsByDay(rows);
   const grid = monthGrid(month);
   const picked = grid.find((c) => c.inMonth && c.iso === day)?.iso;
-  const list = picked
-    ? (byDay.get(picked) ?? [])
-    : [...new Set(grid.filter((c) => c.inMonth).flatMap((c) => byDay.get(c.iso) ?? []))];
+  // The grid marks first and last days; the list also has what is running in between.
+  const list = picked ? rowsWithin(rows, picked, picked) : rowsWithin(rows, `${month}-01`, `${month}-31`);
 
   return (
     <>
@@ -53,6 +52,7 @@ export function MonthView({
           </div>
         ))}
         {grid.map(({ iso, inMonth }) => {
+          const running = rowsWithin(rows, iso, iso).length;
           const own = inMonth ? (byDay.get(iso) ?? []) : [];
           const d = formatDayBn(iso);
           if (!inMonth) {
@@ -67,7 +67,7 @@ export function MonthView({
               key={iso}
               href={href(month, iso)}
               scroll={false}
-              aria-label={`${d.weekday}, ${d.full}${countable ? `, ${own.length ? `${bnDigits(own.length)}টি তারিখ` : "কিছু নেই"}` : ""}`}
+              aria-label={`${d.weekday}, ${d.full}${countable ? `, ${running ? `${bnDigits(running)}টি তারিখ` : "কিছু নেই"}` : ""}`}
               aria-current={iso === today ? "date" : undefined}
               className={`cal-day ${iso === today ? "today" : ""} ${iso === picked ? "sel" : ""}`}
             >
@@ -79,6 +79,7 @@ export function MonthView({
               </span>
               {own.slice(0, countable ? 2 : undefined).map((r) => (
                 <span key={r.event.id} data-slug={r.inst.slug} className={`cal-ev ${kind(r)}`}>
+                  <i className={kind(r)} aria-hidden="true" />
                   {r.inst.short ?? r.inst.name_bn}
                 </span>
               ))}
@@ -102,11 +103,14 @@ export function MonthView({
       <div className="section">
         <h2 className="mb-3 text-lg font-semibold">{picked ? `${formatDayBn(picked).weekday}, ${formatDayBn(picked).full}` : `${label}-এর সব তারিখ`}</h2>
         {list.length ? (
-          <ul className="tickets">
-            {list.map((r) => (
-              <TimelineRowItem key={r.event.id} row={r} today={today} />
-            ))}
-          </ul>
+          <>
+            <ul className="tickets">
+              {list.map((r) => (
+                <TimelineRowItem key={r.event.id} row={r} today={today} />
+              ))}
+            </ul>
+            {!countable && <p className="empty saved-none">সেভ করা ভার্সিটির কিছু এখানে নেই।</p>}
+          </>
         ) : (
           <p className="empty">{picked ? "এই দিনে কিছু নেই।" : "এই মাসে কোনো তারিখ নেই।"}</p>
         )}

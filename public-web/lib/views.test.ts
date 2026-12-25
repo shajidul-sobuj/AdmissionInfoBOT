@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cleanPage, cleanQuery } from "./circulars";
 import { compareRows } from "./compare";
 import type { InstitutionDetail } from "./data";
-import { monthGrid, parseMonth, rowsByDay, shiftMonth } from "./month";
+import { monthGrid, parseMonth, rowsByDay, rowsWithin, shiftMonth } from "./month";
 import { matchUni } from "./search";
 import { isNew } from "./seen";
 import { shareLines } from "./share-card";
@@ -49,11 +49,20 @@ describe("buildSteps", () => {
       today,
     );
     expect(s.map((x) => x.state)).toEqual(["done", "now", "missing", "next", "missing"]);
-    expect(s[3].dates).toEqual(["2027-02-01", "2027-02-02"]);
+    expect(s[3].dates.map((d) => d.date)).toEqual(["2027-02-01", "2027-02-02"]);
   });
   it("reads an application given as one range", () => {
     const s = buildSteps([row(1, "application_start", "2026-12-01", "2027-01-05")], cycle, today);
-    expect([s[0].state, s[1].state, s[1].dates]).toEqual(["done", "now", ["2027-01-05"]]);
+    expect([s[0].state, s[1].state, s[1].dates]).toEqual(["done", "now", [{ date: "2027-01-05", end: null }]]);
+  });
+  it("a range is current until its last day", () => {
+    const s = buildSteps([row(1, "admit_card", "2026-12-18", "2026-12-25"), row(2, "exam", "2026-12-10", "2026-12-24")], cycle, today);
+    expect([s[2].state, s[3].state]).toEqual(["now", "done"]);
+    expect(s[2].dates).toEqual([{ date: "2026-12-18", end: "2026-12-25" }]);
+  });
+  it("enrolment after the deadline is not an open application", () => {
+    const s = buildSteps([row(1, "application_deadline", "2026-12-10"), row(2, "registration", "2026-12-20", "2027-01-17")], cycle, today);
+    expect([s[0].state, s[1].state]).toEqual(["missing", "done"]);
   });
   it("links only to safe addresses", () => {
     const rows = [row(1, "application_deadline", "2027-01-05"), row(2, "admit_card", "2026-12-20")];
@@ -71,6 +80,11 @@ describe("buildSteps", () => {
 });
 
 describe("month", () => {
+  it("finds rows that cover a day or a month", () => {
+    const rs = [row(1, "application_start", "2026-11-20", "2027-01-05"), row(2, "exam", "2027-01-09")];
+    const ids = (a: string, b: string) => rowsWithin(rs, a, b).map((r) => r.event.id);
+    expect([ids("2026-12-01", "2026-12-31"), ids("2027-01-05", "2027-01-05"), ids("2027-01-06", "2027-01-08")]).toEqual([[1], [1], []]);
+  });
   it("weeks start on Saturday and are whole", () => {
     const g = monthGrid("2027-01");
     expect(g[0]).toEqual({ iso: "2026-12-26", inMonth: false });
@@ -100,9 +114,30 @@ it("compare says when a fact is missing", () => {
   expect(rows.find((r) => r.label === "আবেদন ফি")).toEqual({ label: "আবেদন ফি", a: "৫০০ টাকা", b: "এখনো আসেনি" });
 });
 
+it("compare shows a passed deadline and the end of an application range", () => {
+  const d = (events: [string, string, string | null][]) =>
+    ({
+      inst: { id: 1, name_bn: "ক" },
+      cycles: [{ id: 1, institution_id: 1, active: true, session: "2026-27" }],
+      units: [], changes: [], documents: [],
+      events: events.map(([event_type, date, end_date], id) => ({ id, cycle_id: 1, unit_id: null, event_type, date, end_date, time_text: null, document: null })),
+    }) as unknown as InstitutionDetail;
+  const rows = compareRows(
+    d([["application_deadline", "2026-12-10", null], ["exam", "2026-12-20", null]]),
+    d([["application_start", "2026-12-20", "2027-01-05"], ["exam", "2027-01-10", "2027-01-13"]]),
+    today,
+  );
+  expect(rows.find((r) => r.label === "আবেদনের শেষ দিন")).toMatchObject({ a: "১০ ডিসেম্বর ২০২৬ (শেষ হয়ে গেছে)", b: "৫ জানুয়ারি ২০২৭" });
+  expect(rows.find((r) => r.label === "পরীক্ষা")).toMatchObject({
+    a: "২০ ডিসেম্বর ২০২৬ (শেষ হয়ে গেছে)", b: "১০ জানুয়ারি ২০২৭ থেকে ১৩ জানুয়ারি ২০২৭",
+  });
+});
+
 describe("circulars input", () => {
   it("escapes wildcards and limits length", () => {
     expect(cleanQuery("  50%_a\\ ")).toBe("50\\%\\_a\\\\");
+    expect(cleanQuery("a*b")).toBe("a_b");
+    expect(cleanQuery("বিশ্ববিদ্যাল\u09df")).toBe(cleanQuery("বিশ্ববিদ্যাল\u09af\u09bc"));
     expect(cleanQuery("a".repeat(99))).toHaveLength(60);
   });
   it("bad pages become 1", () => {

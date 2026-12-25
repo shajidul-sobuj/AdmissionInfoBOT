@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { icsRows } from "./calendar-file";
 import { buildIcs } from "./ics";
 
 const unfolded = (s: string) => s.replace(/\r\n /g, "");
@@ -75,4 +76,18 @@ it("an event with a known start is timed in UTC and reminds a day and two hours 
   expect(out).not.toContain("DTEND");
   expect(out).toContain("TRIGGER:-P1D");
   expect(out).toContain("TRIGGER:-PT2H");
+});
+
+it("an application range also gets an entry on its closing day, and shifts keep their times", () => {
+  const base = { slug: "ku", when: "2027-01-05", url: null, title: "t" };
+  const rows = icsRows([
+    { ...base, key: "event-1", event: "KU: আবেদন শুরু", closes: "KU: আবেদনের শেষ দিন", date: "2026-12-20", endDate: "2027-01-05", time: null },
+    { ...base, key: "event-2", event: "KU: পরীক্ষা", closes: null, date: "2027-01-09", endDate: null, time: "10:30 am / 03:30 pm" },
+  ]);
+  expect(rows.map((r) => [r.uid, r.date, r.endDate, r.title])).toEqual([
+    ["event-1@admission-info-lagbe", "2026-12-20", "2027-01-05", "KU: আবেদন শুরু"],
+    ["event-1-end@admission-info-lagbe", "2027-01-05", null, "KU: আবেদনের শেষ দিন"],
+    ["event-2@admission-info-lagbe", "2027-01-09", null, "KU: পরীক্ষা"],
+  ]);
+  expect(buildIcs([rows[2]], new Date(0))).toContain("DESCRIPTION:সকাল ১০:৩০ / বিকাল ৩:৩০\r\nBEGIN:VALARM");
 });

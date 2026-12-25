@@ -10,7 +10,7 @@ export function shareLines(exams: ExamInput[]): { lines: Line[]; more: string | 
     lines: exams.slice(0, MAX).map((e) => ({
       date: e.date,
       title: e.unitName ? `${e.name}, ${e.unitName}` : e.name,
-      time: formatTimeBn(e.time) ?? "",
+      time: [e.endDate ? `${formatDayBn(e.endDate).full} পর্যন্ত` : null, formatTimeBn(e.time)].filter(Boolean).join(", "),
     })),
     more: exams.length > MAX ? `আরও ${bnDigits(exams.length - MAX)}টি` : null,
   };

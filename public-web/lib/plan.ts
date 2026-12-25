@@ -85,10 +85,10 @@ export function parsePlan(raw: string | null): PlanState {
   }
   if (typeof o !== "object" || o === null || Array.isArray(o)) return fresh();
   const r = o as Record<string, unknown>;
-  if (r.v !== 1 || !Array.isArray(r.saved)) return fresh();
+  if (r.v !== 1) return fresh();
   return {
     v: 1,
-    saved: [...new Set(r.saved.filter(isString))],
+    saved: Array.isArray(r.saved) ? [...new Set(r.saved.filter(isString))] : [],
     group: GROUPS.find((g) => g.key === r.group)?.key ?? null,
     ssc: isGpa(r.ssc) ? r.ssc : null,
     hsc: isGpa(r.hsc) ? r.hsc : null,
@@ -128,23 +128,25 @@ export function parseGpa(text: string): number | null | undefined {
   return isGpa(n) ? n : undefined;
 }
 
-export type Clash = { date: string; a: string; b: string; kind: "same_day" | "next_day" };
+export type Clash = { date: string; a: string; b: string; kind: "same_day" | "next_day" | "range" };
 
-/** Exams of different institutions on the same day or on consecutive days. */
-export function findClashes(rows: { slug: string; date: string; label: string }[]): Clash[] {
+/** Exams of different institutions on the same or consecutive days; "range" when one falls inside another's days. */
+export function findClashes(rows: { slug: string; date: string; endDate?: string | null; label: string }[]): Clash[] {
   const sorted = [...rows].sort((x, y) => x.date.localeCompare(y.date));
   const out: Clash[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < sorted.length; i++) {
     for (let j = i + 1; j < sorted.length; j++) {
-      const gap = daysUntil(sorted[j].date, sorted[i].date);
-      if (gap > 1) break;
       if (sorted[i].slug === sorted[j].slug) continue;
+      const gap = daysUntil(sorted[j].date, sorted[i].date);
+      const inside = sorted[j].date <= (sorted[i].endDate ?? sorted[i].date);
+      const range = inside && (sorted[i].endDate || sorted[j].endDate);
+      if (!inside && (gap > 1 || sorted[i].endDate)) continue;
       const clash: Clash = {
-        date: sorted[i].date,
+        date: range ? sorted[j].date : sorted[i].date,
         a: sorted[i].label,
         b: sorted[j].label,
-        kind: gap === 0 ? "same_day" : "next_day",
+        kind: range ? "range" : gap === 0 ? "same_day" : "next_day",
       };
       const key = `${clash.date}|${clash.a}|${clash.b}|${clash.kind}`;
       if (!seen.has(key)) {

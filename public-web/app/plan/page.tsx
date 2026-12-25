@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Loading, PageHead } from "@/components/bits";
 import { LoadError } from "@/components/empty-state";
 import { PlanView } from "@/components/plan/plan-view";
+import { StaleNote } from "@/components/stale-note";
 import { buildUnis } from "@/lib/catalog";
 import { getSeason } from "@/lib/data";
 import { dhakaToday } from "@/lib/dates";
@@ -20,7 +21,12 @@ async function Content() {
   const season = await getSeason();
   if (!season.ok) return <LoadError />;
   const today = dhakaToday(new Date());
-  return <PlanView unis={buildUnis(season.data, today)} today={today} site={new URL(siteUrl()).host} />;
+  return (
+    <>
+      <StaleNote today={today} />
+      <PlanView unis={buildUnis(season.data, today)} today={today} site={new URL(siteUrl()).host} />
+    </>
+  );
 }
 
 export default function PlanPage() {

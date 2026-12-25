@@ -112,3 +112,9 @@ export function formatTimeBn(timeText: string | null): string | null {
     return `${part} ${bnDigits(t[0] % 12 || 12)}:${bnDigits(String(t[1]).padStart(2, "0"))}`;
   });
 }
+
+/** One day, or "১০ জানুয়ারি ২০২৭ থেকে ১৩ জানুয়ারি ২০২৭" for a range. */
+export function rangeBn(date: string, end: string | null): string {
+  const first = formatDayBn(date).full;
+  return end && end !== date ? `${first} থেকে ${formatDayBn(end).full}` : first;
+}

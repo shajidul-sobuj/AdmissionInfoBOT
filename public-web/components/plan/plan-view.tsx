@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CalendarPlus, TriangleAlert } from "lucide-react";
 import { downloadIcs } from "@/lib/calendar-file";
-import { examTitle, myDates, myExams, type Uni } from "@/lib/catalog";
-import { bnDigits, formatDayBn, formatTimeBn } from "@/lib/dates";
+import { dateNote, examTitle, pickedUnits, myDates, myExams, type Uni } from "@/lib/catalog";
+import { bnDigits, formatDayBn } from "@/lib/dates";
 import { findClashes, parseFeeTaka } from "@/lib/plan";
 import { useSaved } from "@/lib/use-saved";
 import { Loading, Logo, Section, Ticket } from "../bits";
@@ -14,6 +14,8 @@ import { SaveButton } from "../save-button";
 import { Deadlines } from "./deadlines";
 import { ShareCard } from "./share-card";
 import { WipeButton } from "./wipe-button";
+
+const CLASH = { same_day: "একই দিনে", next_day: "পরপর দুই দিনে", range: "একই সময়ের মধ্যে, তোমার দিনটা মিলিয়ে দেখো" };
 
 function Fees({ unis }: { unis: Uni[] }) {
   const fees = unis.map((u) => ({ u, taka: parseFeeTaka(u.fee) }));
@@ -51,18 +53,22 @@ function Fees({ unis }: { unis: Uni[] }) {
 export function PlanView({ unis, today, site }: { unis: Uni[]; today: string; site: string }) {
   const { plan, ready } = useSaved();
   const [note, setNote] = useState("");
+  const status = useRef<HTMLParagraphElement>(null);
   const saved = plan.saved.flatMap((slug) => unis.find((u) => u.slug === slug) ?? []);
   const dates = myDates(unis, plan, today);
   const exams = myExams(unis, plan);
-  const clashes = findClashes(exams.map((e) => ({ slug: e.slug, date: e.date, label: examTitle(e) })));
+  const clashes = findClashes(exams.map((e) => ({ slug: e.slug, date: e.date, endDate: e.endDate, label: examTitle(e) })));
 
   if (!ready) return <Loading />;
   return (
     <>
       <div className="card card-pad">
         <h2 className="mb-2 text-lg font-semibold">আমার জিপিএ</h2>
-        <ProfileForm submitLabel="সেভ করো" onSaved={() => setNote("সেভ হয়েছে")} />
-        <p role="status" className="muted mt-2">
+        <ProfileForm submitLabel="সেভ করো" onSaved={() => {
+            setNote("সেভ হয়েছে");
+            setTimeout(() => status.current?.focus());
+          }} />
+        <p ref={status} tabIndex={-1} role="status" className="muted mt-2">
           {note}
         </p>
       </div>
@@ -74,7 +80,7 @@ export function PlanView({ unis, today, site }: { unis: Uni[]; today: string; si
               <li key={`${c.date}${c.a}${c.b}`} className={`clash ${c.kind === "same_day" ? "bad" : "warn"}`}>
                 <TriangleAlert aria-hidden="true" />
                 <div>
-                  <b>{c.kind === "same_day" ? "একই দিনে" : "পরপর দুই দিনে"}</b>
+                  <b>{CLASH[c.kind]}</b>
                   <p>
                     {c.a} ও {c.b}, {formatDayBn(c.date).full}
                     {c.kind === "next_day" && " থেকে"}
@@ -105,7 +111,7 @@ export function PlanView({ unis, today, site }: { unis: Uni[]; today: string; si
                   title={d.title}
                   meta={
                     <>
-                      <span>{formatTimeBn(d.time)}</span>
+                      <span>{dateNote(d)}</span>
                       {!d.slug && <span>নিজের ডেডলাইন</span>}
                     </>
                   }
@@ -129,7 +135,7 @@ export function PlanView({ unis, today, site }: { unis: Uni[]; today: string; si
         <Section title="সেভ করা ভার্সিটি" link={{ href: "/universities", label: "আরও যোগ করো" }}>
           <ul className="list card">
             {saved.map((u) => {
-              const picked = plan.units[u.slug]?.length ?? 0;
+              const picked = pickedUnits(u, plan).length;
               return (
                 <li key={u.slug} className="list-row">
                   <Logo src={u.logo} name={u.short ?? u.name} />

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { countdownExams, myDates, myExams, noteFor, rankResults, type Ranked, type Uni } from "@/lib/catalog";
-import { bnDigits, formatDayBn, formatTimeBn } from "@/lib/dates";
+import { countdownExams, dateNote, myDates, myExams, noteFor, rankResults, type Ranked, type Uni } from "@/lib/catalog";
+import { bnDigits } from "@/lib/dates";
 import { RESULT_LABELS, type Profile, type Result } from "@/lib/eligibility";
 import { GROUPS, profileOf } from "@/lib/plan";
 import { useSaved } from "@/lib/use-saved";
@@ -43,7 +43,7 @@ function Results({ unis, profile, today }: { unis: Uni[]; profile: Profile; toda
   ].filter(Boolean);
   return (
     <section className="section" id="results">
-      <h2 aria-live="polite" className="text-2xl font-bold">
+      <h2 id="results-h" tabIndex={-1} aria-live="polite" className="text-2xl font-bold">
         {parts.length ? parts.join(", ") : "এই জিপিএ দিয়ে কোনোটির শর্ত মিলছে না"}
       </h2>
       {matches.length > 0 ? (
@@ -83,7 +83,7 @@ function OpenNow({ unis, today }: { unis: Uni[]; today: string }) {
       {open.length ? (
         <ul className="list card">
           {open.map((u) => (
-            <UniRow key={u.slug} uni={u} note={`শেষ ${formatDayBn(u.open!.end).full}`} today={today} />
+            <UniRow key={u.slug} uni={u} note={u.fee?.trim() ? `ফি: ${u.fee.trim()}` : "ফি জানা যায়নি"} today={today} />
           ))}
         </ul>
       ) : (
@@ -115,7 +115,11 @@ export function HomeView({ unis, today }: { unis: Uni[]; today: string }) {
           <section className="card card-pad" id="form">
             <h1>তুমি কোথায় কোথায় আবেদন করতে পারবে?</h1>
             <p className="muted mb-3">বিভাগ আর জিপিএ দাও। লগইন লাগে না, তথ্য শুধু তোমার ফোনেই থাকে।</p>
-            <ProfileForm submitLabel="যোগ্যতা দেখাও" onSaved={() => setEditing(false)} />
+            <ProfileForm submitLabel="যোগ্যতা দেখাও" onSaved={() => {
+                setEditing(false);
+                // The form is gone after this; hand the keyboard to the answer.
+                setTimeout(() => document.getElementById("results-h")?.focus());
+              }} />
           </section>
           {countdown}
         </div>
@@ -147,7 +151,7 @@ export function HomeView({ unis, today }: { unis: Uni[]; today: string }) {
                 href={d.slug ? `/u/${d.slug}` : "/plan"}
                 iso={d.when}
                 title={d.title}
-                meta={formatTimeBn(d.time)}
+                meta={dateNote(d)}
                 saved
               />
             ))}

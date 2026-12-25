@@ -281,7 +281,7 @@ button.ticket:hover, a.ticket:hover { transform: translateY(-2px); box-shadow: v
 .ticket-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ticket-name { font-family: var(--font-display); font-weight: 600; font-size: 16px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ticket-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
-.ticket.past { opacity: 0.6; }
+.ticket.past { background: var(--paper-2); box-shadow: none; }
 .ticket.saved .ticket-stub { background: var(--gold-soft); }
 .ticket.saved .ticket-mon { color: var(--gold-ink); }
 .tickets { display: grid; gap: 12px; grid-template-columns: 1fr; }
@@ -387,9 +387,10 @@ button.list-row:hover, a.list-row:hover { background: var(--card-2); }
 }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 14px; color: var(--muted); margin-top: 10px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
-.legend i { width: 9px; height: 9px; border-radius: 50%; background: var(--brand); }
-.legend i.dl { background: var(--bad); border-radius: 1px; }
-.legend i.ot { background: transparent; border: 2px solid var(--gold-ink); }
+.saved-none { display: none; }
+.legend i, .cal-ev i { display: inline-block; flex-shrink: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--brand); }
+.legend i.dl, .cal-ev i.dl { background: var(--bad); border-radius: 1px; }
+.legend i.ot, .cal-ev i.ot { background: transparent; border: 2px solid var(--gold-ink); }
 
 /* ── Notices ── */
 .notice-title { font-weight: 600; line-height: 1.4; }

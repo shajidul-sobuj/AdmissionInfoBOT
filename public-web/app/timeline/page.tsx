@@ -5,6 +5,7 @@ import { Loading, PageHead } from "@/components/bits";
 import { LoadError } from "@/components/empty-state";
 import { MonthView } from "@/components/month-view";
 import { SavedScope } from "@/components/saved-scope";
+import { StaleNote } from "@/components/stale-note";
 import { TimelineFilters, timelineHref, type TimelineQuery } from "@/components/timeline-filters";
 import { TimelineList } from "@/components/timeline-list";
 import { getSeason } from "@/lib/data";
@@ -52,6 +53,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
+      <StaleNote today={today} />
       <TimelineFilters q={q} categories={cats} />
       <SavedScope active={!!q.saved} slugs={[...new Set(rows.map((r) => r.inst.slug))]}>
         {month ? (
