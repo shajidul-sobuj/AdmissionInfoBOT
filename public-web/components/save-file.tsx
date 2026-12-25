@@ -11,7 +11,7 @@ type Props = {
   label: string;
 };
 
-/** Makes a picture or PDF in the browser, then shares it or saves it. */
+/** Makes a file in the browser. A PDF is saved; a picture goes to the share sheet where there is one. */
 export function SaveFile({ make, fileName, label }: Props) {
   const [message, setMessage] = useState("");
   const Icon = fileName.endsWith(".pdf") ? FileDown : ImageDown;
@@ -26,15 +26,19 @@ export function SaveFile({ make, fileName, label }: Props) {
       await Promise.allSettled([600, 700].map((w) => document.fonts.load(`${w} 40px ${own}`, "ভর্তি পরীক্ষা ১২ A")));
       const blob = await make(family);
       const file = new File([blob], fileName, { type: blob.type });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file] });
-        setMessage("");
-      } else {
-        saveBlob(blob, file.name);
-        setMessage("নামানো হয়েছে");
+      if (blob.type.startsWith("image/") && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          return setMessage("");
+        } catch (err) {
+          if ((err as Error).name === "AbortError") return setMessage("");
+          // Not allowed to share, for example when drawing took too long after the tap: save it instead.
+        }
       }
-    } catch (err) {
-      setMessage((err as Error).name === "AbortError" ? "" : "বানানো গেল না। আবার চেষ্টা করো।");
+      saveBlob(blob, file.name);
+      setMessage("নামানো হয়েছে");
+    } catch {
+      setMessage("বানানো গেল না। আবার চেষ্টা করো।");
     }
   }
 

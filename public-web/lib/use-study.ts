@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { dhakaToday } from "./dates";
 import type { Group } from "./plan";
 import { DEFAULT_STUDY, STUDY_KEY, parseStudy, type StudyState } from "./study";
 
@@ -58,11 +59,11 @@ function subscribe(onChange: () => void) {
 }
 
 const setGroup = (group: Group) => patch({ group });
-const setDeadline = (deadline: string | null) => patch({ deadline });
+const setDeadline = (deadline: string | null) => patch({ deadline, start: dhakaToday(new Date()) });
 
 function toggleSubject(id: string) {
   const { subjects } = getSnapshot();
-  patch({ subjects: subjects.includes(id) ? subjects.filter((s) => s !== id) : [...subjects, id] });
+  patch({ subjects: subjects.includes(id) ? subjects.filter((s) => s !== id) : [...subjects, id], start: dhakaToday(new Date()) });
 }
 
 /** `on` is the day it was finished, or "" for a chapter finished before planning. */
@@ -72,7 +73,7 @@ function setDone(ids: string[], done: boolean, on: string) {
     if (!done) delete next[id];
     else next[id] ??= on;
   }
-  patch({ done: next });
+  patch(on ? { done: next } : { done: next, start: dhakaToday(new Date()) });
 }
 
 const actions = { setGroup, setDeadline, toggleSubject, setDone };

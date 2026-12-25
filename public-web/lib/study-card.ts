@@ -30,12 +30,23 @@ const GAP = 26;
 const MAX_PIXELS = 15_000_000;
 const MAX_HEIGHT = 16_000;
 
-function wrap(g: CanvasRenderingContext2D, text: string, max: number): string[] {
+/** Lines no wider than `max`; a single word wider than that (a pasted link) is cut. */
+export function wrap(g: CanvasRenderingContext2D, text: string, max: number): string[] {
   const lines: string[] = [];
   for (const word of text.split(" ")) {
     const last = lines.at(-1);
     if (last !== undefined && g.measureText(`${last} ${word}`).width <= max) lines[lines.length - 1] = `${last} ${word}`;
-    else lines.push(word);
+    else {
+      let rest = word;
+      while (g.measureText(rest).width > max) {
+        const chars = [...rest];
+        let n = chars.length - 1;
+        while (n > 1 && g.measureText(chars.slice(0, n).join("")).width > max) n--;
+        lines.push(chars.slice(0, n).join(""));
+        rest = chars.slice(n).join("");
+      }
+      lines.push(rest);
+    }
   }
   return lines;
 }

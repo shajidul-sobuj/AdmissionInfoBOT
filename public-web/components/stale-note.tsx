@@ -12,9 +12,12 @@ function subscribe(check: () => void) {
   };
 }
 
+/** The date in Dhaka now, which moves on in an offline copy or a tab left open overnight. */
+export const useToday = (today: string) => useSyncExternalStore(subscribe, () => dhakaToday(new Date()), () => today);
+
 /** Says so when the page was made on another day: an offline copy, or a tab left open overnight. */
 export function StaleNote({ today }: { today: string }) {
-  const now = useSyncExternalStore(subscribe, () => dhakaToday(new Date()), () => today);
+  const now = useToday(today);
   if (now === today) return null;
   return (
     <div role="alert" className="clash warn mb-4">

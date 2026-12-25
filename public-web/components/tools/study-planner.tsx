@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { examTitle, myExams, type Uni } from "@/lib/catalog";
 import { bnDigits, daysUntil, formatDayBn } from "@/lib/dates";
@@ -13,6 +13,7 @@ import { useStudy } from "@/lib/use-study";
 import { useSyllabus } from "@/lib/use-syllabus";
 import { Loading } from "../bits";
 import { SaveFile } from "../save-file";
+import { useToday } from "../stale-note";
 import { OwnTopics } from "./own-topics";
 
 const GROUP_LABELS: [Group, string][] = [
@@ -175,9 +176,12 @@ function Planner({ unis, today, site }: { unis: Uni[]; today: string; site: stri
     ),
     ...own.items.map((i) => ({ id: i.id, text: i.text, subject: "My topics", doneOn: i.done ? (i.on ?? "") : null })),
   ];
-  const plan = topics.length > 0 && study.deadline ? buildStudyPlan(topics, study.deadline, today) : null;
+  const plan = topics.length > 0 && study.deadline ? buildStudyPlan(topics, study.deadline, today, study.start ?? today) : null;
   // Set up once; a returning student sees today's list first.
   const [open, setOpen] = useState(!plan);
+  const summary = useRef<HTMLElement>(null);
+  // Without a plan there is nothing else on the page, for example after the data was deleted.
+  if (!plan && !open) setOpen(true);
   const finished = topics.filter((t) => t.doneOn !== null).length;
   const missing =
     topics.length === 0
@@ -194,9 +198,9 @@ function Planner({ unis, today, site }: { unis: Uni[]; today: string; site: stri
   return (
     <>
       <details className="study-setup card px-4" open={open} onToggle={(e) => e.target === e.currentTarget && setOpen(e.currentTarget.open)}>
-        <summary>
+        <summary ref={summary} onClick={(e) => !plan && e.preventDefault()}>
           {plan ? "Edit plan" : "Make your plan"}
-          <ChevronDown aria-hidden="true" />
+          {plan && <ChevronDown aria-hidden="true" />}
         </summary>
 
         <h2 className="mt-1 mb-2 text-lg font-semibold">1. Subjects</h2>
@@ -263,6 +267,7 @@ function Planner({ unis, today, site }: { unis: Uni[]; today: string; site: stri
           ) : (
             <button type="button" className="btn btn-primary" onClick={() => {
                 setOpen(false);
+                summary.current?.focus({ preventScroll: true });
                 window.scrollTo({ top: 0 });
               }}>
               Show my plan
@@ -295,5 +300,6 @@ function Planner({ unis, today, site }: { unis: Uni[]; today: string; site: stri
 }
 
 export function StudyPlanner(props: { unis: Uni[]; today: string; site: string }) {
-  return useStudy().ready ? <Planner {...props} /> : <Loading />;
+  const today = useToday(props.today);
+  return useStudy().ready ? <Planner {...props} today={today} /> : <Loading />;
 }

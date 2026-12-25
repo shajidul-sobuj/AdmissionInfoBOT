@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SUBJECTS } from "./hsc";
 import { DEFAULT_STUDY, buildStudyPlan, chaptersOf, parseStudy, type Topic } from "./study";
-import { planRows } from "./study-card";
+import { planRows, wrap } from "./study-card";
 
 const today = "2026-12-25";
 const topic = (id: string, doneOn: string | null = null): Topic => ({ id, text: id, subject: id[0], doneOn });
@@ -29,7 +29,7 @@ describe("parseStudy", () => {
   });
   it("drops what it does not know", () => {
     const raw = JSON.stringify({ v: 1, group: "x", subjects: ["phy", "nope", "phy", 3], done: { "phy1-1": "", "phy1-2": today, "phy1-3": "soon", "phy1-4": 5 }, deadline: "2027-02-31" });
-    expect(parseStudy(raw)).toEqual({ v: 1, group: null, subjects: ["phy"], done: { "phy1-1": "", "phy1-2": today }, deadline: null });
+    expect(parseStudy(raw)).toEqual({ v: 1, group: null, subjects: ["phy"], done: { "phy1-1": "", "phy1-2": today }, deadline: null, start: null });
   });
 });
 
@@ -74,6 +74,30 @@ describe("buildStudyPlan", () => {
     expect(ids(p.days)).toEqual([["a3"]]);
     expect(p.revision).toBeNull();
   });
+  it("a chapter spread over days keeps its last day until then", () => {
+    const five = list("a", 5);
+    const until = (now: string) => buildStudyPlan(five, "2027-01-24", now, today)!.days[0];
+    expect(until(today)).toMatchObject({ from: today, to: "2026-12-28" });
+    expect(until("2026-12-27")).toMatchObject({ from: "2026-12-27", to: "2026-12-28", topics: [{ id: "a1" }] });
+    expect(until("2026-12-28")).toMatchObject({ from: "2026-12-28", to: "2026-12-28" });
+    // Not finished in time: it gets a new last day instead of one that has passed.
+    expect(until("2026-12-29").to > "2026-12-29").toBe(true);
+    expect(until("2026-12-29").to).toBe(until("2026-12-30").to);
+  });
+  it("counts from the day after the last finished chapter", () => {
+    const [a1, ...rest] = list("a", 5);
+    const p = buildStudyPlan([{ ...a1, doneOn: "2026-12-26" }, ...rest], "2027-01-24", "2026-12-28", today)!;
+    expect(p.days[0]).toMatchObject({ from: "2026-12-28", topics: [{ id: "a2" }] });
+    expect(p.days[0].to).toBe(buildStudyPlan(rest, "2027-01-24", "2026-12-27")!.days[0].to);
+  });
+  it("the load counts only what is still to read", () => {
+    const t = list("a", 20).map((x, i) => (i < 4 ? { ...x, doneOn: today } : x));
+    expect(buildStudyPlan(t, "2027-02-28", today)!.perDay).toBe(1);
+  });
+  it("revision starts tomorrow when the last chapter is finished today", () => {
+    expect(buildStudyPlan([topic("a1", today)], "2027-01-04", today)!.revision).toEqual({ from: "2026-12-26", to: "2027-01-03" });
+    expect(buildStudyPlan([topic("a1", today)], "2026-12-26", today)!.revision).toBeNull();
+  });
   it("needs a day to study", () => {
     expect(buildStudyPlan(list("a", 2), today, today)).toBeNull();
     expect(buildStudyPlan(list("a", 2), "2026-12-01", today)).toBeNull();
@@ -97,4 +121,9 @@ describe("planRows", () => {
     const p = buildStudyPlan(list("a", 200), "2027-02-28", today)!;
     expect(planRows(p).flatMap((r) => r.items)).toHaveLength(201);
   });
+});
+
+it("wrap cuts a word that is wider than the page", () => {
+  const g = { measureText: (t: string) => ({ width: [...t].length }) } as unknown as CanvasRenderingContext2D;
+  expect(wrap(g, "ab cd efghijklm n", 5)).toEqual(["ab cd", "efghi", "jklm", "n"]);
 });
