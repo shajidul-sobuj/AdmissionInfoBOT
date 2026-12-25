@@ -7,6 +7,8 @@ import {
   dhakaToday,
   eventStatus,
   formatDayBn,
+  examStartMs,
+  formatTimeBn,
 } from "./dates";
 
 describe("dhakaToday", () => {
@@ -81,5 +83,26 @@ describe("dhakaDateOf", () => {
   it("returns null for missing or invalid input", () => {
     expect(dhakaDateOf(null)).toBeNull();
     expect(dhakaDateOf("not a date")).toBeNull();
+  });
+});
+
+describe("exam times", () => {
+  it("reads the first time as Dhaka time", () => {
+    expect(examStartMs("2026-12-26", "11:00 am")).toBe(Date.parse("2026-12-26T11:00:00+06:00"));
+    expect(examStartMs("2026-12-26", "10:30 am / 03:30 pm")).toBe(Date.parse("2026-12-26T10:30:00+06:00"));
+    expect(examStartMs("2026-12-26", "12:15 pm")).toBe(Date.parse("2026-12-26T12:15:00+06:00"));
+    expect(examStartMs("2026-12-26", "12:15 am")).toBe(Date.parse("2026-12-26T00:15:00+06:00"));
+  });
+
+  it("gives null when there is no readable time", () => {
+    for (const t of [null, "", "সকালে", "25:00 am", "10:75 am"]) expect(examStartMs("2026-12-26", t)).toBeNull();
+  });
+
+  it("writes times in Bangla and leaves other text alone", () => {
+    expect(formatTimeBn("11:00 am")).toBe("সকাল ১১:০০");
+    expect(formatTimeBn("10:30 am / 03:30 pm")).toBe("সকাল ১০:৩০ / বিকাল ৩:৩০");
+    expect(formatTimeBn("12:00 pm")).toBe("দুপুর ১২:০০");
+    expect(formatTimeBn("সকালে")).toBe("সকালে");
+    expect(formatTimeBn(null)).toBeNull();
   });
 });

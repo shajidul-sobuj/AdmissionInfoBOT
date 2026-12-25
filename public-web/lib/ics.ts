@@ -4,6 +4,10 @@ export type IcsRow = {
   endDate: string | null;
   title: string;
   url: string | null;
+  /** Extra text for the entry. */
+  note?: string | null;
+  /** Known start in epoch ms; without it the event covers the whole day. */
+  startMs?: number | null;
 };
 
 const ymd = (iso: string) => iso.replaceAll("-", "");
@@ -61,19 +65,26 @@ export function buildIcs(rows: IcsRow[], now: Date): string {
       "BEGIN:VEVENT",
       `UID:${r.uid}`,
       `DTSTAMP:${stamp(now)}`,
-      `DTSTART;VALUE=DATE:${ymd(r.date)}`,
-      `DTEND;VALUE=DATE:${ymd(dayAfter(r.endDate ?? r.date))}`,
+      ...(r.startMs
+        ? [`DTSTART:${stamp(new Date(r.startMs))}`]
+        : [
+            `DTSTART;VALUE=DATE:${ymd(r.date)}`,
+            `DTEND;VALUE=DATE:${ymd(dayAfter(r.endDate ?? r.date))}`,
+          ]),
       `SUMMARY:${esc(r.title)}`,
     );
+    if (r.note) lines.push(`DESCRIPTION:${esc(r.note)}`);
     if (r.url) lines.push(`URL:${r.url}`);
-    lines.push(
-      "BEGIN:VALARM",
-      "ACTION:DISPLAY",
-      `DESCRIPTION:${esc(r.title)}`,
-      "TRIGGER:-P1D",
-      "END:VALARM",
-      "END:VEVENT",
-    );
+    for (const trigger of r.startMs ? ["-P1D", "-PT2H"] : ["-P1D"]) {
+      lines.push(
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        `DESCRIPTION:${esc(r.title)}`,
+        `TRIGGER:${trigger}`,
+        "END:VALARM",
+      );
+    }
+    lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");
   return lines.map(fold).join("\r\n") + "\r\n";

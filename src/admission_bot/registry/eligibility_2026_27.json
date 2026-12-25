@@ -1,0 +1,966 @@
+{
+ "du": {
+  "version": 1,
+  "source_text": "বিজ্ঞান: মোট GPA ৮.০০ (আলাদা ৩.৫০+); কলা/আইন/সামাজিক বিজ্ঞান ও ব্যবসায় শিক্ষা: মোট GPA ৭.৫০ (আলাদা ৩.০০+); চারুকলা: মোট GPA ৬.৫০।",
+  "units": [
+   {
+    "label": "বিজ্ঞান (A)",
+    "unit_codes": [
+     "A"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.0,
+    "total_hi": null,
+    "each": 3.5,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "কলা, আইন ও সামাজিক বিজ্ঞান (B)",
+    "unit_codes": [
+     "B"
+    ],
+    "groups": [
+     "humanities"
+    ],
+    "other_groups": "maybe",
+    "total": 7.5,
+    "total_hi": null,
+    "each": 3.0,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "ব্যবসায় শিক্ষা (C)",
+    "unit_codes": [
+     "C"
+    ],
+    "groups": [
+     "business"
+    ],
+    "other_groups": "maybe",
+    "total": 7.5,
+    "total_hi": null,
+    "each": 3.0,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "চারুকলা (E)",
+    "unit_codes": [
+     "E"
+    ],
+    "groups": [
+     "science",
+     "humanities",
+     "business"
+    ],
+    "other_groups": "no",
+    "total": 6.5,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "jnu": {
+  "version": 1,
+  "source_text": "বিজ্ঞান (A): মোট GPA ৮.০০; কলা/সামাজিক/বাণিজ্য (B,C,D): মোট GPA ৭.০০–৭.৫০; চারুকলা (E): মোট GPA ৬.৫০।",
+  "units": [
+   {
+    "label": "বিজ্ঞান (A)",
+    "unit_codes": [
+     "A"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "কলা ও সামাজিক বিজ্ঞান (B, D)",
+    "unit_codes": [
+     "B",
+     "D"
+    ],
+    "groups": [
+     "humanities"
+    ],
+    "other_groups": "maybe",
+    "total": 7.0,
+    "total_hi": 7.5,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "বাণিজ্য (C)",
+    "unit_codes": [
+     "C"
+    ],
+    "groups": [
+     "business"
+    ],
+    "other_groups": "maybe",
+    "total": 7.0,
+    "total_hi": 7.5,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "চারুকলা (E)",
+    "unit_codes": [
+     "E"
+    ],
+    "groups": [
+     "science",
+     "humanities",
+     "business"
+    ],
+    "other_groups": "no",
+    "total": 6.5,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "cu": {
+  "version": 1,
+  "source_text": "বিজ্ঞান (A): মোট GPA ৮.০০; কলা ও মানববিদ্যা (B): ৭.০০; ব্যবসায় প্রশাসন (C): ৭.৫০; সমাজবিজ্ঞান (D): ৭.০০।",
+  "units": [
+   {
+    "label": "বিজ্ঞান (A)",
+    "unit_codes": [
+     "A"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "কলা ও মানববিদ্যা (B)",
+    "unit_codes": [
+     "B",
+     "B1",
+     "B2"
+    ],
+    "groups": [
+     "humanities"
+    ],
+    "other_groups": "maybe",
+    "total": 7.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "ব্যবসায় প্রশাসন (C)",
+    "unit_codes": [
+     "C"
+    ],
+    "groups": [
+     "business"
+    ],
+    "other_groups": "maybe",
+    "total": 7.5,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "সমাজবিজ্ঞান (D)",
+    "unit_codes": [
+     "D",
+     "D1"
+    ],
+    "groups": [
+     "humanities"
+    ],
+    "other_groups": "maybe",
+    "total": 7.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "ru": {
+  "version": 1,
+  "source_text": "মানবিক (A): মোট GPA ৭.০০; বাণিজ্য (B): ৭.৫০; বিজ্ঞান (C): ৮.০০ (প্রাথমিক বাছাই সাপেক্ষে চূড়ান্ত আবেদন)।",
+  "units": [
+   {
+    "label": "মানবিক (A)",
+    "unit_codes": [
+     "A"
+    ],
+    "groups": [
+     "humanities"
+    ],
+    "other_groups": "maybe",
+    "total": 7.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": "প্রাথমিক বাছাইয়ের পর চূড়ান্ত আবেদন"
+   },
+   {
+    "label": "বাণিজ্য (B)",
+    "unit_codes": [
+     "B"
+    ],
+    "groups": [
+     "business"
+    ],
+    "other_groups": "maybe",
+    "total": 7.5,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": "প্রাথমিক বাছাইয়ের পর চূড়ান্ত আবেদন"
+   },
+   {
+    "label": "বিজ্ঞান (C)",
+    "unit_codes": [
+     "C"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": "প্রাথমিক বাছাইয়ের পর চূড়ান্ত আবেদন"
+   }
+  ],
+  "merit": null
+ },
+ "ku": {
+  "version": 1,
+  "source_text": "বিজ্ঞান/জীববিজ্ঞান (A,B): মোট GPA ৮.০০; কলা/মানবিক/বাণিজ্য (C,D): মোট GPA ৭.০০।",
+  "units": [
+   {
+    "label": "বিজ্ঞান ও জীববিজ্ঞান (A, B)",
+    "unit_codes": [
+     "A",
+     "B"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "কলা ও মানবিক (C)",
+    "unit_codes": [
+     "C"
+    ],
+    "groups": [
+     "humanities"
+    ],
+    "other_groups": "maybe",
+    "total": 7.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "বাণিজ্য (D)",
+    "unit_codes": [
+     "D"
+    ],
+    "groups": [
+     "business"
+    ],
+    "other_groups": "maybe",
+    "total": 7.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "ju": {
+  "version": 1,
+  "source_text": "ইউনিটভেদে SSC ও HSC মোট GPA ৭.০০ থেকে ৮.০০ (আলাদা ন্যূনতম ৩.৫০–৪.০০)।",
+  "units": [
+   {
+    "label": "সব ইউনিট",
+    "unit_codes": [],
+    "groups": [],
+    "other_groups": "maybe",
+    "total": 7.0,
+    "total_hi": 8.0,
+    "each": 3.5,
+    "ssc": null,
+    "hsc": null,
+    "condition": "ইউনিটভেদে আলাদা ন্যূনতম ৩.৫০ থেকে ৪.০০"
+   }
+  ],
+  "merit": {
+   "ssc": 1.5,
+   "hsc": 2.5,
+   "exam_max": 80,
+   "source_text": "MCQ ৮০ নম্বর (৫৫ মিনিট) + SSC GPA×১.৫ + HSC GPA×২.৫ (২০ নম্বর) = মোট ১০০ নম্বর।"
+  }
+ },
+ "sust": {
+  "version": 1,
+  "source_text": "A ইউনিট (বিজ্ঞান): মোট GPA ৮.০০; B ইউনিট (সকল বিভাগ): মোট GPA ৭.০০।",
+  "units": [
+   {
+    "label": "বিজ্ঞান (A)",
+    "unit_codes": [
+     "A"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "সকল বিভাগ (B)",
+    "unit_codes": [
+     "B"
+    ],
+    "groups": [
+     "science",
+     "humanities",
+     "business"
+    ],
+    "other_groups": "no",
+    "total": 7.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "cou": {
+  "version": 1,
+  "source_text": "A ইউনিট (বিজ্ঞান): মোট GPA ৮.০০; B ও C ইউনিট: মোট GPA ৬.৫০–৭.০০।",
+  "units": [
+   {
+    "label": "বিজ্ঞান (A)",
+    "unit_codes": [
+     "A"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "B ও C ইউনিট",
+    "unit_codes": [
+     "B",
+     "C"
+    ],
+    "groups": [],
+    "other_groups": "maybe",
+    "total": 6.5,
+    "total_hi": 7.0,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "bup": {
+  "version": 1,
+  "source_text": "ফ্যাকাল্টিভেদে (FST, FBS, FASS, FSSS) SSC ও HSC মোট GPA ৮.০০–৯.০০ (পরীক্ষা ইংরেজি মাধ্যমে)।",
+  "units": [
+   {
+    "label": "সব ফ্যাকাল্টি",
+    "unit_codes": [
+     "FASS",
+     "FSSS",
+     "FBS"
+    ],
+    "groups": [],
+    "other_groups": "maybe",
+    "total": 8.0,
+    "total_hi": 9.0,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "bmu": {
+  "version": 1,
+  "source_text": "FEOS/FET (বিজ্ঞান): মোট GPA ৭.৫০ (আলাদা ৩.৫০+); FMGP/FSA (যেকোনো বিভাগ): মোট GPA ৭.০০ (আলাদা ৩.০০+)।",
+  "units": [
+   {
+    "label": "FEOS ও FET (বিজ্ঞান)",
+    "unit_codes": [
+     "FEOS",
+     "FET"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 7.5,
+    "total_hi": null,
+    "each": 3.5,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "FMGP ও FSA",
+    "unit_codes": [
+     "FMGP",
+     "FSA"
+    ],
+    "groups": [
+     "science",
+     "humanities",
+     "business"
+    ],
+    "other_groups": "no",
+    "total": 7.0,
+    "total_hi": null,
+    "each": 3.0,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "hstu": {
+  "version": 1,
+  "source_text": "ইউনিটভেদে (A, B, C, D) SSC ও HSC মোট GPA ৬.৫০ থেকে ৮.০০।",
+  "units": [
+   {
+    "label": "ইউনিট A, B, C, D",
+    "unit_codes": [],
+    "groups": [],
+    "other_groups": "maybe",
+    "total": 6.5,
+    "total_hi": 8.0,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "dcu": {
+  "version": 1,
+  "source_text": "বিজ্ঞান: মোট GPA ৭.০০; কলা ও সামাজিক বিজ্ঞান: ৬.০০; বাণিজ্য: ৬.৫০।",
+  "units": [
+   {
+    "label": "বিজ্ঞান",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 7.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "কলা ও সামাজিক বিজ্ঞান",
+    "unit_codes": [],
+    "groups": [
+     "humanities"
+    ],
+    "other_groups": "maybe",
+    "total": 6.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "বাণিজ্য",
+    "unit_codes": [],
+    "groups": [
+     "business"
+    ],
+    "other_groups": "maybe",
+    "total": 6.5,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "gst": {
+  "version": 1,
+  "source_text": "A ইউনিট (বিজ্ঞান): মোট GPA ৭.৫০–৮.০০; B (মানবিক): ৬.০০; C (বাণিজ্য): ৬.৫০।",
+  "units": [
+   {
+    "label": "বিজ্ঞান (A)",
+    "unit_codes": [
+     "A"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 7.5,
+    "total_hi": 8.0,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "মানবিক (B)",
+    "unit_codes": [
+     "B"
+    ],
+    "groups": [
+     "humanities"
+    ],
+    "other_groups": "maybe",
+    "total": 6.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "বাণিজ্য (C)",
+    "unit_codes": [
+     "C"
+    ],
+    "groups": [
+     "business"
+    ],
+    "other_groups": "maybe",
+    "total": 6.5,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "agri": {
+  "version": 1,
+  "source_text": "বিজ্ঞান বিভাগ (জীববিজ্ঞানসহ); SSC ও HSC প্রতিটিতে ন্যূনতম GPA ৪.০০ এবং মোট GPA ৮.৫০।",
+  "units": [
+   {
+    "label": "কৃষি গুচ্ছ",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.5,
+    "total_hi": null,
+    "each": 4.0,
+    "ssc": null,
+    "hsc": null,
+    "condition": "জীববিজ্ঞান থাকতে হবে"
+   }
+  ],
+  "merit": {
+   "ssc": 5,
+   "hsc": 5,
+   "exam_max": 100,
+   "source_text": "MCQ ১০০ নম্বর (১ ঘণ্টা): জীববিজ্ঞান ৩০, রসায়ন ২০, পদার্থবিজ্ঞান ২০, গণিত ২০, ইংরেজি ১০ • মেধাতালিকা: MCQ ১০০ + SSC GPA ২৫ + HSC GPA ২৫ = ১৫০।"
+  }
+ },
+ "medical": {
+  "version": 1,
+  "source_text": "SSC (২০২৩/২৪) ও HSC (২০২৫/২৬) মোট কমপক্ষে GPA ৮.৫০; জীববিজ্ঞানে ন্যূনতম GPA ৩.৫০।",
+  "units": [
+   {
+    "label": "MBBS ও BDS",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.5,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": "জীববিজ্ঞানে GPA ৩.৫০; SSC ২০২৩ বা ২০২৪, HSC ২০২৫ বা ২০২৬"
+   }
+  ],
+  "merit": {
+   "ssc": 8,
+   "hsc": 12,
+   "exam_max": 100,
+   "source_text": "MCQ ১০০ নম্বর (১ ঘণ্টা): জীববিজ্ঞান ৩০, রসায়ন ২৫, পদার্থবিজ্ঞান ১৫, ইংরেজি ১৫, সাধারণ জ্ঞান ও মানবিক গুণাবলি ১৫ • মেধা স্কোর: SSC GPA×৮ + HSC GPA×১২ + MCQ ১০০ (মোট ২০০)।"
+  }
+ },
+ "afmc": {
+  "version": 1,
+  "source_text": "SSC ও HSC বিজ্ঞান বিভাগে (জীববিজ্ঞানসহ) মোট ন্যূনতম GPA ৮.৫০–৯.০০।",
+  "units": [
+   {
+    "label": "AFMC ও AMC",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 8.5,
+    "total_hi": 9.0,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": "জীববিজ্ঞান থাকতে হবে"
+   }
+  ],
+  "merit": null
+ },
+ "nursing": {
+  "version": 1,
+  "source_text": "BSc নার্সিং (বিজ্ঞান): মোট GPA ৭.০০; ডিপ্লোমা ইন নার্সিং/মিডওয়াইফারি (যেকোনো বিভাগ): মোট GPA ৬.০০।",
+  "units": [
+   {
+    "label": "BSc নার্সিং",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": 7.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   },
+   {
+    "label": "ডিপ্লোমা নার্সিং ও মিডওয়াইফারি",
+    "unit_codes": [],
+    "groups": [
+     "science",
+     "humanities",
+     "business"
+    ],
+    "other_groups": "no",
+    "total": 6.0,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "buet": {
+  "version": 1,
+  "source_text": "SSC GPA ৪.০০+ এবং HSC GPA ৫.০০ (গণিত, পদার্থ ও রসায়নে পৃথকভাবে পূর্ণ জিপিএ/উচ্চ নম্বরসহ প্রাক-নির্বাচনী উত্তীর্ণ)।",
+  "units": [
+   {
+    "label": "প্রকৌশল ও স্থাপত্য",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": null,
+    "ssc": 4.0,
+    "hsc": 5.0,
+    "condition": "গণিত, পদার্থ ও রসায়নের নম্বরে প্রাক-নির্বাচন"
+   }
+  ],
+  "merit": null
+ },
+ "butex": {
+  "version": 1,
+  "source_text": "SSC ও HSC বিজ্ঞান বিভাগে ন্যূনতম GPA ৪.৫০ এবং গণিত, পদার্থ, রসায়ন ও ইংরেজিতে মোট ১৮.৫০ গ্রেড পয়েন্ট।",
+  "units": [
+   {
+    "label": "টেক্সটাইল প্রকৌশল",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": 4.5,
+    "ssc": null,
+    "hsc": null,
+    "condition": "গণিত, পদার্থ, রসায়ন ও ইংরেজিতে মোট ১৮.৫০"
+   }
+  ],
+  "merit": null
+ },
+ "mist": {
+  "version": 1,
+  "source_text": "SSC GPA ৪.০০+ এবং HSC বিজ্ঞানে গণিত, পদার্থ, রসায়ন ও ইংরেজিতে মোট ন্যূনতম ১৮–১৯ গ্রেড পয়েন্ট।",
+  "units": [
+   {
+    "label": "প্রকৌশল ও স্থাপত্য",
+    "unit_codes": [
+     "B",
+     "C"
+    ],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": null,
+    "ssc": 4.0,
+    "hsc": null,
+    "condition": "গণিত, পদার্থ, রসায়ন ও ইংরেজিতে মোট ১৮ থেকে ১৯"
+   }
+  ],
+  "merit": null
+ },
+ "aaub": {
+  "version": 1,
+  "source_text": "বিজ্ঞান বিভাগে SSC ও HSC প্রতিটিতে ন্যূনতম GPA ৪.৫০ (গণিত ও পদার্থবিজ্ঞানসহ)।",
+  "units": [
+   {
+    "label": "প্রকৌশল",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": 4.5,
+    "ssc": null,
+    "hsc": null,
+    "condition": "গণিত ও পদার্থবিজ্ঞান থাকতে হবে"
+   }
+  ],
+  "merit": null
+ },
+ "kuet": {
+  "version": 1,
+  "source_text": "HSC বিজ্ঞান বিভাগে গণিত, পদার্থ, রসায়ন ও ইংরেজিতে নির্ধারিত গ্রেড পয়েন্টসহ বাছাইকৃত প্রার্থী।",
+  "units": [
+   {
+    "label": "প্রকৌশল ও স্থাপত্য",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": "গণিত, পদার্থ, রসায়ন ও ইংরেজির গ্রেডে বাছাই হয়"
+   }
+  ],
+  "merit": null
+ },
+ "ruet": {
+  "version": 1,
+  "source_text": "HSC বিজ্ঞান বিভাগে গণিত, পদার্থ, রসায়ন ও ইংরেজিতে নির্ধারিত গ্রেড পয়েন্টসহ প্রাক-নির্বাচিত প্রার্থী।",
+  "units": [
+   {
+    "label": "প্রকৌশল ও স্থাপত্য",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": "গণিত, পদার্থ, রসায়ন ও ইংরেজির গ্রেডে বাছাই হয়"
+   }
+  ],
+  "merit": null
+ },
+ "cuet": {
+  "version": 1,
+  "source_text": "HSC বিজ্ঞান বিভাগে গণিত, পদার্থ, রসায়ন ও ইংরেজিতে উচ্চতর গ্রেড পয়েন্টসহ বাছাইকৃত প্রার্থী।",
+  "units": [
+   {
+    "label": "প্রকৌশল ও স্থাপত্য",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": "গণিত, পদার্থ, রসায়ন ও ইংরেজির গ্রেডে বাছাই হয়"
+   }
+  ],
+  "merit": null
+ },
+ "iut": {
+  "version": 1,
+  "source_text": "SSC ও HSC বিজ্ঞান বিভাগে উচ্চ জিপিএ (ইংরেজি মাধ্যমে পরীক্ষা)।",
+  "units": [
+   {
+    "label": "প্রকৌশল",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": null,
+    "ssc": null,
+    "hsc": null,
+    "condition": "উচ্চ জিপিএ লাগে; ন্যূনতম কত তা লেখা নেই"
+   }
+  ],
+  "merit": null
+ },
+ "nu": {
+  "version": 1,
+  "source_text": "মানবিক/বাণিজ্য: SSC ৩.০০ ও HSC ৩.০০; বিজ্ঞান: SSC ৩.৫০ ও HSC ৩.০০।",
+  "units": [
+   {
+    "label": "বিজ্ঞান",
+    "unit_codes": [],
+    "groups": [
+     "science"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": null,
+    "ssc": 3.5,
+    "hsc": 3.0,
+    "condition": null
+   },
+   {
+    "label": "মানবিক ও বাণিজ্য",
+    "unit_codes": [],
+    "groups": [
+     "humanities",
+     "business"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": null,
+    "ssc": 3.0,
+    "hsc": 3.0,
+    "condition": null
+   }
+  ],
+  "merit": null
+ },
+ "bou": {
+  "version": 1,
+  "source_text": "SSC ও HSC বা সমমান উত্তীর্ণ (প্রোগ্রামভেদে ন্যূনতম GPA ২.৫০–৩.৫০)।",
+  "units": [
+   {
+    "label": "সব প্রোগ্রাম",
+    "unit_codes": [],
+    "groups": [
+     "science",
+     "humanities",
+     "business"
+    ],
+    "other_groups": "no",
+    "total": null,
+    "total_hi": null,
+    "each": 2.5,
+    "ssc": null,
+    "hsc": null,
+    "condition": "প্রোগ্রামভেদে ন্যূনতম GPA ২.৫০ থেকে ৩.৫০"
+   }
+  ],
+  "merit": null
+ }
+}

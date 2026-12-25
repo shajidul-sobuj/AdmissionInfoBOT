@@ -1,8 +1,8 @@
 # public-web
 
-ভর্তি তথ্য লাগবে: a public, Bangla-first site for Bangladesh university admission students. It shows the bot's verified dates, a season-long timeline, per-university pages and channel updates, plus a local-only personal plan and a few planning tools.
+"Admission Info Lagbe?": a public, Bangla-first site for Bangladesh university admission students. Home answers "where can I apply?" from group and GPA; the rest shows the bot's verified dates, per-university pages, a calendar, comparison, official notices and channel updates, plus a local-only personal routine and a few planning tools. The look comes from the owner's earlier web app.
 
-It reads Supabase with the **anon key only** (no writes, no service key). Anything personal (saved universities, plan, syllabus progress) stays in the browser's `localStorage`.
+It reads Supabase with the **anon key only** (no writes, no service key). Anything personal (GPA, saved universities, units, own deadlines, syllabus progress) stays in the browser's `localStorage` and is never put in a URL or request.
 
 ## Prerequisites
 
@@ -37,16 +37,16 @@ npm run lint                # eslint
 npm run build && npm run start   # production build and server
 ```
 
-Each command above was run once during the Task 11 quality pass (results in the task report); `npm run dev` and `npm run start` were started and checked in a browser on ports 3011 and 3012.
-
 ## Structure
 
 ```
-app/          routes: / (home), /timeline, /universities, /u/[slug], /plan, /tools, /updates, 404, error
-components/   UI pieces (nav, filters, timeline list, plan view, tools/)
-lib/          pure modules with vitest tests: data (Supabase reads), dates (Asia/Dhaka),
-              timeline, stage, plan, merit, ics, syllabus, updates, labels, site
-public/       static assets and the service worker
+app/          routes: / (eligibility first), /universities, /u/[slug], /timeline (list and month), /updates,
+              /plan ("আমার"), /compare, /circulars, /tools, /about, 404, error
+app/ail.css   design tokens and components (light and dark); globals.css maps them to Tailwind names
+components/   UI pieces (home/, uni/, plan/, tools/ and shared ones)
+lib/          pure modules with vitest tests: data (Supabase reads), catalog (what the views need per
+              university), eligibility, dates (Asia/Dhaka), timeline, steps, month, compare, plan, ics...
+public/       logos, brand images and the service worker
 ```
 
 Rules for dates, status labels ("চলছে", "শেষ দিন", "আজ", "শেষ"), source links and plan logic live in `lib/` and are unit tested; pages only render them.
@@ -62,6 +62,10 @@ bot (collector / analyst / editor / publisher)
 ```
 
 Every data function uses `cacheLife({ stale: 60, revalidate: 300, expire: 3600 })`, so a change in Supabase appears on the site within 10 minutes at most (revalidate 300 s plus the stale window). "Today" is computed per request in Asia/Dhaka and never inside a cached function. If Supabase is unreachable, pages show an error or empty state with a link to the Telegram channel instead of a 500.
+
+### Eligibility rules (owner step)
+
+Home's GPA form, "আমি যোগ্য" and the official merit score need `admission_cycles.eligibility_rules`. The rules are kept in `src/admission_bot/registry/eligibility_2026_27.json`; `docs/eligibility-review-2026-27.md` lists them for checking. Load them from the repository root with `uv run admission-bot import-eligibility` (dry run) and then `--apply`. Without rules the site still works: it hides the form and shows the official text.
 
 ### Migration 0006 (owner step)
 

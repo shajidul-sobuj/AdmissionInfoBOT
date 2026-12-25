@@ -1,5 +1,6 @@
 import { cacheLife } from "next/cache";
 import { getSupabase } from "./supabase";
+import { cleanQuery, PAGE_SIZE } from "./circulars";
 import type {
   PublicChange,
   PublicCycle,
@@ -16,6 +17,8 @@ export type PublicDocument = {
   title: string | null;
   published_at: string | null;
 };
+
+export type Circular = PublicDocument & { institution_id: number };
 
 export type PublicPost = { text: string; posted_at: string };
 
@@ -41,7 +44,7 @@ export async function settle<T>(
 const INSTITUTION_COLS =
   "id,slug,name_bn,name_en,short,category,aliases,official_url,logo_url";
 const CYCLE_COLS =
-  "id,institution_id,session,active,apply_url,admit_url,result_url,application_fee_bn,eligibility_bn,exam_pattern_bn,negative_marking_bn,second_time_bn,exam_centers_bn,verified_at";
+  "id,institution_id,session,active,apply_url,admit_url,result_url,application_fee_bn,eligibility_bn,eligibility_rules,exam_pattern_bn,negative_marking_bn,second_time_bn,exam_centers_bn,verified_at";
 const UNIT_COLS = "id,cycle_id,code,name_bn";
 const EVENT_COLS =
   "id,cycle_id,unit_id,event_type,date,end_date,time_text,display_bn,verification,document:documents!document_id(url,title)";
@@ -264,6 +267,47 @@ export async function getUpdates(): Promise<
     };
   } catch (err) {
     console.error("getUpdates failed", err);
+    return { ok: false };
+  }
+}
+
+/** One page of public notices, newest first, for one university or all. */
+export async function getCirculars(
+  page: number,
+  inst: number | null,
+  q: string,
+): Promise<Loaded<{ items: Circular[]; total: number }>> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+
+  try {
+    const filtered = (head: boolean) => {
+      let query = getSupabase()
+        .from("documents")
+        .select(head ? "id" : `${DOC_COLS},institution_id`, head ? { count: "exact", head: true } : undefined);
+      if (inst !== null) query = query.eq("institution_id", inst);
+      const needle = cleanQuery(q);
+      return needle ? query.ilike("title", `%${needle}%`) : query;
+    };
+    // Counted apart: asking for a page past the end is an error, not an empty page.
+    const { count, error } = await filtered(true);
+    if (error || count === null) {
+      console.error("supabase read failed", error ?? "no count");
+      return { ok: false };
+    }
+    const from = (page - 1) * PAGE_SIZE;
+    if (from >= count) return { ok: true, data: { items: [], total: count } };
+    const items = await settle(
+      as<Circular[]>(
+        filtered(false)
+          .order("published_at", { ascending: false, nullsFirst: false })
+          .order("id", { ascending: false })
+          .range(from, from + PAGE_SIZE - 1),
+      ),
+    );
+    return items.ok ? { ok: true, data: { items: items.data, total: count } } : { ok: false };
+  } catch (err) {
+    console.error("getCirculars failed", err);
     return { ok: false };
   }
 }

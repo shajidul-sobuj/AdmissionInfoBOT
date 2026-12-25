@@ -53,7 +53,7 @@ export function PhotoResizer() {
     setSubmitted(true);
     setMessage(null);
     if (!file) {
-      setMessage("আগে একটি ছবি বেছে নিন।");
+      setMessage("আগে একটা ছবি বাছাই করো।");
       return;
     }
     if (size.w === null || size.h === null || size.kb === null) return;
@@ -81,22 +81,21 @@ export function PhotoResizer() {
       });
     } catch {
       setOut(null);
-      setMessage("এই ফাইলটি ছবি হিসেবে খোলা গেল না। অন্য একটি JPG বা PNG দিন।");
+      setMessage("ফাইলটা ছবি হিসেবে খোলা গেল না। অন্য একটা JPG বা PNG দিয়ে দেখো।");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section className="rounded-lg border border-rule bg-surface p-4" aria-labelledby="photo-h">
-      <h2 id="photo-h" className="text-lg font-bold">
+    <section id="photo" className="card card-pad" aria-labelledby="photo-h">
+      <h2 id="photo-h" className="text-lg font-semibold">
         ছবি ও স্বাক্ষর রিসাইজ
       </h2>
-      <p className="text-sm text-muted">ছবি কোথাও আপলোড হয় না — সবকিছু তোমার ব্রাউজারেই হয়।</p>
+      <p className="muted">ছবি কোথাও আপলোড হয় না, পুরো কাজ তোমার ফোনেই হয়।</p>
       <form onSubmit={run} noValidate className="mt-3">
-        <label htmlFor="photo-file" className="text-sm text-muted">
-          ছবি বেছে নিন
-        </label>
+        <div className="field">
+        <label htmlFor="photo-file">ছবি বাছাই করো</label>
         <input
           id="photo-file"
           type="file"
@@ -105,10 +104,10 @@ export function PhotoResizer() {
             setFile(e.target.files?.[0] ?? null);
             setMessage(null);
           }}
-          className="mt-1 block min-h-11 w-full rounded border border-rule bg-surface px-3 py-2 text-base"
         />
+        </div>
         <fieldset className="mt-3">
-          <legend className="mb-1 text-sm text-muted">মাপ</legend>
+          <legend className="mb-1 text-sm font-semibold">মাপ</legend>
           <div className="flex flex-wrap gap-2">
             {PRESETS.map((p) => (
               <button
@@ -116,11 +115,7 @@ export function PhotoResizer() {
                 type="button"
                 aria-pressed={presetKey === p.key}
                 onClick={() => setPresetKey(p.key)}
-                className={`min-h-11 rounded-full border px-4 text-base ${
-                  presetKey === p.key
-                    ? "border-brand bg-brand font-semibold text-surface"
-                    : "border-rule bg-surface text-ink hover:border-brand"
-                }`}
+                className={`chip ${presetKey === p.key ? "active" : ""}`}
               >
                 {p.label}
               </button>
@@ -128,7 +123,7 @@ export function PhotoResizer() {
           </div>
         </fieldset>
         {isCustom && (
-          <div className="mt-3 grid grid-cols-3 gap-3">
+          <div className="form-grid mt-3">
             <Field label="প্রস্থ (পিক্সেল)" value={cw} onChange={setCw} error={size.w === null ? "১৬ থেকে ৪০০০" : null} submitted={submitted} inputMode="numeric" />
             <Field label="উচ্চতা (পিক্সেল)" value={ch} onChange={setCh} error={size.h === null ? "১৬ থেকে ৪০০০" : null} submitted={submitted} inputMode="numeric" />
             <Field label="সর্বোচ্চ কেবি" value={ckb} onChange={setCkb} error={size.kb === null ? "৫ থেকে ২০০০" : null} submitted={submitted} inputMode="numeric" />
@@ -137,10 +132,10 @@ export function PhotoResizer() {
         <button
           type="submit"
           disabled={busy}
-          className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 font-semibold text-surface disabled:opacity-50"
+          className="btn btn-primary mt-4"
         >
           <ImageDown size={20} aria-hidden="true" />
-          {busy ? "তৈরি হচ্ছে…" : "রিসাইজ করুন"}
+          {busy ? "তৈরি হচ্ছে…" : "রিসাইজ করো"}
         </button>
       </form>
       <div role="status" className="mt-3">
@@ -150,15 +145,15 @@ export function PhotoResizer() {
             {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
             <img src={out.url} alt="রিসাইজ করা ছবির প্রিভিউ" width={out.w} height={out.h} className="max-w-full rounded border border-rule" />
             <p className="mt-2">
-              {bnDigits(out.w)}×{bnDigits(out.h)} পিক্সেল · {bnDigits(out.kb.toFixed(1))} কেবি
+              {bnDigits(out.w)}×{bnDigits(out.h)} পিক্সেল, {bnDigits(out.kb.toFixed(1))} কেবি
             </p>
             {out.over && (
-              <p className="text-danger">এই মাপে সীমার মধ্যে আনা গেল না। ছোট মাপ বা সরল ছবি দিয়ে আবার চেষ্টা করুন।</p>
+              <p className="text-danger">এই মাপে সীমার মধ্যে আনা গেল না। ছোট মাপ দিয়ে আবার চেষ্টা করো।</p>
             )}
             <a
               href={out.url}
               download={out.name}
-              className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-full border border-brand px-5 font-semibold text-brand"
+              className="btn mt-2"
             >
               <Download size={20} aria-hidden="true" />
               JPEG ডাউনলোড

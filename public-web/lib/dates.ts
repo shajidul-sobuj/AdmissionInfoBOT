@@ -83,3 +83,38 @@ export function dhakaDateOf(ts: string | null | undefined): string | null {
   const d = new Date(ts);
   return Number.isNaN(d.getTime()) ? null : dhakaFormat.format(d);
 }
+
+const TIME = /(\d{1,2}):(\d{2})\s*(am|pm)/i;
+
+/** 24-hour [hour, minute] of a "11:00 am" match, or null when it is not a real time. */
+function readTime(m: RegExpMatchArray | null): [number, number] | null {
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 1 || h > 12 || min > 59) return null;
+  return [(h % 12) + (m[3].toLowerCase() === "pm" ? 12 : 0), min];
+}
+
+/** Start of an exam in epoch ms, from the first time in `timeText` (Dhaka time, UTC+6 all year). */
+export function examStartMs(date: string, timeText: string | null): number | null {
+  const t = readTime(timeText?.match(TIME) ?? null);
+  return t ? parseIso(date).utc + ((t[0] - 6) * 60 + t[1]) * 60_000 : null;
+}
+
+/** "11:00 am" -> "সকাল ১১:০০"; text that is not a time stays as it is. */
+export function formatTimeBn(timeText: string | null): string | null {
+  if (!timeText) return null;
+  return timeText.replace(new RegExp(TIME, "gi"), (s) => {
+    const t = readTime(s.match(TIME));
+    if (!t) return s;
+    const part =
+      t[0] < 4 ? "রাত" : t[0] < 12 ? "সকাল" : t[0] < 15 ? "দুপুর" : t[0] < 18 ? "বিকাল" : t[0] < 20 ? "সন্ধ্যা" : "রাত";
+    return `${part} ${bnDigits(t[0] % 12 || 12)}:${bnDigits(String(t[1]).padStart(2, "0"))}`;
+  });
+}
+
+/** One day, or "১০ জানুয়ারি ২০২৭ থেকে ১৩ জানুয়ারি ২০২৭" for a range. */
+export function rangeBn(date: string, end: string | null): string {
+  const first = formatDayBn(date).full;
+  return end && end !== date ? `${first} থেকে ${formatDayBn(end).full}` : first;
+}

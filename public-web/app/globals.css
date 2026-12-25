@@ -1,65 +1,24 @@
 @import "tailwindcss";
+@import "./ail.css" layer(components);
 
-:root {
-  --ink: #14241d;
-  --paper: #f6f8f5;
-  --surface: #ffffff;
-  --green: #0b6b4f;
-  --red: #c8283a;
-  --muted: #5b6b63;
-  --rule: #dce3de;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #e6eee9;
-    --paper: #0f1714;
-    --surface: #16211c;
-    --green: #3fb48a;
-    --red: #ff6b78;
-    --muted: #9aaba3;
-    --rule: #2a3a33;
-  }
-}
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --color-ink: var(--ink);
   --color-paper: var(--paper);
-  --color-surface: var(--surface);
-  --color-brand: var(--green);
-  --color-danger: var(--red);
+  --color-surface: var(--card);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-danger: var(--bad);
+  --color-ok: var(--ok);
   --color-muted: var(--muted);
-  --color-rule: var(--rule);
-  --font-sans: var(--font-bn), system-ui, sans-serif;
-  --font-date: var(--font-tiro), var(--font-bn), serif;
+  --color-rule: var(--line-strong);
+  --font-sans: var(--font-hind), system-ui, sans-serif;
+  --font-display: var(--font-anek), var(--font-hind), sans-serif;
   --text-sm: 14px;
   --text-base: 16px;
   --text-lg: 19px;
   --text-2xl: 24px;
-  --text-3xl: 32px;
-  --text-5xl: 48px;
-}
-
-body {
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.6;
-}
-
-:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+  --text-3xl: 30px;
+  --text-5xl: 38px;
 }

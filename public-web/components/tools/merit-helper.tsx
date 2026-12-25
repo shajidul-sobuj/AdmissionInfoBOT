@@ -6,6 +6,7 @@ import { bnDigits } from "@/lib/dates";
 import { meritScore } from "@/lib/merit";
 import { parseGpa, toAscii } from "@/lib/plan";
 import { useSaved } from "@/lib/use-saved";
+import { gpaText } from "../profile-form";
 import { Field } from "./field";
 
 /** "" -> null, non-negative number -> number, anything else -> undefined. */
@@ -18,15 +19,15 @@ function parseNonNegative(text: string): number | null | undefined {
 
 function gpaError(text: string): string | null {
   const p = parseGpa(text);
-  if (p === undefined) return "০ থেকে ৫ এর মধ্যে একটি সংখ্যা দিন";
-  if (p === null) return "জিপিএ লিখুন";
+  if (p === undefined) return "১.০০ থেকে ৫.০০ এর মধ্যে লেখো, যেমন ৪.৮৩";
+  if (p === null) return "জিপিএ লেখো";
   return null;
 }
 
 function numError(text: string, required: boolean): string | null {
   const p = parseNonNegative(text);
-  if (p === undefined) return "০ বা তার বেশি একটি সংখ্যা দিন";
-  if (p === null && required) return "একটি সংখ্যা লিখুন";
+  if (p === undefined) return "০ বা তার বেশি একটা সংখ্যা লেখো";
+  if (p === null && required) return "একটা সংখ্যা লেখো";
   return null;
 }
 
@@ -68,10 +69,10 @@ function Form({ initialSsc, initialHsc }: { initialSsc: string; initialHsc: stri
   return (
     <form onSubmit={onSubmit} noValidate className="mt-3">
       <div className="grid grid-cols-2 gap-3">
-        <Field label="এসএসসি জিপিএ" value={ssc} onChange={setSsc} error={errors[0]} submitted={submitted} placeholder="যেমন ৫.০০" />
-        <Field label="এইচএসসি জিপিএ" value={hsc} onChange={setHsc} error={errors[1]} submitted={submitted} placeholder="যেমন ৪.৮৩" />
-        <Field label="এসএসসি ওজন (গুণক)" value={sscW} onChange={setSscW} error={errors[2]} submitted={submitted} placeholder="যেমন ৫" />
-        <Field label="এইচএসসি ওজন (গুণক)" value={hscW} onChange={setHscW} error={errors[3]} submitted={submitted} placeholder="যেমন ৭.৫" />
+        <Field label="SSC জিপিএ" value={ssc} onChange={setSsc} error={errors[0]} submitted={submitted} placeholder="যেমন ৫.০০" />
+        <Field label="HSC জিপিএ" value={hsc} onChange={setHsc} error={errors[1]} submitted={submitted} placeholder="যেমন ৪.৮৩" />
+        <Field label="SSC-র গুণক" value={sscW} onChange={setSscW} error={errors[2]} submitted={submitted} placeholder="যেমন ৫" />
+        <Field label="HSC-র গুণক" value={hscW} onChange={setHscW} error={errors[3]} submitted={submitted} placeholder="যেমন ৭.৫" />
       </div>
       <div className="mt-3">
         <Field
@@ -85,10 +86,10 @@ function Form({ initialSsc, initialHsc }: { initialSsc: string; initialHsc: stri
       </div>
       <button
         type="submit"
-        className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 font-semibold text-surface"
+        className="btn btn-primary mt-4"
       >
         <Calculator size={20} aria-hidden="true" />
-        হিসাব করুন
+        হিসাব করো
       </button>
       <div role="status" className="mt-3">
         {result !== null && (
@@ -104,17 +105,17 @@ function Form({ initialSsc, initialHsc }: { initialSsc: string; initialHsc: stri
 export function MeritHelper() {
   const { plan, ready } = useSaved();
   return (
-    <section className="rounded-lg border border-rule bg-surface p-4" aria-labelledby="merit-h">
-      <h2 id="merit-h" className="text-lg font-bold">
-        মেধাস্কোর হিসাব
+    <section className="card card-pad" aria-labelledby="merit-h">
+      <h2 id="merit-h" className="text-lg font-semibold">
+        নিজে গুণক দিয়ে হিসাব
       </h2>
-      <p className="text-sm text-muted">সাধারণ হিসাব — তোমার ভার্সিটির সার্কুলারের নিয়ম দেখে ওজন দাও</p>
-      <p className="text-sm text-muted">স্কোর = এসএসসি জিপিএ × ওজন + এইচএসসি জিপিএ × ওজন + পরীক্ষার নম্বর</p>
+      <p className="muted">ভার্সিটির বিজ্ঞপ্তিতে জিপিএকে কত দিয়ে গুণ করতে বলেছে, সেটা বসাও।</p>
+      <p className="muted">স্কোর = SSC × গুণক + HSC × গুণক + পরীক্ষার নম্বর</p>
       {/* Remount once the saved plan is readable so the GPA fields prefill. */}
       <Form
         key={ready ? "ready" : "loading"}
-        initialSsc={plan.ssc === null ? "" : bnDigits(plan.ssc)}
-        initialHsc={plan.hsc === null ? "" : bnDigits(plan.hsc)}
+        initialSsc={gpaText(plan.ssc)}
+        initialHsc={gpaText(plan.hsc)}
       />
     </section>
   );

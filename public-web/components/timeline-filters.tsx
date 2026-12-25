@@ -1,94 +1,69 @@
-"use client";
-
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { CATEGORY_LABELS, EVENT_GROUPS } from "@/lib/labels";
 
-type Option = { key: string; label: string };
+export type TimelineQuery = { view?: "month"; m?: string; d?: string; type?: string; cat?: string; saved?: "1" };
 
-function Group({
-  legend,
-  options,
-  value,
-  onPick,
-}: {
-  legend: string;
-  options: Option[];
-  value: string | undefined;
-  onPick: (key: string | undefined) => void;
-}) {
-  const all: Option[] = [{ key: "", label: "সব" }, ...options];
+/** Everything the calendar shows is in the URL, so views can be shared and work without JavaScript. */
+export function timelineHref(q: TimelineQuery): string {
+  const params = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1]));
+  return params.size ? `/timeline?${params}` : "/timeline";
+}
+
+function Chips({ label, items }: { label: string; items: { key: string; text: string; on: boolean; href: string }[] }) {
   return (
-    <fieldset className="min-w-0">
-      <legend className="mb-1 text-sm text-muted">{legend}</legend>
-      <div className="flex flex-wrap gap-2">
-        {all.map((o) => {
-          const active = (value ?? "") === o.key;
-          return (
-            <button
-              key={o.key}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onPick(o.key || undefined)}
-              className={`min-h-11 rounded-full border px-4 text-base ${
-                active
-                  ? "border-brand bg-brand font-semibold text-surface"
-                  : "border-rule bg-surface text-ink hover:border-brand"
-              }`}
-            >
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
+    <nav aria-label={label} className="chips">
+      {items.map((i) => (
+        <Link
+          key={i.key}
+          href={i.href}
+          scroll={false}
+          aria-current={i.on ? "true" : undefined}
+          className={`chip ${i.on ? "active" : ""}`}
+        >
+          {i.text}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
-/** Filters live in the URL (?type=exam&cat=engineering) so links are shareable. */
-export function TimelineFilters({
-  type,
-  cat,
-  saved,
-  categories,
-}: {
-  type: string | undefined;
-  cat: string | undefined;
-  saved: boolean;
-  categories: string[];
-}) {
-  const router = useRouter();
-  function update(next: { type?: string; cat?: string; saved?: string }) {
-    const params = new URLSearchParams();
-    const t = "type" in next ? next.type : type;
-    const c = "cat" in next ? next.cat : cat;
-    const s = "saved" in next ? next.saved : saved ? "1" : undefined;
-    if (t) params.set("type", t);
-    if (c) params.set("cat", c);
-    if (s) params.set("saved", s);
-    const qs = params.toString();
-    router.replace(qs ? `/timeline?${qs}` : "/timeline", { scroll: false });
-  }
+export function TimelineFilters({ q, categories }: { q: TimelineQuery; categories: string[] }) {
+  const pick = (key: "type" | "cat", options: { key: string; label: string }[], all: string) => [
+    { key: "", text: all, on: !q[key], href: timelineHref({ ...q, [key]: undefined }) },
+    ...options.map((o) => ({
+      key: o.key,
+      text: o.label,
+      on: q[key] === o.key,
+      href: timelineHref({ ...q, [key]: o.key }),
+    })),
+  ];
   return (
-    <div className="mb-6 flex flex-col gap-4">
-      <Group
-        legend="দেখান"
-        options={[{ key: "1", label: "শুধু সেভ করা" }]}
-        value={saved ? "1" : undefined}
-        onPick={(k) => update({ saved: k })}
-      />
-      <Group
-        legend="ধরন"
-        options={EVENT_GROUPS.map((g) => ({ key: g.key, label: g.label }))}
-        value={type}
-        onPick={(k) => update({ type: k })}
-      />
+    <div className="stack no-print mb-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <nav aria-label="কীভাবে দেখাবে" className="seg">
+          <Link
+            href={timelineHref({ ...q, view: undefined, m: undefined, d: undefined })}
+            aria-current={q.view ? undefined : "true"}
+            className={q.view ? "" : "active"}
+          >
+            তালিকা
+          </Link>
+          <Link href={timelineHref({ ...q, view: "month" })} aria-current={q.view ? "true" : undefined} className={q.view ? "active" : ""}>
+            মাস
+          </Link>
+        </nav>
+        <Link
+          href={timelineHref({ ...q, saved: q.saved ? undefined : "1" })}
+          scroll={false}
+          aria-current={q.saved ? "true" : undefined}
+          className={`chip ${q.saved ? "active" : ""}`}
+        >
+          শুধু সেভ করা
+        </Link>
+      </div>
+      <Chips label="কীসের তারিখ" items={pick("type", [...EVENT_GROUPS], "সব তারিখ")} />
       {categories.length > 1 && (
-        <Group
-          legend="ক্যাটাগরি"
-          options={categories.map((c) => ({ key: c, label: CATEGORY_LABELS[c] }))}
-          value={cat}
-          onPick={(k) => update({ cat: k })}
-        />
+        <Chips label="ভার্সিটির ধরন" items={pick("cat", categories.map((c) => ({ key: c, label: CATEGORY_LABELS[c] })), "সব ধরন")} />
       )}
     </div>
   );

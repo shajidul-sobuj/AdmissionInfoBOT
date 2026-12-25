@@ -67,7 +67,7 @@ export function buildUpdateFeed(
       key: `change-${c.id}`,
       ts: c.created_at,
       date: dhakaDateOf(c.created_at),
-      title: `${name} · ${eventLabel(ev.event_type)} · ${c.field === "date" ? "তারিখ" : "শেষ তারিখ"}`,
+      title: `${name}: ${eventLabel(ev.event_type)}, ${c.field === "date" ? "তারিখ" : "শেষ তারিখ"}`,
       oldText: c.old_value,
       newText: c.new_value,
       href: src?.href ?? null,
