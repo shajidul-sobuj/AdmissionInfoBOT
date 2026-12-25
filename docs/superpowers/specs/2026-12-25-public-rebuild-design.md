@@ -1,6 +1,6 @@
 # Public site rebuild: design
 
-Date: 2026-12-25. Status: draft for approval. Replaces the "The pages" and "Visual design" sections of
+Date: 2026-12-25. Status: approved by the user on 2026-12-25. Replaces the "The pages" and "Visual design" sections of
 `2026-12-24-public-webapp-design.md`; its data rules, security rules and freshness targets still hold.
 Mockup: `img/2026-12-25-home-mockup.png` (three frames: first visit wide, first visit dark, returning visitor;
 sample data). It shows the look; where it differs from this text (order, folding, columns), the text wins.
