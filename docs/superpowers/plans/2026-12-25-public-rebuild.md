@@ -10,7 +10,26 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-25-public-rebuild-design.md`
 
+## Old code to port
+Source: `github.com/shajidul-sobuj/AdmissionInfoLagbeBOT` at `aec8f5d`, `web/static/`. Port and improve these; write new code only where the table has no entry. Old function names are in `app.js` unless noted.
+
+| Task | Port from | Change while porting |
+|---|---|---|
+| 1 | `web/app/eligibility.py` rules | groups and conditions as in the table below |
+| 2 | `evalRule`, `evalInst`, `ruleText`; `score` in `tools.js` | hundredths, "maybe" with a reason, stale guard |
+| 3 | `parseMs`, `fmtTime`, `countdown`, `isMineUnit`, `myUnits` | Bangla/English times from `time_text` |
+| 4 | `styles.css`, `applyTheme`, `renderNav`, `logo`, `emptyBox`, `toast`, `static/logos`, `logo.jpg` | contrast, 14 px minimum, class-based dark mode kept |
+| 5 | `viewHome`, `ticket`, `toolGrid` | eligibility form in the hero |
+| 6 | `viewUnis`, `filteredUnis`, `uniCards`, `openSearch`, `openSheet` | native dialog, shared matcher |
+| 7 | `viewUni`, `eligBlock`, `changeRow` | sources on facts |
+| 8 | `viewCalendar`, `monthGrid`, `eventCard`, `agenda` | list first, links instead of handlers |
+| 9 | `viewMe`, `findClashes`, `deadlineEvent`, `shareCard`, `roundRect`, `fitText` | link safety, no glow |
+| 10 | `openCompare`; `circulars` in `tools.js` | own pages |
+| 11 | `photo`, `study` in `tools.js`; `viewUpdates` | keep the tested logic already in `public-web` |
+
 ## Global Constraints
+- Execution: native (one session, one fresh reviewer at the end); the user asked to go ahead with the edit.
+- The old look wins over the token table where they differ, as the spec's "Starting from the old code" says.
 - Branch `public-rebuild`. No push, merge, deploy or live database write without the user's yes in chat.
 - Before using a Next API, read its page in `public-web/node_modules/next/dist/docs/app/`.
 - Anon key only; no write calls in `public-web`. GPA never appears in a URL or a request.

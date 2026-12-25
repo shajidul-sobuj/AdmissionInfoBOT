@@ -14,7 +14,9 @@ keeps coming back.
 
 ## Decided by the user
 - Eligibility comes first on the home page for a first-time visitor.
-- Rebuild with new layouts on the existing foundation, keeping the old brand (approach 1).
+- Rebuild on the existing foundation, keeping the old brand (approach 1).
+- **Later the same day: take the old web app's own code from GitHub (`AdmissionInfoLagbeBOT`, `web/`), and
+  edit and improve that instead of starting from nothing.** The old repository itself is not changed.
 - From the earlier design, still binding: the season is one continuous list, not only a month grid.
 
 ## Approaches considered
@@ -138,6 +140,17 @@ Existing URLs stay (`/timeline` is the calendar, `/plan` is আমার). Heade
 
 Personal data stays in localStorage under the existing plan key, extended with safe defaults so existing
 saved plans still load. GPA never goes in a URL or a request.
+
+## Starting from the old code
+- The base is commit `aec8f5d`: `web/static/styles.css` (the "Exam Ticket" design), `app.js`, `tools.js` and
+  the logos. The stylesheet comes over as a file and is edited. The JavaScript views become React components
+  with the same markup and class names, so the look carries over and each page has its own URL.
+- Not taken: the FastAPI server and its repository layer (needs the database password on a public server),
+  the hand-typed catalogue (already imported), the AI assistant and the Gemini key code.
+- Improvements over the old site: eligibility first on Home, honest "শর্ত আছে" results, stale-rule guard,
+  source on every fact, real URLs, season list as the default calendar, offline pages, keyboard and contrast.
+- Where the section below and the old stylesheet differ (cards, tickets, corner radius, Home's hero colour),
+  the old look wins, except: the OMR bubbles, the contrast rules, no text below 14 px, and no glow effects.
 
 ## Visual design
 Subject: an anxious 17 to 19-year-old filling in admission papers on a phone. **The one bold element is the
