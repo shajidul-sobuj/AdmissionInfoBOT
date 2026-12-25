@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, startTransition, useContext, useEffect, useState, type ReactNode } from "react";
 import { ExternalLink, Mail, Send } from "lucide-react";
 import { DEFAULT_APP, type App, type Notice } from "@/lib/app-config";
 
@@ -24,12 +24,13 @@ export function AppProvider({ initial, children }: { initial: State; children: R
         if (!res.ok) return;
         const next: State | null = await res.json();
         if (!next) return;
-        // The same state keeps its identity, so nothing is drawn again.
-        setState((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+        // The same state keeps its identity, so nothing is drawn again. As a transition, it never sends
+        // a page that is still coming in back to its loading state.
+        startTransition(() => setState((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next)));
       } catch {
         // Offline: keep what the page came with.
       } finally {
-        setChecked(true);
+        startTransition(() => setChecked(true));
       }
     }
     void check();
