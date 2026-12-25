@@ -67,8 +67,8 @@ export function useSyllabus() {
     if (!t) return;
     write([...getSnapshot(), { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text: t, done: false }]);
   }, []);
-  const toggle = useCallback((id: string) => {
-    write(getSnapshot().map((i) => (i.id === id ? { ...i, done: !i.done } : i)));
+  const toggle = useCallback((id: string, on = "") => {
+    write(getSnapshot().map((i) => (i.id === id ? { id, text: i.text, done: !i.done, on } : i)));
   }, []);
   const remove = useCallback((id: string) => {
     write(getSnapshot().filter((i) => i.id !== id));

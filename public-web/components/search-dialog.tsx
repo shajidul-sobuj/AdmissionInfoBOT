@@ -24,7 +24,7 @@ const PAGES = [
   { href: "/tools/marks", name: "Negative marking", nameEn: "নেগেটিভ মার্কিং ভুলের নম্বর কাটা" },
   { href: "/tools/photo", name: "Photo resize", nameEn: "ছবি রিসাইজ ছবি ও স্বাক্ষর রিসাইজ signature" },
   { href: "/tools/documents", name: "Document checklist", nameEn: "কাগজপত্র কাগজের তালিকা ডকুমেন্ট" },
-  { href: "/tools/syllabus", name: "Syllabus planner", nameEn: "সিলেবাস চেকলিস্ট প্ল্যানার checklist" },
+  { href: "/tools/syllabus", name: "Study planner", nameEn: "সিলেবাস চেকলিস্ট স্টাডি প্ল্যানার পড়ার রুটিন অধ্যায় HSC syllabus chapter checklist" },
   { href: "/tools/timer", name: "Focus timer", nameEn: "ফোকাস টাইমার" },
   { href: "/about", name: "About us", nameEn: "আমাদের কথা যোগাযোগ contact" },
 ];

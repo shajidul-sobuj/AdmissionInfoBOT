@@ -9,13 +9,14 @@ import { examTitle, pickedUnits, myDates, myExams, myUnis, type Notices, type Un
 import { bnDigits, formatDayBn } from "@/lib/dates";
 import { answer } from "@/lib/fresh";
 import { findClashes, parseFeeTaka } from "@/lib/plan";
+import { drawShareCard } from "@/lib/share-card";
 import { useSaved } from "@/lib/use-saved";
+import { SaveImage } from "../save-image";
 import { Loading, Section } from "../bits";
 import { CHANNEL_URL } from "../empty-state";
 import { MyUniCard } from "../my-uni";
 import { ProfileForm } from "../profile-form";
 import { Deadlines } from "./deadlines";
-import { ShareCard } from "./share-card";
 import { WipeButton } from "./wipe-button";
 
 const CLASH = { same_day: "একই দিনে", next_day: "পরপর দুই দিনে", range: "একই সময়ের মধ্যে, তোমার দিনটা মিলিয়ে দেখো" };
@@ -119,7 +120,7 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
               <CalendarPlus aria-hidden="true" />
               Add to calendar
             </button>
-            {exams.length > 0 && <ShareCard exams={exams} site={site} />}
+            {exams.length > 0 && <SaveImage fileName="admission-routine.png" draw={(canvas, font) => drawShareCard(canvas, exams, font, site)} />}
           </div>
         )}
         {saved.length > 0 ? (

@@ -89,7 +89,7 @@ describe("themeScript", () => {
 it("one voice and one name across the site", () => {
   const files = ["app", "components", "lib"].flatMap((d) =>
     readdirSync(path.join(root, d), { recursive: true, encoding: "utf8" })
-      .filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".test.ts"))
+      .filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".test.ts") && f !== "hsc.ts") // hsc.ts: book chapter names
       .map((f) => path.join(d, f)),
   );
   const found = files.flatMap((f) =>

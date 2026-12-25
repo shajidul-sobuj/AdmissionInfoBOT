@@ -15,7 +15,7 @@ export const ADMISSION_TOOLS = [
 ];
 
 export const STUDY_TOOLS = [
-  tool("/tools/syllabus", "Syllabus planner", "কী বাকি, দিনে কতটুকু পড়তে হবে", ListChecks),
+  tool("/tools/syllabus", "Study planner", "কোন অধ্যায় বাকি, কবে কোনটা পড়বে", ListChecks),
   tool("/tools/timer", "Focus timer", "২৫ মিনিট পড়া, ৫ মিনিট বিরতি", Timer),
 ];
 

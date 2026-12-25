@@ -3,11 +3,16 @@
 import { useState } from "react";
 import { ImageDown } from "lucide-react";
 import { saveBlob } from "@/lib/calendar-file";
-import type { ExamInput } from "@/lib/my-exams";
-import { drawShareCard } from "@/lib/share-card";
 
-/** Makes the routine image in the browser, then shares it or saves it as a PNG. */
-export function ShareCard({ exams, site }: { exams: ExamInput[]; site: string }) {
+type Props = {
+  /** Draws on the canvas with the given font family. */
+  draw: (canvas: HTMLCanvasElement, font: string) => void;
+  fileName: string;
+  label?: string;
+};
+
+/** Makes an image in the browser, then shares it or saves it as a PNG. */
+export function SaveImage({ draw, fileName, label = "Save as image" }: Props) {
   const [message, setMessage] = useState("");
 
   async function make() {
@@ -19,10 +24,10 @@ export function ShareCard({ exams, site }: { exams: ExamInput[]; site: string })
       const own = family.split(",")[0];
       await Promise.allSettled([600, 700].map((w) => document.fonts.load(`${w} 40px ${own}`, "ভর্তি পরীক্ষা ১২ A")));
       const canvas = document.createElement("canvas");
-      drawShareCard(canvas, exams, family, site);
+      draw(canvas, family);
       const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
       if (!blob) throw new Error("no image");
-      const file = new File([blob], "admission-routine.png", { type: "image/png" });
+      const file = new File([blob], fileName, { type: "image/png" });
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
         setMessage("");
@@ -39,7 +44,7 @@ export function ShareCard({ exams, site }: { exams: ExamInput[]; site: string })
     <>
       <button type="button" className="btn" onClick={make}>
         <ImageDown aria-hidden="true" />
-        Save as image
+        {label}
       </button>
       <span role="status" className="muted self-center">
         {message}

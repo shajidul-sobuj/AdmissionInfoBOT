@@ -1,8 +1,7 @@
-import { daysUntil } from "./dates";
-
 export const SYLLABUS_KEY = "ail.syllabus.v1";
 
-export type SyllabusItem = { id: string; text: string; done: boolean };
+/** `on` is the day it was ticked in the study plan. */
+export type SyllabusItem = { id: string; text: string; done: boolean; on?: string };
 
 /** Anything unexpected (bad JSON, wrong version or shape) gives an empty list; bad items are dropped. */
 export function parseSyllabus(raw: string | null): SyllabusItem[] {
@@ -20,18 +19,10 @@ export function parseSyllabus(raw: string | null): SyllabusItem[] {
   const out: SyllabusItem[] = [];
   for (const it of r.items) {
     if (typeof it !== "object" || it === null) continue;
-    const { id, text, done } = it as Record<string, unknown>;
+    const { id, text, done, on } = it as Record<string, unknown>;
     if (typeof id !== "string" || typeof text !== "string" || !text.trim() || seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, text, done: done === true });
+    out.push({ id, text, done: done === true, ...(done === true && typeof on === "string" && { on }) });
   }
   return out;
-}
-
-/** Topics a day (or one topic every few days) needed to finish before the exam day. */
-export function studyPace(left: number, exam: string, today: string): { days: number; perDay: number | null; every: number | null } | null {
-  const days = daysUntil(exam, today);
-  if (left <= 0 || days <= 0) return null;
-  const every = Math.floor(days / left);
-  return every > 1 ? { days, perDay: null, every } : { days, perDay: Math.ceil(left / days), every: null };
 }
