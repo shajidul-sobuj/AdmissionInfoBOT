@@ -17,15 +17,15 @@ export type SearchItem = {
 };
 
 const PAGES = [
-  { href: "/compare", name: "Compare", nameEn: "তুলনা" },
-  { href: "/circulars", name: "Circulars", nameEn: "সার্কুলার নোটিশ notice pdf" },
+  { href: "/compare", name: "Compare", nameEn: "পাশাপাশি তুলনা" },
+  { href: "/circulars", name: "Circulars", nameEn: "সার্কুলার লাইব্রেরি নোটিশ বিজ্ঞপ্তি notice pdf" },
   { href: "/tools", name: "Tools", nameEn: "টুলস" },
   { href: "/tools/merit", name: "Merit score", nameEn: "মেরিট স্কোর" },
-  { href: "/tools/marks", name: "Negative marking", nameEn: "নেগেটিভ মার্কিং" },
-  { href: "/tools/photo", name: "Photo resize", nameEn: "ছবি স্বাক্ষর রিসাইজ" },
-  { href: "/tools/documents", name: "Document checklist", nameEn: "কাগজপত্র checklist" },
-  { href: "/tools/syllabus", name: "Syllabus planner", nameEn: "সিলেবাস" },
-  { href: "/tools/timer", name: "Focus timer", nameEn: "টাইমার" },
+  { href: "/tools/marks", name: "Negative marking", nameEn: "নেগেটিভ মার্কিং ভুলের নম্বর কাটা" },
+  { href: "/tools/photo", name: "Photo resize", nameEn: "ছবি রিসাইজ ছবি ও স্বাক্ষর রিসাইজ signature" },
+  { href: "/tools/documents", name: "Document checklist", nameEn: "কাগজপত্র কাগজের তালিকা ডকুমেন্ট" },
+  { href: "/tools/syllabus", name: "Syllabus planner", nameEn: "সিলেবাস চেকলিস্ট প্ল্যানার checklist" },
+  { href: "/tools/timer", name: "Focus timer", nameEn: "ফোকাস টাইমার" },
   { href: "/about", name: "About us", nameEn: "আমাদের কথা যোগাযোগ contact" },
 ];
 

@@ -25,6 +25,8 @@ function readRaw(): string | null {
   }
 }
 
+if (typeof window !== "undefined") window.addEventListener("ail:wipe", () => (memoryRaw = null));
+
 function getSnapshot(): SyllabusItem[] {
   const raw = readRaw();
   if (raw !== lastRaw) {

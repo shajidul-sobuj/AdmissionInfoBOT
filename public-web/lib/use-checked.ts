@@ -6,8 +6,12 @@ import { useSyncExternalStore } from "react";
 const KEY = "ail.docs.v1";
 const EVENT = "ail:syllabus-change";
 let memory = "[]";
+let useMemory = false;
+
+if (typeof window !== "undefined") window.addEventListener("ail:wipe", () => (memory = "[]"));
 
 function read(): string {
+  if (useMemory) return memory;
   try {
     return window.localStorage.getItem(KEY) ?? "[]";
   } catch {
@@ -30,7 +34,8 @@ function toggle(id: string) {
   try {
     window.localStorage.setItem(KEY, memory);
   } catch {
-    // Storage is blocked: the ticks last until the page closes.
+    // Storage is blocked or full: the ticks last until the page closes.
+    useMemory = true;
   }
   window.dispatchEvent(new Event(EVENT));
 }

@@ -7,9 +7,9 @@ import { Ext, Stub } from "./bits";
 import { SaveButton } from "./save-button";
 
 /** A saved university on one card: exam day on the left; name, application and anything new on the right. */
-export function MyUniCard({ card: { uni, exams }, notice, today }: { card: MyUni; notice?: Notices[string]; today: string }) {
+export function MyUniCard({ card: { uni, exams, end, admit }, notice, today }: { card: MyUni; notice?: Notices[string]; today: string }) {
   const first = exams[0];
-  const end = uni.open && formatDayBn(uni.open.end);
+  const last = end && formatDayBn(end);
   return (
     <li className="ticket saved">
       {first ? (
@@ -21,8 +21,8 @@ export function MyUniCard({ card: { uni, exams }, notice, today }: { card: MyUni
       )}
       <div className="ticket-body">
         <div className="ticket-top">
-          <Link href={`/u/${uni.slug}`} className="ticket-name flex-1 hover:underline">
-            {uni.name}
+          <Link href={`/u/${uni.slug}`} className="flex min-h-11 flex-1 items-center hover:underline">
+            <span className="ticket-name">{uni.name}</span>
           </Link>
           <SaveButton slug={uni.slug} name={uni.short ?? uni.name} />
         </div>
@@ -32,15 +32,15 @@ export function MyUniCard({ card: { uni, exams }, notice, today }: { card: MyUni
             {exams.length === 1 && first.time && `, ${formatTimeBn(first.time)}`}
           </p>
         )}
-        <p className={`text-sm ${uni.open && uni.open.end <= today ? "text-danger" : "muted"}`}>
-          {!uni.open || !end
+        <p className={`text-sm ${end && end <= today ? "text-danger" : "muted"}`}>
+          {!end || !last
             ? "আবেদন এখন চলছে না"
-            : uni.open.end <= today
+            : end <= today
               ? "আবেদনের আজই শেষ দিন"
-              : `আবেদন চলছে, শেষ ${end.day} ${end.month}`}
+              : `আবেদন চলছে, শেষ ${last.day} ${last.month}`}
         </p>
-        {uni.admit &&
-          (uni.admit.url ? <Ext href={uni.admit.url}>Download admit card</Ext> : <p className="text-sm font-semibold">প্রবেশপত্র দেওয়া শুরু হয়েছে</p>)}
+        {admit &&
+          (admit.url ? <Ext href={admit.url}>Download admit card</Ext> : <p className="text-sm font-semibold">প্রবেশপত্র দেওয়া শুরু হয়েছে</p>)}
         {notice && <Ext href={notice.href}>New notice: {notice.title}</Ext>}
       </div>
     </li>

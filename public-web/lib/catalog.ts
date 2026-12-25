@@ -37,9 +37,10 @@ export type Uni = {
   /** Unit codes of the current cycle. */
   unitCodes: string[];
   stage: Stage;
-  open: { end: string; applyUrl: string | null } | null;
-  /** Set while admit cards are out and the exam is still ahead. */
-  admit: { url: string | null } | null;
+  /** `end` is the first deadline, `ends` that of each unit (null: all units). */
+  open: { end: string; applyUrl: string | null; ends: { end: string; unitCode: string | null }[] } | null;
+  /** Set while admit cards can be taken and an exam is still ahead; `units` as in `ends`. */
+  admit: { url: string | null; units: (string | null)[] } | null;
   fee: string | null;
   exams: UniExam[];
   dates: UniDate[];
@@ -66,7 +67,12 @@ export function buildUnis(season: Season, today: string): Uni[] {
       const cycle = cycles.get(inst.id) ?? null;
       const name = inst.short ?? inst.name_bn;
       const ahead = rows.filter((r) => r.status !== "past");
-      const ends = selectApplying(rows, today).map(endOf).sort();
+      const ends = selectApplying(rows, today)
+        .map((r) => ({ end: endOf(r), unitCode: r.unit?.code ?? null }))
+        .sort((a, b) => a.end.localeCompare(b.end));
+      const admits = rows.filter(
+        ({ event: e }) => e.event_type === "admit_card" && e.date! <= today && (!e.end_date || e.end_date >= today),
+      );
       return {
         slug: inst.slug,
         name: inst.name_bn,
@@ -79,10 +85,10 @@ export function buildUnis(season: Season, today: string): Uni[] {
         secondTimeText: cycle?.second_time_bn ?? null,
         unitCodes: cycle ? season.units.filter((x) => x.cycle_id === cycle.id).map((x) => x.code) : [],
         stage: stageOf(rows, today),
-        open: ends.length ? { end: ends[0], applyUrl: safeExternalUrl(cycle?.apply_url) } : null,
+        open: ends.length ? { end: ends[0].end, applyUrl: safeExternalUrl(cycle?.apply_url), ends } : null,
         admit:
-          ahead.some((r) => r.event.event_type === "exam") && rows.some((r) => r.event.event_type === "admit_card" && r.event.date! <= today)
-            ? { url: safeExternalUrl(cycle?.admit_url) }
+          admits.length > 0 && ahead.some((r) => r.event.event_type === "exam")
+            ? { url: safeExternalUrl(cycle?.admit_url), units: admits.map((r) => r.unit?.code ?? null) }
             : null,
         fee: cycle?.application_fee_bn ?? null,
         exams: ahead
@@ -268,14 +274,28 @@ export function examDates(exams: Pick<UniExam, "date" | "endDate" | "unitCode">[
 
 export const examTitle = (e: ExamInput) => (e.unitName ? `${e.name}, ${e.unitName}` : e.name);
 
-export type MyUni = { uni: Uni; exams: UniExam[] };
+export type MyUni = {
+  uni: Uni;
+  exams: UniExam[];
+  /** First deadline still open for the student's units. */
+  end: string | null;
+  admit: Uni["admit"];
+};
 
 /** Saved universities with the student's own exams there, nearest exam first. */
 export function myUnis(unis: Uni[], plan: PlanState): MyUni[] {
   const exams = myExams(unis, plan);
   return unis
     .filter((u) => plan.saved.includes(u.slug))
-    .map((uni) => ({ uni, exams: exams.filter((e) => e.slug === uni.slug) }))
+    .map((uni) => {
+      const mine = mineIn(uni, plan);
+      return {
+        uni,
+        exams: exams.filter((e) => e.slug === uni.slug),
+        end: uni.open?.ends.find(mine)?.end ?? null,
+        admit: uni.admit?.units.some((unitCode) => mine({ unitCode })) ? uni.admit : null,
+      };
+    })
     .sort((a, b) => (a.exams[0]?.date ?? "9").localeCompare(b.exams[0]?.date ?? "9"));
 }
 

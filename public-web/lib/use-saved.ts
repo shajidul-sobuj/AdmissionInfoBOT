@@ -97,6 +97,8 @@ function removeDeadline(id: string) {
 
 /** Removes everything this site stored in the browser: plan, syllabus, theme, last visit. */
 function wipe() {
+  // The other stores drop what they hold in memory when storage is blocked.
+  window.dispatchEvent(new Event("ail:wipe"));
   memoryRaw = null;
   try {
     for (const key of Object.keys(window.localStorage)) {

@@ -37,7 +37,7 @@ describe("buildUnis", () => {
   );
 
   it("an open application carries its nearest deadline and link", () => {
-    expect(unis[0].open).toEqual({ end: "2027-01-05", applyUrl: "https://a.bd/" });
+    expect(unis[0].open).toMatchObject({ end: "2027-01-05", applyUrl: "https://a.bd/" });
     expect(unis[1].open).toBeNull();
   });
 
@@ -70,8 +70,8 @@ describe("rankResults", () => {
       [
         uni("গ"),
         uni("ক"),
-        uni("খ", { open: { end: "2027-01-09", applyUrl: null } }),
-        uni("ঘ", { open: { end: "2027-01-02", applyUrl: null }, rules: rules({ condition: "x" }) }),
+        uni("খ", { open: { end: "2027-01-09", applyUrl: null, ends: [] } }),
+        uni("ঘ", { open: { end: "2027-01-02", applyUrl: null, ends: [] }, rules: rules({ condition: "x" }) }),
         uni("no", { rules: rules({ total: 9 }) }),
         uni("none", { rules: null }),
       ],
@@ -240,14 +240,18 @@ describe("latestNotices", () => {
 });
 
 describe("admit cards", () => {
-  const season = (admitDate: string, examDay: string) => ({
+  const season = (admitDate: string, examDay: string, until: string | null = null) => ({
     institutions: [inst(1, "ku")], cycles: [{ ...cycle(1), admit_url: "https://admit.bd/" }], units: [], changes: [],
-    events: [ev(1, 1, "admit_card", admitDate), ev(2, 1, "exam", examDay)],
+    events: [{ ...ev(1, 1, "admit_card", admitDate), end_date: until }, ev(2, 1, "exam", examDay)],
   });
   it("are out once their day has come and the exam is still ahead", () => {
-    expect(buildUnis(season("2026-12-20", "2027-01-01"), today)[0].admit).toEqual({ url: "https://admit.bd/" });
+    expect(buildUnis(season("2026-12-20", "2027-01-01"), today)[0].admit).toEqual({ url: "https://admit.bd/", units: [null] });
     expect(buildUnis(season("2026-12-28", "2027-01-01"), today)[0].admit).toBeNull();
     expect(buildUnis(season("2026-12-01", "2026-12-20"), today)[0].admit).toBeNull();
+  });
+  it("are gone once their last day has passed", () => {
+    expect(buildUnis(season("2026-12-18", "2027-01-23", today), today)[0].admit).not.toBeNull();
+    expect(buildUnis(season("2026-12-10", "2027-01-23", "2026-12-20"), today)[0].admit).toBeNull();
   });
 });
 
@@ -256,4 +260,15 @@ it("saved universities come by their first own exam, those without a date last",
     uni(slug, { exams: date ? [{ id: 1, slug, name: slug, unitCode: null, unitName: null, date, endDate: null, time: null, url: null }] : [] });
   const cards = myUnis([u("a", null), u("b", "2027-02-01"), u("c", "2027-01-05"), u("d", "2027-01-01")], { ...DEFAULT_PLAN, saved: ["a", "b", "c"] });
   expect(cards.map((c) => [c.uni.slug, c.exams.length])).toEqual([["c", 1], ["b", 1], ["a", 0]]);
+});
+
+it("the card's deadline and admit card are those of the picked units", () => {
+  const u = uni("ku", {
+    open: { end: "2026-12-26", applyUrl: null, ends: [{ end: "2026-12-26", unitCode: "A" }, { end: "2027-01-05", unitCode: "B" }] },
+    admit: { url: "https://admit.bd/", units: ["A"] },
+  });
+  const card = (units: string[]) => myUnis([u], { ...DEFAULT_PLAN, saved: ["ku"], units: units.length ? { ku: units } : {} })[0];
+  expect(card(["B"])).toMatchObject({ end: "2027-01-05", admit: null });
+  expect(card(["A"])).toMatchObject({ end: "2026-12-26", admit: { url: "https://admit.bd/" } });
+  expect(card([])).toMatchObject({ end: "2026-12-26", admit: { url: "https://admit.bd/" } });
 });

@@ -17,9 +17,11 @@ function Pace({ unis, today, left }: { unis: Uni[]; today: string; left: number 
   if (!next)
     return (
       <p className="muted mt-3">
-        ভার্সিটি সেভ করলে এখানে দেখাবে পরীক্ষার আগে শেষ করতে দিনে কতটুকু পড়তে হবে।{" "}
+        {plan.saved.length > 0
+          ? "তোমার সেভ করা ভার্সিটির সামনের পরীক্ষার তারিখ এখনো জানা নেই। এলে এখানে দেখাবে দিনে কতটুকু পড়তে হবে।"
+          : "ভার্সিটি সেভ করলে এখানে দেখাবে পরীক্ষার আগে শেষ করতে দিনে কতটুকু পড়তে হবে।"}{" "}
         <Link href="/universities" className="link">
-          Choose universities
+          {plan.saved.length > 0 ? "Add more" : "Choose universities"}
         </Link>
       </p>
     );

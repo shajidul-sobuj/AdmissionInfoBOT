@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Mail, Send, TriangleAlert } from "lucide-react";
 import { downloadIcs } from "@/lib/calendar-file";
 import { examTitle, pickedUnits, myDates, myExams, myUnis, type Notices, type Uni } from "@/lib/catalog";
@@ -65,6 +65,11 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
   const unpicked = saved.some((u) => u.unitCodes.length > 1 && pickedUnits(u, plan).length === 0);
   const exams = myExams(unis, plan);
   const clashes = findClashes(exams.map((e) => ({ slug: e.slug, date: e.date, endDate: e.endDate, label: examTitle(e) })));
+
+  // The sections appear after the page loads, too late for a link such as /plan#routine to find them.
+  useEffect(() => {
+    if (ready && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [ready]);
 
   if (!ready) return <Loading />;
   return (
@@ -131,7 +136,7 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
         ) : (
           <div className="empty">
             <strong>রুটিন এখনো খালি</strong>
-            <p>ভার্সিটির তারায় চাপলে তার সব তারিখ এখানে সাজানো থাকবে।</p>
+            <p>ভার্সিটির তারায় চাপলে তার পরীক্ষা আর আবেদনের খবর এখানে সাজানো থাকবে।</p>
             <Link href="/universities" className="btn btn-primary mt-3">
               Choose universities
             </Link>

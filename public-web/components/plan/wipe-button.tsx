@@ -17,7 +17,7 @@ export function WipeButton() {
         <h2 id="wipe-h" className="text-lg font-semibold">
           সব মুছে ফেলবে?
         </h2>
-        <p className="my-3">জিপিএ, সেভ করা ভার্সিটি, ডেডলাইন, সিলেবাস আর থিম মুছে যাবে। আর ফেরত আনা যাবে না।</p>
+        <p className="my-3">জিপিএ, সেভ করা ভার্সিটি, ডেডলাইন, সিলেবাস, কাগজের টিক আর থিম মুছে যাবে। আর ফেরত আনা যাবে না।</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn" autoFocus onClick={() => dialog.current?.close()}>
             Cancel
