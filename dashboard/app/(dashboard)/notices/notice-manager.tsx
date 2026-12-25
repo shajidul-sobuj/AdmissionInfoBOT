@@ -39,6 +39,8 @@ export function NoticeManager({ notices, now }: { notices: NoticeRow[]; now: str
   const [message, setMessage] = useState<{ bad: boolean; text: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const time = new Date(now);
+  // While a form is open the list waits: another row would replace unsaved text, and the form would undo a toggle.
+  const locked = busy || editing !== null;
 
   const set =
     <K extends keyof NoticeForm>(key: K) =>
@@ -113,7 +115,6 @@ export function NoticeManager({ notices, now }: { notices: NoticeRow[]; now: str
 
   function remove(n: NoticeRow) {
     if (!window.confirm(`"${n.title}" মুছবেন? পরে আর ফেরত আনা যাবে না।`)) return;
-    if (editing === n.id) setEditing(null);
     void run(() => createClient().from("announcements").delete().eq("id", n.id), "মুছে ফেলা হয়েছে।");
   }
 
@@ -240,13 +241,13 @@ export function NoticeManager({ notices, now }: { notices: NoticeRow[]; now: str
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
-                  <button type="button" disabled={busy} onClick={() => toggle(n)} className={buttonClass} aria-label={`${n.active ? "বন্ধ করুন" : "চালু করুন"}: ${n.title}`}>
+                  <button type="button" disabled={locked} onClick={() => toggle(n)} className={buttonClass} aria-label={`${n.active ? "বন্ধ করুন" : "চালু করুন"}: ${n.title}`}>
                     {n.active ? "বন্ধ করুন" : "চালু করুন"}
                   </button>
-                  <button type="button" disabled={busy} onClick={() => open(n.id, noticeToForm(n))} className={iconButtonClass} aria-label={`এডিট: ${n.title}`}>
+                  <button type="button" disabled={locked} onClick={() => open(n.id, noticeToForm(n))} className={iconButtonClass} aria-label={`এডিট: ${n.title}`}>
                     <Pencil className="size-4" aria-hidden />
                   </button>
-                  <button type="button" disabled={busy} onClick={() => remove(n)} className={iconButtonClass} aria-label={`মুছুন: ${n.title}`}>
+                  <button type="button" disabled={locked} onClick={() => remove(n)} className={iconButtonClass} aria-label={`মুছুন: ${n.title}`}>
                     <Trash2 className="size-4" aria-hidden />
                   </button>
                 </div>

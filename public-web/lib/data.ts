@@ -338,8 +338,8 @@ export async function readApp(): Promise<AppState & { ok: boolean }> {
 /** The same for the page's own HTML. When it cannot be read, the site runs as normal without it. */
 export async function getApp(): Promise<AppState> {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
-
-  const { app, notices } = await readApp();
+  const { ok, app, notices } = await readApp();
+  // Read again soon after a failure, so a page made in an outage (without maintenance mode) does not stay.
+  cacheLife({ stale: 60, revalidate: ok ? 300 : 30, expire: 3600 });
   return { app, notices };
 }

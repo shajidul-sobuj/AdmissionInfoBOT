@@ -31,7 +31,7 @@ function Picture({ src }: { src: string }) {
 
 /** Notices and ads at the top of every page. The server draws them all; closed ones go at hydration. */
 function HeadingNotices() {
-  const notices = useNotices();
+  const { notices } = useNotices();
   const seen = useSeen();
   // The clock is read in the browser only, never while the server draws the page.
   const now = seen && new Date();
@@ -70,7 +70,7 @@ export function SiteBody({ children }: { children: React.ReactNode }) {
 
 /** At most one popup per visit to the site, a moment after the page is ready. */
 export function PopupNotice() {
-  const notices = useNotices();
+  const { notices, checked } = useNotices();
   const { maintenance } = useApp();
   const ref = useRef<HTMLDialogElement>(null);
   const [popup, setPopup] = useState<Notice | null>(null);
@@ -81,15 +81,16 @@ export function PopupNotice() {
   }, [seen]);
 
   useEffect(() => {
-    if (popup || maintenance) return;
-    const wait = setTimeout(() => {
+    if (popup || maintenance || !checked) return;
+    // Tries again while the student is typing or has another window of the site open.
+    const tick = setInterval(() => {
+      if (document.querySelector("dialog[open]") || document.activeElement?.matches("input, select, textarea")) return;
+      clearInterval(tick);
       const now = new Date();
-      const busy = document.querySelector("dialog[open]") || document.activeElement?.matches("input, select, textarea");
-      const next = busy ? null : nextPopup(notices, latest.current ?? {}, dhakaToday(now), now.getTime());
-      if (next) setPopup(next);
+      setPopup(nextPopup(notices, latest.current ?? {}, dhakaToday(now), now.getTime()));
     }, 1200);
-    return () => clearTimeout(wait);
-  }, [notices, popup, maintenance]);
+    return () => clearInterval(tick);
+  }, [notices, popup, maintenance, checked]);
 
   useEffect(() => {
     if (!popup || !ref.current || ref.current.open) return;

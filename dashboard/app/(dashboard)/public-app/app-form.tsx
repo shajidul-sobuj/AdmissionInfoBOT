@@ -11,8 +11,10 @@ const cardClass = "rounded-2xl border border-zinc-200 bg-white p-5 dark:border-z
 const headClass = "text-base font-semibold text-zinc-950 dark:text-zinc-50";
 const checkClass = "flex min-h-9 items-center gap-2 text-sm text-zinc-800 dark:text-zinc-200";
 
-export function AppForm({ initial }: { initial: AppConfig }) {
+export function AppForm({ initial, savedAt }: { initial: AppConfig; savedAt: string | null }) {
   const [form, setForm] = useState(initial);
+  const [version, setVersion] = useState(savedAt);
+  const [wasOff, setWasOff] = useState(initial.maintenance);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ bad: boolean; text: string } | null>(null);
 
@@ -30,12 +32,26 @@ export function AppForm({ initial }: { initial: AppConfig }) {
       setMessage({ bad: true, text: built.error });
       return;
     }
-    if (built.row.maintenance && !initial.maintenance && !window.confirm("পুরো পাবলিক অ্যাপ বন্ধ করে রক্ষণাবেক্ষণের বার্তা দেখাবেন?")) return;
+    if (built.row.maintenance && !wasOff && !window.confirm("পুরো পাবলিক অ্যাপ বন্ধ করে রক্ষণাবেক্ষণের বার্তা দেখাবেন?")) return;
     setBusy(true);
     try {
-      const { error } = await createClient().rpc("admin_set_setting", { p_key: "public_app", p_value: built.row });
-      setMessage(error ? { bad: true, text: appDbError(error) } : { bad: false, text: "সংরক্ষণ হয়েছে। অ্যাপে ১-২ মিনিটের মধ্যে আসবে।" });
-      if (!error) setForm(built.row);
+      const supabase = createClient();
+      const readVersion = () => supabase.from("settings").select("updated_at").eq("key", "public_app").maybeSingle();
+      // All settings are saved together, so an older tab would undo what was changed since.
+      const before = await readVersion();
+      if (!before.error && (before.data?.updated_at ?? null) !== version) {
+        setMessage({ bad: true, text: "এর মধ্যে অন্য কোথাও থেকে সেটিং বদলানো হয়েছে। পেজটা রিলোড করে আবার বদলান।" });
+        return;
+      }
+      const error = before.error ?? (await supabase.rpc("admin_set_setting", { p_key: "public_app", p_value: built.row })).error;
+      if (error) {
+        setMessage({ bad: true, text: appDbError(error) });
+        return;
+      }
+      setForm(built.row);
+      setWasOff(built.row.maintenance);
+      setMessage({ bad: false, text: "সংরক্ষণ হয়েছে। অ্যাপে ১-২ মিনিটের মধ্যে আসবে।" });
+      setVersion((await readVersion()).data?.updated_at ?? null);
     } catch {
       setMessage({ bad: true, text: "সার্ভারে পৌঁছানো গেল না। ইন্টারনেট দেখে আবার চেষ্টা করুন।" });
     } finally {

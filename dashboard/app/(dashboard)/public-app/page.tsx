@@ -6,7 +6,12 @@ import { AppForm } from "./app-form";
 
 async function Content() {
   const { supabase } = await requireAdmin();
-  const { data, error } = await supabase.from("settings").select("value").eq("key", "public_app").maybeSingle();
+  const [row, live] = await Promise.all([
+    supabase.from("settings").select("value,updated_at").eq("key", "public_app").maybeSingle(),
+    // What the public app reads; missing until migration 0007 has run.
+    supabase.rpc("public_app_config"),
+  ]);
+  const error = row.error ?? live.error;
   // Saving over settings that could not be read would wipe them, so no form then.
   if (error) {
     return (
@@ -15,7 +20,7 @@ async function Content() {
       </p>
     );
   }
-  return <AppForm initial={configToForm(data?.value)} />;
+  return <AppForm initial={configToForm(row.data?.value)} savedAt={row.data?.updated_at ?? null} />;
 }
 
 export default function PublicAppPage() {

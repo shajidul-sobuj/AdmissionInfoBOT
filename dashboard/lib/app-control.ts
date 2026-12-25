@@ -102,6 +102,7 @@ export function buildNotice(form: NoticeForm, now: Date) {
   if (image && !webUrl(image)?.startsWith("https://")) return fail("ছবির লিংক https:// দিয়ে শুরু হতে হবে।");
   const starts = form.starts_at ? fromInput(form.starts_at) : now;
   const ends = form.ends_at ? fromInput(form.ends_at) : null;
+  if ([starts, ends].some((d) => d && Number.isNaN(d.getTime()))) return fail("তারিখ বা সময় ঠিক নেই, সাল দেখে আবার দিন।");
   if (ends && ends <= starts) return fail("শেষ হওয়ার সময় শুরুর পরে হতে হবে।");
   return {
     ok: true as const,
@@ -202,6 +203,6 @@ export function buildConfig(form: AppConfig): Result<AppConfig> {
 
 /** The table or function is not there until migration 0007 has run. */
 export function appDbError(error: { code?: string; message: string }): string {
-  if (error.code === "PGRST205" || error.code === "42P01") return "ডেটাবেজে নোটিশের টেবিল এখনো নেই। আগে মাইগ্রেশন 0007 চালাতে হবে।";
+  if (["PGRST202", "PGRST205", "42P01"].includes(error.code ?? "")) return "ডেটাবেজ এখনো তৈরি নয়। আগে মাইগ্রেশন 0007 চালাতে হবে।";
   return `কাজটা হয়নি: ${error.message}`;
 }

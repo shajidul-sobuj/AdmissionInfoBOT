@@ -9,7 +9,6 @@ import { readApp } from "@/lib/data";
 export async function GET() {
   await connection();
   const { ok, ...state } = await readApp();
-  return ok
-    ? Response.json(state, { headers: { "cache-control": "public, max-age=0, s-maxage=60" } })
-    : new Response(null, { status: 503, headers: { "cache-control": "no-store" } });
+  // A failure is cached too, for a shorter time, so an outage does not send every visitor to the database.
+  return Response.json(ok ? state : null, { headers: { "cache-control": `public, max-age=0, s-maxage=${ok ? 60 : 15}` } });
 }

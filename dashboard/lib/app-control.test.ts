@@ -44,6 +44,8 @@ describe("buildNotice", () => {
     expect(error({ image_url: "http://x.com/a.png" })).toContain("ছবি");
     expect(error({ starts_at: "2026-12-26T09:00", ends_at: "2026-12-26T09:00" })).toContain("শেষ");
     expect(error({ ends_at: "2026-12-24T09:00", starts_at: "" })).toContain("শেষ");
+    expect(error({ starts_at: "20266-12-26T09:00" })).toContain("তারিখ");
+    expect(error({ ends_at: "20266-12-26T09:00" })).toContain("তারিখ");
   });
   it("a saved notice opens in the form as it was typed", () => {
     const r = { id: 1, ...row({ starts_at: "2026-12-26T09:00", link_url: "/compare" }), created_at: "" } as NoticeRow;

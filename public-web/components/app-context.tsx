@@ -1,17 +1,18 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Mail, Send } from "lucide-react";
+import { ExternalLink, Mail, Send } from "lucide-react";
 import { DEFAULT_APP, type App, type Notice } from "@/lib/app-config";
 
 type State = { app: App; notices: Notice[] };
 
-const Context = createContext<State>({ app: DEFAULT_APP, notices: [] });
+const Context = createContext<State & { checked: boolean }>({ app: DEFAULT_APP, notices: [], checked: false });
 const RECHECK_MS = 60_000;
 
 /** Starts with what the page was made with, then takes the current state, also after a return to the tab. */
 export function AppProvider({ initial, children }: { initial: State; children: ReactNode }) {
   const [state, setState] = useState(initial);
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
     let last = 0;
@@ -19,13 +20,16 @@ export function AppProvider({ initial, children }: { initial: State; children: R
       if (document.visibilityState === "hidden" || Date.now() - last < RECHECK_MS) return;
       last = Date.now();
       try {
-        const res = await fetch("/app-state");
+        const res = await fetch("/app-state", { signal: AbortSignal.timeout(6000) });
         if (!res.ok) return;
-        const next: State = await res.json();
+        const next: State | null = await res.json();
+        if (!next) return;
         // The same state keeps its identity, so nothing is drawn again.
         setState((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
       } catch {
         // Offline: keep what the page came with.
+      } finally {
+        setChecked(true);
       }
     }
     void check();
@@ -33,11 +37,12 @@ export function AppProvider({ initial, children }: { initial: State; children: R
     return () => document.removeEventListener("visibilitychange", check);
   }, []);
 
-  return <Context value={state}>{children}</Context>;
+  return <Context value={{ ...state, checked }}>{children}</Context>;
 }
 
 export const useApp = () => useContext(Context).app;
-export const useNotices = () => useContext(Context).notices;
+/** `checked` turns true once the current state was asked for, whether or not it came. */
+export const useNotices = () => useContext(Context);
 
 /** Shows its content unless the admin switched every one of these parts off. */
 export function IfOn({ part, fallback = null, children }: { part: string | string[]; fallback?: ReactNode; children: ReactNode }) {
@@ -50,6 +55,8 @@ export function ChannelLink({ className, label = "Telegram channel" }: { classNa
     <a href={useApp().channelUrl} target="_blank" rel="noopener noreferrer" className={className}>
       {className.includes("btn") && <Send aria-hidden="true" />}
       {label}
+      {className === "link link-row" && <ExternalLink size={15} aria-hidden="true" />}
+      <span className="sr-only">(opens in new tab)</span>
     </a>
   );
 }
