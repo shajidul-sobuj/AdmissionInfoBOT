@@ -15,7 +15,7 @@ export type ExamInput = {
  * units, or without picks everything except units they cannot sit. The countdown,
  * clashes, calendar file and share image all use this one set.
  */
-export function isMyExam(e: ExamInput, plan: PlanState, result: Result): boolean {
+export function isMyExam(e: Pick<ExamInput, "slug" | "unitCode">, plan: PlanState, result: Result): boolean {
   if (!plan.saved.includes(e.slug)) return false;
   if (e.unitCode === null) return true;
   const picked = plan.units[e.slug] ?? [];

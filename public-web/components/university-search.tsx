@@ -3,129 +3,134 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Search } from "lucide-react";
-import { bnDigits } from "@/lib/dates";
+import type { Uni } from "@/lib/catalog";
+import { bnDigits, formatDayBn } from "@/lib/dates";
+import { evaluateCycle, RESULT_LABELS } from "@/lib/eligibility";
 import { CATEGORY_LABELS } from "@/lib/labels";
+import { profileOf } from "@/lib/plan";
+import { matchUni } from "@/lib/search";
 import { useSaved } from "@/lib/use-saved";
-import { EmptyState } from "./empty-state";
+import { Bubble, Logo } from "./bits";
 import { SaveButton } from "./save-button";
 
-export type UniversityItem = {
-  slug: string;
-  name_bn: string;
-  name_en: string | null;
-  short: string | null;
-  category: string | null;
-  aliases: string[];
-  logo: string | null;
-  stage: { label: string; tone: "brand" | "danger" | "muted" };
-  applying: boolean;
-};
+const TONE = { brand: "pill-brand", danger: "pill-bad", muted: "pill-muted" } as const;
 
-const TONE = {
-  brand: "text-brand font-semibold",
-  danger: "text-danger font-semibold",
-  muted: "text-muted",
-} as const;
-
-function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`min-h-11 rounded-full border px-4 text-base ${
-        on ? "border-brand bg-brand font-semibold text-surface" : "border-rule bg-surface text-ink hover:border-brand"
-      }`}
-    >
+    <button type="button" aria-pressed={on} onClick={onClick} className={`chip ${on ? "active" : ""}`}>
       {children}
     </button>
   );
 }
 
-export function UniversitySearch({ items }: { items: UniversityItem[] }) {
+export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
-  const [onlySaved, setOnlySaved] = useState(false);
-  const [onlyApplying, setOnlyApplying] = useState(false);
+  const [only, setOnly] = useState({ mine: false, open: false, saved: false });
   const { plan, ready } = useSaved();
+  const profile = profileOf(plan);
+  const hasRules = unis.some((u) => u.rules);
 
-  const categories = [...new Set(items.map((i) => i.category).filter((c): c is string => !!c && c in CATEGORY_LABELS))].sort();
-  const needle = q.trim().toLowerCase();
-  const shown = items.filter(
-    (i) =>
-      (!needle ||
-        [i.name_bn, i.name_en, i.short, ...i.aliases].some((s) => s?.toLowerCase().includes(needle))) &&
-      (!cat || i.category === cat) &&
-      (!onlySaved || !ready || plan.saved.includes(i.slug)) &&
-      (!onlyApplying || i.applying),
-  );
+  const categories = [...new Set(unis.map((u) => u.category).filter((c): c is string => !!c && c in CATEGORY_LABELS))].sort();
+  const shown = unis
+    .map((u) => ({ u, result: profile ? evaluateCycle(u.rules, profile, u.secondTimeText).result : null }))
+    .filter(
+      ({ u, result }) =>
+        matchUni(q, u) &&
+        (!cat || u.category === cat) &&
+        (!only.open || u.open) &&
+        (!only.saved || plan.saved.includes(u.slug)) &&
+        (!only.mine || result === "yes" || result === "maybe"),
+    );
+  const flip = (k: keyof typeof only) => () => setOnly({ ...only, [k]: !only[k] });
 
   return (
-    <div>
-      <label className="relative block">
-        <span className="sr-only">ভার্সিটি খুঁজুন</span>
-        <Search size={20} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="নাম বা সংক্ষেপ লিখুন (যেমন খুবি, ku)"
-          className="min-h-11 w-full rounded-lg border border-rule bg-surface py-2 pl-10 pr-3 text-base"
-        />
+    <>
+      <label className="search mb-3">
+        <Search aria-hidden="true" />
+        <span className="sr-only">ভার্সিটি খোঁজো</span>
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="নাম বা সংক্ষেপ, যেমন খুবি বা KU" autoComplete="off" />
       </label>
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Toggle on={onlySaved} onClick={() => setOnlySaved(!onlySaved)}>শুধু সেভ করা</Toggle>
-        <Toggle on={onlyApplying} onClick={() => setOnlyApplying(!onlyApplying)}>আবেদন চলছে</Toggle>
-      </div>
-      {categories.length > 1 && (
-        <div role="group" aria-label="ক্যাটাগরি" className="mt-3 flex flex-wrap gap-2">
-          <Toggle on={cat === ""} onClick={() => setCat("")}>সব</Toggle>
-          {categories.map((c) => (
-            <Toggle key={c} on={cat === c} onClick={() => setCat(cat === c ? "" : c)}>
-              {CATEGORY_LABELS[c]}
-            </Toggle>
+      <div role="group" aria-label="ফিল্টার" className="mb-2 flex flex-wrap gap-2">
+        {hasRules &&
+          (ready && !profile ? (
+            <Link href="/#form" className="chip">
+              আমি যোগ্য (আগে জিপিএ দাও)
+            </Link>
+          ) : (
+            <Chip on={only.mine} onClick={flip("mine")}>
+              আমি যোগ্য
+            </Chip>
           ))}
-        </div>
-      )}
+        <Chip on={only.open} onClick={flip("open")}>
+          আবেদন চলছে
+        </Chip>
+        <Chip on={only.saved} onClick={flip("saved")}>
+          সেভ করা
+        </Chip>
+      </div>
+      <div role="group" aria-label="ধরন" className="flex flex-wrap gap-2">
+        <Chip on={cat === ""} onClick={() => setCat("")}>
+          সব ধরন
+        </Chip>
+        {categories.map((c) => (
+          <Chip key={c} on={cat === c} onClick={() => setCat(cat === c ? "" : c)}>
+            {CATEGORY_LABELS[c]}
+          </Chip>
+        ))}
+      </div>
 
-      <p className="mt-4 text-sm text-muted" aria-live="polite">
+      <p className="muted my-3" role="status">
         {bnDigits(shown.length)}টি ভার্সিটি
       </p>
 
       {shown.length === 0 ? (
-        <EmptyState
-          title="কিছু পাওয়া যায়নি"
-          body={
-            onlySaved && ready && plan.saved.length === 0
-              ? "আপনি এখনো কোনো ভার্সিটি সেভ করেননি। তালিকায় নামের পাশের তারা চাপুন।"
-              : "অন্য নামে খুঁজুন বা ফিল্টার সরান। না পেলে চ্যানেলে জানতে পারেন।"
-          }
-        />
+        <p className="empty">
+          {only.saved && plan.saved.length === 0
+            ? "এখনো কিছু সেভ করা নেই। কার্ডের তারায় চাপলে এখানে জমা হবে।"
+            : "কিছু পাওয়া যায়নি। অন্য বানানে লেখো বা ফিল্টার তুলে দাও।"}
+        </p>
       ) : (
-        <ul>
-          {shown.map((i) => (
-            <li key={i.slug} className="flex items-center gap-1 border-b border-rule">
-              <Link href={`/u/${i.slug}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2">
-                {i.logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={i.logo} alt="" width={40} height={40} className="size-10 shrink-0 rounded object-contain" />
-                ) : (
-                  <span aria-hidden="true" className="size-10 shrink-0 rounded border border-rule" />
+        <ul className="uni-grid">
+          {shown.map(({ u, result }) => {
+            const next = u.dates.find((d) => d.date >= today);
+            return (
+              <li key={u.slug} className="uni-card">
+                <div className="uni-card-top">
+                  <Logo src={u.logo} name={u.short ?? u.name} />
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/u/${u.slug}`} className="uni-card-name uni-card-link">
+                      {u.name}
+                    </Link>
+                    {u.short && <p className="uni-card-short">{u.short}</p>}
+                  </div>
+                  <SaveButton slug={u.slug} name={u.short ?? u.name} />
+                </div>
+                <div className="uni-card-foot">
+                  <span className={`pill plain ${TONE[u.stage.tone]}`}>{u.stage.label}</span>
+                  {result && result !== "unknown" && (
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold">
+                      <Bubble result={result} small label={false} />
+                      {RESULT_LABELS[result]}
+                    </span>
+                  )}
+                </div>
+                {next && (
+                  <p className="uni-next">
+                    <span>
+                      {next.label}
+                      {next.unit && ` (${next.unit})`}
+                    </span>
+                    <b>
+                      {formatDayBn(next.date).day} {formatDayBn(next.date).month}
+                    </b>
+                  </p>
                 )}
-                <span className="min-w-0">
-                  <span className="block font-semibold">
-                    {i.name_bn}
-                    {i.short && <span className="font-normal text-muted"> ({i.short})</span>}
-                  </span>
-                  <span className={`block text-sm ${TONE[i.stage.tone]}`}>{i.stage.label}</span>
-                </span>
-              </Link>
-              <SaveButton slug={i.slug} name={i.short ?? i.name_bn} />
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
-    </div>
+    </>
   );
 }

@@ -2,14 +2,14 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ভর্তি তথ্য লাগবে",
-    short_name: "ভর্তি তথ্য",
+    name: "Admission Info Lagbe?",
+    short_name: "AIL",
     description: "বাংলাদেশের বিশ্ববিদ্যালয় ভর্তির যাচাইকৃত তারিখ, টাইমলাইন ও আপডেট।",
     lang: "bn",
     start_url: "/",
     display: "standalone",
-    theme_color: "#0B6B4F",
-    background_color: "#F6F8F5",
+    theme_color: "#0d3b61",
+    background_color: "#f6f4ee",
     icons: [
       { src: "/icon.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icon.png", sizes: "512x512", type: "image/png", purpose: "maskable" },

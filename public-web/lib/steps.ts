@@ -1,0 +1,53 @@
+import { selectApplying } from "./home";
+import { safeExternalUrl, type SourceLink, type TimelineRow } from "./timeline";
+import type { PublicCycle } from "./types";
+
+export type Step = {
+  key: "start" | "deadline" | "admit" | "exam" | "result";
+  label: string;
+  dates: string[];
+  state: "done" | "now" | "next" | "missing";
+  link: string | null;
+  source: SourceLink | null;
+};
+
+const TYPES: Record<Step["key"], string[]> = {
+  start: ["application_start", "registration"],
+  deadline: ["application_deadline"],
+  admit: ["admit_card", "seat_plan"],
+  exam: ["exam"],
+  result: ["result", "merit_list", "waiting_list"],
+};
+
+/** The five steps of one admission, always in order; `rows` are this university's, past ones included. */
+export function buildSteps(rows: TimelineRow[], cycle: PublicCycle, today: string): Step[] {
+  const applying = selectApplying(rows, today).length > 0;
+  const step = (key: Step["key"], label: string, url: string | null): Step => {
+    const own = rows.filter((r) => TYPES[key].includes(r.event.event_type));
+    let dates = own.map((r) => r.event.date!);
+    // Some notices give the application as one range: its end is the deadline.
+    if (key === "deadline" && own.length === 0) {
+      dates = rows
+        .filter((r) => TYPES.start.includes(r.event.event_type) && r.event.end_date)
+        .map((r) => r.event.end_date!);
+    }
+    dates = [...new Set(dates)].sort();
+
+    let state: Step["state"] = "next";
+    if (dates.length === 0) state = "missing";
+    else if (key === "start") state = dates[0] <= today ? "done" : "next";
+    else if (key === "deadline" && applying) state = "now";
+    else if (dates.includes(today)) state = "now";
+    else if (dates[dates.length - 1] < today) state = "done";
+    // A link that leads nowhere yet (or no longer) only misleads.
+    const live = key === "deadline" ? state === "now" : state === "now" || state === "done";
+    return { key, label, dates, state, link: live ? safeExternalUrl(url) : null, source: own[0]?.source ?? null };
+  };
+  return [
+    step("start", "আবেদন শুরু", null),
+    step("deadline", "আবেদনের শেষ দিন", cycle.apply_url),
+    step("admit", "প্রবেশপত্র", cycle.admit_url),
+    step("exam", "ভর্তি পরীক্ষা", null),
+    step("result", "ফলাফল", cycle.result_url),
+  ];
+}

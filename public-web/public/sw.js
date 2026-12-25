@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION to invalidate old caches on the next activate.
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `pages-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 const KEEP = [PAGES, ASSETS];
@@ -66,7 +66,7 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirst(event));
-  } else if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/logos/")) {
+  } else if (url.pathname.startsWith("/_next/static/") || /^\/(logos|brand)\//.test(url.pathname)) {
     event.respondWith(cacheFirst(event));
   }
 });

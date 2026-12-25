@@ -11,6 +11,7 @@ export function Field({
   submitted,
   hint,
   placeholder,
+  type = "text",
   inputMode = "decimal",
 }: {
   label: string;
@@ -20,36 +21,35 @@ export function Field({
   submitted: boolean;
   hint?: string;
   placeholder?: string;
-  inputMode?: "decimal" | "numeric" | "text";
+  type?: "text" | "date" | "url";
+  inputMode?: "decimal" | "numeric" | "text" | "url";
 }) {
   const id = useId();
   const [touched, setTouched] = useState(false);
-  const show = (touched || submitted) && error !== null;
+  const show = ((touched && value !== "") || submitted) && error !== null;
   const describedBy = [show ? `${id}-err` : null, hint ? `${id}-hint` : null].filter(Boolean).join(" ");
   return (
-    <div>
-      <label htmlFor={id} className="text-sm text-muted">
-        {label}
-      </label>
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
       <input
         id={id}
-        type="text"
-        inputMode={inputMode}
+        type={type}
+        inputMode={type === "date" ? undefined : inputMode}
         value={value}
         placeholder={placeholder}
+        autoComplete="off"
         aria-invalid={show}
         aria-describedby={describedBy || undefined}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => setTouched(true)}
-        className="mt-1 block min-h-11 w-full rounded border border-rule bg-surface px-3 text-base"
       />
       {hint && (
-        <p id={`${id}-hint`} className="text-sm text-muted">
+        <p id={`${id}-hint`} className="muted small">
           {hint}
         </p>
       )}
       {show && (
-        <p id={`${id}-err`} className="text-sm text-danger">
+        <p id={`${id}-err`} className="field-error">
           {error}
         </p>
       )}

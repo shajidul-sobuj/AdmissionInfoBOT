@@ -1,44 +1,137 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
-import { Noto_Sans_Bengali, Tiro_Bangla } from "next/font/google";
-import { Nav } from "@/components/nav";
+import { Anek_Bangla, Hind_Siliguri } from "next/font/google";
+import { CHANNEL_URL } from "@/components/empty-state";
+import { ActiveNavLinks, NavLinks } from "@/components/nav";
+import { SearchDialog } from "@/components/search-dialog";
 import { SwRegister } from "@/components/sw-register";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { getSeason } from "@/lib/data";
+import { logoFor } from "@/lib/logos";
 import { siteUrl } from "@/lib/site";
+import { noScriptCss, themeScript } from "@/lib/theme";
 import "./globals.css";
 
-const bengali = Noto_Sans_Bengali({
-  variable: "--font-bn",
+const anek = Anek_Bangla({
+  variable: "--font-anek",
   subsets: ["bengali", "latin"],
-  weight: ["400", "600", "700"],
+  weight: ["600", "700"],
   display: "swap",
 });
 
-const tiro = Tiro_Bangla({
-  variable: "--font-tiro",
+const hind = Hind_Siliguri({
+  variable: "--font-hind",
   subsets: ["bengali", "latin"],
-  weight: "400",
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: "ভর্তি তথ্য লাগবে",
+  title: { default: "Admission Info Lagbe?", template: "%s | Admission Info Lagbe?" },
   description:
-    "বাংলাদেশের বিশ্ববিদ্যালয় ভর্তির যাচাইকৃত তারিখ, টাইমলাইন ও আপডেট এক জায়গায়।",
+    "জিপিএ দিয়ে দেখো কোন কোন বিশ্ববিদ্যালয়ে আবেদন করতে পারবে। ভর্তির যাচাই করা তারিখ, ফি আর নিয়ম এক জায়গায়।",
 };
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f4ee" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1322" },
+  ],
+};
+
+function Brand() {
+  return (
+    <Link href="/" className="brand">
+      <span className="brand-mark">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/logo.jpg" alt="" width={44} height={44} />
+      </span>
+      <span className="brand-name">
+        Admission Info Lagbe?
+      </span>
+    </Link>
+  );
+}
+
+async function Search() {
+  const season = await getSeason();
+  const items = season.ok
+    ? season.data.institutions.map((i) => ({
+        slug: i.slug,
+        name: i.name_bn,
+        nameEn: i.name_en,
+        short: i.short,
+        aliases: i.aliases,
+        logo: logoFor(i),
+      }))
+    : [];
+  return <SearchDialog items={items} />;
+}
+
+const MORE = [
+  { href: "/compare", label: "তুলনা" },
+  { href: "/circulars", label: "সার্কুলার" },
+  { href: "/tools", label: "টুলস" },
+  { href: "/about", label: "আমাদের কথা" },
+];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="bn" className={`${bengali.variable} ${tiro.variable} antialiased`}>
-      <body className="min-h-screen pb-20 md:pb-0">
-        <Suspense
-          fallback={<div aria-hidden="true" className="hidden h-[45px] border-b border-rule bg-surface md:block" />}
-        >
-          <Nav />
-        </Suspense>
-        <div className="mx-auto w-full max-w-[680px] px-4 py-6 md:ml-0 md:mr-auto md:px-6">
-          {children}
+    <html lang="bn" className={`${anek.variable} ${hind.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <noscript>
+          <style dangerouslySetInnerHTML={{ __html: noScriptCss }} />
+        </noscript>
+      </head>
+      <body>
+        <a href="#main" className="skip-link">
+          মূল লেখায় যাও
+        </a>
+        <div className="shell">
+          <div className="sidebar">
+            <Brand />
+            <nav aria-label="প্রধান মেনু" className="side-nav">
+              <Suspense fallback={<NavLinks variant="side" />}>
+                <ActiveNavLinks variant="side" />
+              </Suspense>
+            </nav>
+          </div>
+          <div className="main-col">
+            <header className="appbar">
+              <Brand />
+              <div className="appbar-actions">
+                <Suspense fallback={<span className="icon-btn" aria-hidden="true" />}>
+                  <Search />
+                </Suspense>
+                <ThemeToggle />
+              </div>
+            </header>
+            <main id="main" tabIndex={-1} className="page">
+              {children}
+            </main>
+            <footer className="site-foot">
+              <nav aria-label="আরও পেজ" className="flex flex-wrap gap-x-5">
+                {MORE.map((m) => (
+                  <Link key={m.href} href={m.href} className="link-row">
+                    {m.label}
+                  </Link>
+                ))}
+                <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="link-row">
+                  টেলিগ্রাম চ্যানেল
+                </a>
+              </nav>
+              <p>আবেদনের আগে অফিসিয়াল বিজ্ঞপ্তি মিলিয়ে নাও।</p>
+            </footer>
+          </div>
         </div>
+        <nav aria-label="নিচের মেনু" className="dock">
+          <Suspense fallback={<NavLinks variant="dock" />}>
+            <ActiveNavLinks variant="dock" />
+          </Suspense>
+        </nav>
         <SwRegister />
       </body>
     </html>

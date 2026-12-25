@@ -22,20 +22,20 @@ const row = (
 describe("stageOf", () => {
   it("running application shows its end date", () => {
     expect(stageOf([row(1, "application_start", "2026-12-20", "2027-01-10")], today)).toEqual({
-      label: "আবেদন চলছে · শেষ ১০ জানু",
+      label: "আবেদন চলছে, শেষ ১০ জানু",
       tone: "brand",
     });
   });
   it("last day of an application is danger", () => {
     expect(stageOf([row(1, "application_start", "2026-12-20", today)], today)).toEqual({
-      label: "আবেদন চলছে · শেষ ২৪ ডিসে",
+      label: "আবেদন চলছে, শেষ ২৪ ডিসে",
       tone: "danger",
     });
   });
   it("a deadline after a past start counts as running, danger when today", () => {
     const rows = [row(1, "application_start", "2026-12-01"), row(2, "application_deadline", today)];
     expect(stageOf(rows, today).tone).toBe("danger");
-    expect(stageOf(rows, today).label).toBe("আবেদন চলছে · শেষ ২৪ ডিসে");
+    expect(stageOf(rows, today).label).toBe("আবেদন চলছে, শেষ ২৪ ডিসে");
   });
   it("upcoming exam in 18 days", () => {
     expect(stageOf([row(1, "exam", "2027-01-11")], today)).toEqual({

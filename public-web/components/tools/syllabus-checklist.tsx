@@ -11,11 +11,11 @@ export function SyllabusChecklist() {
   const done = items.filter((i) => i.done).length;
 
   return (
-    <section className="rounded-lg border border-rule bg-surface p-4" aria-labelledby="syllabus-h">
-      <h2 id="syllabus-h" className="text-lg font-bold">
+    <section id="syllabus" className="card card-pad" aria-labelledby="syllabus-h">
+      <h2 id="syllabus-h" className="text-lg font-semibold">
         সিলেবাস চেকলিস্ট
       </h2>
-      <p className="text-sm text-muted">যা পড়া শেষ হলো টিক দাও। শুধু এই ব্রাউজারে থাকে।</p>
+      <p className="muted">যা পড়া শেষ হলো টিক দাও। শুধু এই ব্রাউজারে থাকে।</p>
       <form
         className="mt-3 flex gap-2"
         onSubmit={(e) => {
@@ -32,15 +32,15 @@ export function SyllabusChecklist() {
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="যেমন পদার্থবিজ্ঞান – ভেক্টর"
-          className="min-h-11 min-w-0 flex-1 rounded border border-rule bg-surface px-3 text-base"
+          placeholder="যেমন পদার্থবিজ্ঞান, ভেক্টর"
+          className="input min-w-0 flex-1"
         />
         <button
           type="submit"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-4 font-semibold text-surface"
+          className="btn btn-primary"
         >
           <Plus size={20} aria-hidden="true" />
-          যোগ
+          যোগ করো
         </button>
       </form>
       {!ready ? (
@@ -60,14 +60,14 @@ export function SyllabusChecklist() {
                     type="checkbox"
                     checked={i.done}
                     onChange={() => toggle(i.id)}
-                    className="size-5 shrink-0 accent-[var(--green)]"
+                    className="check"
                   />
                   <span className={`break-words ${i.done ? "text-muted line-through" : ""}`}>{i.text}</span>
                 </label>
                 <button
                   type="button"
                   onClick={() => remove(i.id)}
-                  aria-label={`মুছুন: ${i.text}`}
+                  aria-label={`${i.text} মুছে ফেলো`}
                   className="inline-flex size-11 shrink-0 items-center justify-center text-muted hover:text-danger"
                 >
                   <Trash2 size={20} aria-hidden="true" />

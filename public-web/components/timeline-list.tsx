@@ -1,115 +1,86 @@
-import { ExternalLink } from "lucide-react";
-import { bnDigits, daysUntil, formatDayBn, STATUS_LABELS, type EventStatus } from "@/lib/dates";
+import Link from "next/link";
+import { bnDigits, daysUntil, formatDayBn, formatTimeBn, STATUS_LABELS, type EventStatus } from "@/lib/dates";
 import { eventLabel } from "@/lib/labels";
+import { logoFor } from "@/lib/logos";
 import type { MonthGroup, TimelineRow } from "@/lib/timeline";
-import { PastToggle } from "./past-toggle";
+import { Ext, Logo, Stub } from "./bits";
 import { SaveButton } from "./save-button";
 
-const CHIP: Record<EventStatus, string> = {
-  today: "bg-danger text-surface font-semibold",
-  last_day: "bg-danger text-surface font-semibold",
-  running: "border border-brand text-brand font-semibold",
-  upcoming: "border border-rule text-muted",
-  past: "border border-rule text-muted",
+const PILL: Record<EventStatus, string> = {
+  today: "pill-bad",
+  last_day: "pill-bad",
+  running: "pill-brand",
+  upcoming: "pill-muted",
+  past: "pill-muted",
 };
 
-function prevLabel(previous: NonNullable<TimelineRow["previousDate"]>) {
-  return previous.iso
-    ? `${formatDayBn(previous.iso).day} ${formatDayBn(previous.iso).month}`
-    : previous.text;
-}
+const shortDay = (iso: string) => `${formatDayBn(iso).day} ${formatDayBn(iso).month}`;
 
-function PrevDate({ previous }: { previous: NonNullable<TimelineRow["previousDate"]> }) {
-  const label = prevLabel(previous);
-  return (
-    <>
-      <span className="sr-only">আগের তারিখ</span>
-      <del className="block text-sm text-muted">{label}</del>
-    </>
-  );
-}
-
-export function TimelineRowItem({ row, today, showDays }: { row: TimelineRow; today?: string; showDays?: boolean }) {
+/** One date as a ticket. `own`: on the university's own page, so its name, logo and star are left out. */
+export function TimelineRowItem({ row, today, own }: { row: TimelineRow; today: string; own?: boolean }) {
   const { event, inst, unit, status, source, previousDate } = row;
-  const d = formatDayBn(event.date!);
-  const end = event.end_date && event.end_date !== event.date ? formatDayBn(event.end_date) : null;
-  const left =
-    showDays && today && (status === "running" || status === "last_day" || event.event_type === "application_deadline")
-      ? daysUntil(event.end_date ?? event.date!, today)
-      : null;
-  const meta: React.ReactNode[] = [];
-  if (unit) meta.push(unit.name_bn);
-  if (end) meta.push(`${end.day} ${end.month} পর্যন্ত`);
-  if (event.time_text) meta.push(event.time_text);
-  if (left !== null) meta.push(left === 0 ? "আজই শেষ" : `আর ${bnDigits(left)} দিন বাকি`);
-  if (previousDate?.field === "end_date") {
-    meta.push(`আগে শেষ ছিল ${prevLabel(previousDate)}`);
-  }
-  if (source?.href) {
-    meta.push(
-      <a
-        key="src"
-        href={source.href}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex min-h-11 items-center gap-1 text-brand underline underline-offset-2"
-      >
-        {source.label}
-        <ExternalLink size={14} aria-hidden="true" />
-      </a>,
-    );
-  } else if (source) {
-    meta.push(source.label);
-  }
+  const name = inst.short ?? inst.name_bn;
+  const end = event.end_date && event.end_date !== event.date ? event.end_date : null;
+  const left = daysUntil(end && event.date! <= today ? end : event.date!, today);
+  const before = previousDate && (previousDate.iso ? shortDay(previousDate.iso) : previousDate.text);
   return (
-    <li data-slug={inst.slug} className="grid grid-cols-[4.5rem_1fr] gap-x-3 border-b border-rule py-4">
-      <div className="leading-tight">
-        {previousDate?.field === "date" && <PrevDate previous={previousDate} />}
-        <div className="font-date text-5xl leading-none">{d.day}</div>
-        <div className="mt-1 text-sm text-muted">{d.month}<br />{d.weekday}</div>
-      </div>
-      <div className="min-w-0">
-        <div className="flex items-start justify-between gap-2">
-          <p className="min-w-0 font-semibold">
-            {inst.short ?? inst.name_bn} · {eventLabel(event.event_type)}
-          </p>
-          <div className="flex shrink-0 items-center gap-1">
-            <span className={`rounded-full px-3 py-0.5 text-sm ${CHIP[status]}`}>
-              {STATUS_LABELS[status]}
-            </span>
-            <SaveButton slug={inst.slug} name={inst.short ?? inst.name_bn} />
+    <li data-slug={inst.slug} className={`ticket ${status === "past" ? "past" : ""}`}>
+      <Stub iso={event.date!}>
+        {previousDate?.field === "date" && (
+          <>
+            <span className="sr-only">আগের তারিখ</span>
+            <s className="small muted">{before}</s>
+          </>
+        )}
+      </Stub>
+      <div className="ticket-body">
+        <div className="ticket-top">
+          {!own && <Logo src={logoFor(inst)} name={name} size="sm" />}
+          <div className="min-w-0 flex-1">
+            {own ? (
+              <p className="ticket-name">{eventLabel(event.event_type)}</p>
+            ) : (
+              <>
+                <Link href={`/u/${inst.slug}`} className="ticket-name hover:underline">
+                  {name}
+                </Link>
+                <p>{eventLabel(event.event_type)}</p>
+              </>
+            )}
           </div>
+          {!own && <SaveButton slug={inst.slug} name={name} />}
         </div>
-        <p className="text-sm text-muted">
-          {meta.map((m, i) => (
-            <span key={i}>{i > 0 && " · "}{m}</span>
-          ))}
-        </p>
+        <div className="ticket-meta">
+          {unit && <span>{unit.name_bn}</span>}
+          {end && <span>{shortDay(end)} পর্যন্ত</span>}
+          {event.time_text && <span>{formatTimeBn(event.time_text)}</span>}
+          {previousDate?.field === "end_date" && <span>আগে শেষ ছিল {before}</span>}
+        </div>
+        <div className="ticket-meta">
+          <span className={`pill plain ${PILL[status]}`}>
+            {status === "upcoming" ? `${bnDigits(left)} দিন পরে` : STATUS_LABELS[status]}
+          </span>
+          {status === "running" && <span>আর {bnDigits(left)} দিন</span>}
+          {source?.href ? <Ext href={source.href}>{source.label}</Ext> : source && <span>{source.label}</span>}
+        </div>
       </div>
     </li>
   );
 }
 
 function Groups({ groups, today }: { groups: MonthGroup[]; today: string }) {
-  return (
-    <>
-      {groups.map((g) => (
-        <section key={g.key} aria-labelledby={`m-${g.key}`}>
-          <h2
-            id={`m-${g.key}`}
-            className="sticky top-0 border-b border-rule bg-paper py-2 text-lg font-semibold"
-          >
-            {g.label}
-          </h2>
-          <ul>
-            {g.rows.map((r) => (
-              <TimelineRowItem key={r.event.id} row={r} today={today} />
-            ))}
-          </ul>
-        </section>
-      ))}
-    </>
-  );
+  return groups.map((g) => (
+    <section key={g.key} aria-labelledby={`m-${g.key}`} className="section">
+      <h2 id={`m-${g.key}`} className="mb-3 text-lg font-semibold">
+        {g.label}
+      </h2>
+      <ul className="tickets">
+        {g.rows.map((r) => (
+          <TimelineRowItem key={r.event.id} row={r} today={today} />
+        ))}
+      </ul>
+    </section>
+  ));
 }
 
 export function TimelineList({
@@ -125,13 +96,18 @@ export function TimelineList({
 }) {
   const pastCount = past.reduce((n, g) => n + g.rows.length, 0);
   return (
-    <div>
+    <>
       {pastCount > 0 && (
-        <PastToggle count={pastCount}>
-          <Groups groups={past} today={today} />
-        </PastToggle>
+        <details className="fold card">
+          <summary>
+            আগের তারিখ দেখো<span data-count> ({bnDigits(pastCount)})</span>
+          </summary>
+          <div className="px-3 pb-3">
+            <Groups groups={past} today={today} />
+          </div>
+        </details>
       )}
       {upcoming.length > 0 ? <Groups groups={upcoming} today={today} /> : emptyUpcoming}
-    </div>
+    </>
   );
 }

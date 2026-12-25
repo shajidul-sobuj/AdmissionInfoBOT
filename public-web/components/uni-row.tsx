@@ -1,0 +1,30 @@
+import Link from "next/link";
+import { daysLeft, type Uni } from "@/lib/catalog";
+import type { Result } from "@/lib/eligibility";
+import { Bubble, Ext, Logo } from "./bits";
+
+/** Bubble, logo, name and note, and what to do now on the right. */
+export function UniRow({ uni, result, note, today }: { uni: Uni; result?: Result; note: string; today: string }) {
+  return (
+    <li className={`uni-row ${result ? "" : "plain"}`}>
+      {result && <Bubble result={result} />}
+      <Logo src={uni.logo} name={uni.short ?? uni.name} />
+      <div className="min-w-0">
+        <Link href={`/u/${uni.slug}`} className="list-title hover:underline">
+          {uni.name}
+        </Link>
+        <p className="list-sub">{note}</p>
+      </div>
+      <div className="side">
+        {uni.open ? (
+          <>
+            <p className={uni.open.end <= today ? "text-danger" : ""}>{daysLeft(uni.open.end, today)}</p>
+            {uni.open.applyUrl && <Ext href={uni.open.applyUrl}>আবেদন করো</Ext>}
+          </>
+        ) : (
+          <p className="list-sub">আবেদন এখন চলছে না</p>
+        )}
+      </div>
+    </li>
+  );
+}

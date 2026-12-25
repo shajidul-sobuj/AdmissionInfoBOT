@@ -90,20 +90,16 @@ export function FocusTimer() {
     }
   }
 
-  const btnBase = "inline-flex min-h-11 items-center gap-2 rounded-full border px-5 font-semibold";
-  const btn = `${btnBase} border-rule bg-surface hover:border-brand`;
-  const btnPrimary = `${btnBase} border-brand bg-brand text-surface`;
-
   return (
-    <section className="rounded-lg border border-rule bg-surface p-4" aria-labelledby="timer-h">
-      <h2 id="timer-h" className="text-lg font-bold">
+    <section id="timer" className="card card-pad" aria-labelledby="timer-h">
+      <h2 id="timer-h" className="text-lg font-semibold">
         ফোকাস টাইমার
       </h2>
-      <p className="text-sm text-muted">২৫ মিনিট পড়া, ৫ মিনিট বিরতি।</p>
+      <p className="muted">২৫ মিনিট পড়া, ৫ মিনিট বিরতি।</p>
       <p className="mt-3 text-sm text-muted" aria-hidden="true">
         {PHASE_LABEL[phase]}
       </p>
-      <p className="text-5xl font-bold leading-tight" aria-label={`বাকি ${fmt(secs)}`}>
+      <p className="num text-5xl font-bold leading-tight" aria-label={`বাকি ${fmt(secs)}`}>
         {fmt(secs)}
       </p>
       {/* Announced only when the phase changes, not every second. */}
@@ -112,21 +108,21 @@ export function FocusTimer() {
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {running ? (
-          <button type="button" onClick={pause} className={btn}>
+          <button type="button" onClick={pause} className="btn">
             <Pause size={20} aria-hidden="true" />
-            থামান
+            থামাও
           </button>
         ) : (
-          <button type="button" onClick={start} className={btnPrimary}>
+          <button type="button" onClick={start} className="btn btn-primary">
             <Play size={20} aria-hidden="true" />
-            শুরু
+            শুরু করো
           </button>
         )}
-        <button type="button" onClick={reset} className={btn}>
+        <button type="button" onClick={reset} className="btn">
           <RotateCcw size={20} aria-hidden="true" />
           রিসেট
         </button>
-        <button type="button" onClick={toggleSound} aria-pressed={sound} className={btn}>
+        <button type="button" onClick={toggleSound} aria-pressed={sound} className="btn">
           {sound ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
           {sound ? "শব্দ চালু" : "শব্দ বন্ধ"}
         </button>

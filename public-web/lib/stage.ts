@@ -16,7 +16,7 @@ export function stageOf(rows: TimelineRow[], today: string): Stage {
     const r = applying.reduce((a, b) => (end(b) < end(a) ? b : a));
     const d = formatDayBn(end(r));
     return {
-      label: `আবেদন চলছে · শেষ ${d.day} ${d.month}`,
+      label: `আবেদন চলছে, শেষ ${d.day} ${d.month}`,
       tone: end(r) === today ? "danger" : "brand",
     };
   }

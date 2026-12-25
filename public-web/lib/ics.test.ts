@@ -65,3 +65,14 @@ describe("buildIcs", () => {
     expect(long.replace(/\r\n /g, "")).toContain("SUMMARY:" + "ভর্তি ".repeat(40).trim());
   });
 });
+
+it("an event with a known start is timed in UTC and reminds a day and two hours before", () => {
+  const out = buildIcs(
+    [{ uid: "a", date: "2026-12-26", endDate: null, title: "x", url: null, startMs: Date.parse("2026-12-26T11:00:00+06:00") }],
+    new Date("2026-12-25T00:00:00Z"),
+  );
+  expect(out).toContain("DTSTART:20261226T050000Z\r\n");
+  expect(out).not.toContain("DTEND");
+  expect(out).toContain("TRIGGER:-P1D");
+  expect(out).toContain("TRIGGER:-PT2H");
+});
