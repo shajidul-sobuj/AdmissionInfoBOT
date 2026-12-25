@@ -235,7 +235,7 @@ export async function getInstitution(
 
 export async function getUpdates(): Promise<
   Loaded<{
-    documents: PublicDocument[];
+    documents: Circular[];
     changes: PublicChange[];
     posts: PublicPost[];
   }>
@@ -247,10 +247,10 @@ export async function getUpdates(): Promise<
     const db = getSupabase();
     const [d, ch, p] = await Promise.all([
       settle(
-        as<PublicDocument[]>(
+        as<Circular[]>(
           db
             .from("documents")
-            .select(DOC_COLS)
+            .select(`${DOC_COLS},institution_id`)
             .order("published_at", { ascending: false, nullsFirst: false })
             .order("id", { ascending: false })
             .limit(50),

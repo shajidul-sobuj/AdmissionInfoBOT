@@ -1,27 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { countdownExams, dateNote, myDates, myExams, noteFor, rankResults, type Ranked, type Uni } from "@/lib/catalog";
+import { useEffect, useState } from "react";
+import { countdownExams, myDates, myExams, myUnis, noteFor, rankResults, type Notices, type Ranked, type Uni } from "@/lib/catalog";
 import { bnDigits } from "@/lib/dates";
-import { RESULT_LABELS, type Profile, type Result } from "@/lib/eligibility";
+import { type Profile } from "@/lib/eligibility";
 import { GROUPS, profileOf } from "@/lib/plan";
+import { answer } from "@/lib/fresh";
 import { useSaved } from "@/lib/use-saved";
 import { Bubble, Section, Ticket } from "../bits";
 import { ExamCountdown } from "../exam-countdown";
-import { gpaText, ProfileForm } from "../profile-form";
+import { gpaText } from "../profile-form";
+import { Hero } from "./hero";
 import { Starter } from "./starter";
+import { MyUniCard } from "../my-uni";
 import { UniRow } from "../uni-row";
 
 const VIEWS = [
   { key: "all", label: "সব" },
+  { key: "yes", label: "যোগ্য" },
+  { key: "maybe", label: "শর্ত আছে" },
   { key: "open", label: "আবেদন চলছে" },
-  { key: "yes", label: "নিশ্চিত যোগ্য" },
 ] as const;
 
-const inView = (r: Ranked, view: string) => (view === "open" ? !!r.uni.open : view === "yes" ? r.result === "yes" : true);
-
-const LEGEND: Result[] = ["yes", "maybe", "no"];
+const inView = (r: Ranked, view: string) => (view === "open" ? !!r.uni.open : view === "all" || r.result === view);
 
 function Rows({ rows, today }: { rows: Ranked[]; today: string }) {
   return (
@@ -54,23 +56,19 @@ function Results({ unis, profile, today }: { unis: Uni[]; profile: Profile; toda
   ].filter(Boolean);
   return (
     <section className="section" id="results">
-      <h2 id="results-h" tabIndex={-1} aria-live="polite" className="text-2xl font-bold">
+      <h2 id="results-h" tabIndex={-1} aria-live="polite" className="mb-3 text-2xl font-bold">
         {parts.length ? parts.join(", ") : "এই জিপিএ দিয়ে কোনোটির শর্ত মিলছে না"}
       </h2>
       {matches.length > 0 ? (
         <>
-          <ul className="legend mb-3" aria-label="চিহ্নের মানে">
-            {LEGEND.map((r) => (
-              <li key={r} className="inline-flex items-center gap-2">
-                <Bubble result={r} small label={false} />
-                {RESULT_LABELS[r]}
-              </li>
-            ))}
-          </ul>
-          <div role="group" aria-label="তালিকা ছোট করো" className="mb-3 flex flex-wrap gap-2">
+          <div role="group" aria-label="কোনগুলো দেখাবে" className="card tabs tabs-count mb-3">
             {VIEWS.map((v) => (
-              <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)} className={`chip ${view === v.key ? "active" : ""}`}>
-                {v.label} ({bnDigits(matches.filter((r) => inView(r, v.key)).length)})
+              <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)}>
+                <b>
+                  {(v.key === "yes" || v.key === "maybe") && <Bubble result={v.key} small label={false} />}
+                  {bnDigits(matches.filter((r) => inView(r, v.key)).length)}
+                </b>
+                {v.label}
               </button>
             ))}
           </div>
@@ -115,74 +113,84 @@ function OpenNow({ unis, today }: { unis: Uni[]; today: string }) {
  * The top of Home. The server renders the first-visit version; a returning student's version
  * replaces it at hydration, and `pre-hydrate` keeps the wrong one from showing until then.
  */
-export function HomeView({ unis, today }: { unis: Uni[]; today: string }) {
+export function HomeView({ unis, notices, today, updated, week, examsToday, children }: {
+  unis: Uni[];
+  notices: Notices;
+  today: string;
+  /** Day of the newest public update. */
+  updated: string | null;
+  /** Exams in the next 7 days. */
+  week: number;
+  examsToday: number;
+  /** The nearest exams, shown under the countdown. */
+  children: React.ReactNode;
+}) {
   const { plan, ready } = useSaved();
-  const [editing, setEditing] = useState(false);
-  // On for a moment after the form is sent: the result bubbles fill like an answer sheet.
+  // On for a moment after the GPA is saved: the result bubbles fill like an answer sheet.
   const [fresh, setFresh] = useState(false);
   const hasRules = unis.some((u) => u.rules);
   const profile = hasRules ? profileOf(plan) : null;
   const mine = myExams(unis, plan).length > 0;
   const exams = countdownExams(unis, plan);
-  const dates = myDates(unis, plan, today).slice(0, 5);
-  const showForm = hasRules && (!profile || editing);
-  const countdown = <ExamCountdown exams={exams} today={today} mine={mine} />;
+  const cards = myUnis(unis, plan).slice(0, 4);
+  const own = myDates([], plan, today).slice(0, 2);
+
+  useEffect(() => {
+    if (!ready || !answer.fresh) return;
+    const start = setTimeout(() => {
+      answer.fresh = false;
+      setFresh(true);
+      const h = document.getElementById("results-h");
+      h?.focus({ preventScroll: true });
+      h?.scrollIntoView();
+      setTimeout(() => setFresh(false), 1500);
+    });
+    return () => clearTimeout(start);
+  }, [ready]);
 
   return (
     <div className={!ready ? "pre-hydrate" : fresh ? "fresh" : undefined}>
-      {showForm ? (
-        <div className="home-top">
-          <section className="card card-pad" id="form">
-            <h1>তুমি কোথায় কোথায় আবেদন করতে পারবে?</h1>
-            <p className="muted mb-3">বিভাগ আর জিপিএ দাও। লগইন লাগে না, তথ্য শুধু তোমার ফোনেই থাকে।</p>
-            <ProfileForm submitLabel="যোগ্যতা দেখাও" onSaved={() => {
-                setEditing(false);
-                // The form is gone after this; hand the keyboard to the answer.
-                setFresh(true);
-                setTimeout(() => setFresh(false), 1500);
-                setTimeout(() => {
-                  const h = document.getElementById("results-h");
-                  h?.focus({ preventScroll: true });
-                  h?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-                });
-              }} />
-          </section>
-          {countdown}
+      <Hero unis={unis} profile={profile} hasRules={hasRules} today={today} updated={updated} week={week} examsToday={examsToday} />
+      <ExamCountdown unis={unis} exams={exams} today={today} mine={mine} />
+      {children}
+
+      {profile ? (
+        <div className="section flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">
+            {GROUPS.find((g) => g.key === profile.group)!.label}, SSC {gpaText(profile.ssc)}, HSC {gpaText(profile.hsc)}
+            {profile.secondTime && ", সেকেন্ড টাইমার"}
+          </h2>
+          <Link href="/plan" className="btn">
+            জিপিএ বদলাও
+          </Link>
         </div>
       ) : (
-        <>
-          {profile ? (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2" id="form">
-              <h1 className="text-lg font-semibold">
-                {GROUPS.find((g) => g.key === profile.group)!.label}, SSC {gpaText(profile.ssc)}, HSC {gpaText(profile.hsc)}
-                {profile.secondTime && ", সেকেন্ড টাইমার"}
-              </h1>
-              <button type="button" className="btn" onClick={() => setEditing(true)}>
-                জিপিএ বদলাও
-              </button>
+        hasRules && (
+          <section className="card card-pad section gpa-ask">
+            <div>
+              <h2>কোথায় কোথায় আবেদন করতে পারবে, দেখতে চাও?</h2>
+              <p className="muted">তাহলে তোমার জিপিএ সেট করে ফেলো। লগইন লাগে না, তথ্য শুধু তোমার ফোনেই থাকে।</p>
             </div>
-          ) : (
-            <h1 className="page-title mb-3">ভর্তির তারিখ, আবেদন আর নিয়ম এক জায়গায়</h1>
-          )}
-          {countdown}
-          {hasRules && <Starter unis={unis} plan={plan} />}
-        </>
+            <Link href="/plan" className="btn btn-primary">
+              জিপিএ সেট করো
+            </Link>
+          </section>
+        )
       )}
+      {hasRules && <Starter unis={unis} plan={plan} />}
 
-      {dates.length > 0 && (
-        <Section title="তোমার সামনের তারিখ" link={{ href: "/plan", label: "পুরো রুটিন" }}>
-          <div className="tickets">
-            {dates.map((d) => (
-              <Ticket
-                key={d.key}
-                href={d.slug ? `/u/${d.slug}` : "/plan"}
-                iso={d.when}
-                title={d.title}
-                meta={dateNote(d)}
-                saved
-              />
+      {(cards.length > 0 || own.length > 0) && (
+        <Section title="আমার রুটিন" link={{ href: "/plan", label: "পুরো রুটিন" }}>
+          <ul className="tickets">
+            {cards.map((c) => (
+              <MyUniCard key={c.uni.slug} card={c} notice={notices[c.uni.slug]} today={today} />
             ))}
-          </div>
+            {own.map((d) => (
+              <li key={d.key}>
+                <Ticket href="/plan#deadlines" iso={d.when} title={d.title} meta="নিজের ডেডলাইন" saved />
+              </li>
+            ))}
+          </ul>
         </Section>
       )}
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { daysLeft, type Uni } from "@/lib/catalog";
+import { daysLeft, examDates, type Uni } from "@/lib/catalog";
 import { formatDayBn } from "@/lib/dates";
 import type { Result } from "@/lib/eligibility";
 import { Bubble, Ext, Logo } from "./bits";
@@ -7,6 +7,7 @@ import { SaveButton } from "./save-button";
 
 /** `at` is the place in the list: bubbles fill one after another. Bubble, logo, name and note, and what to do now on the right. */
 export function UniRow({ uni, result, note, today, at = 0 }: { uni: Uni; result?: Result; note: string; today: string; at?: number }) {
+  const exams = examDates(uni.exams);
   return (
     <li className={`uni-row ${result ? "" : "plain"}`} style={{ "--i": Math.min(at, 9) } as React.CSSProperties}>
       {result && <Bubble result={result} />}
@@ -16,6 +17,7 @@ export function UniRow({ uni, result, note, today, at = 0 }: { uni: Uni; result?
           {uni.name}
         </Link>
         <p className="list-sub">{note}</p>
+        {(exams || uni.open) && <p className="exam-dates">{exams ? `পরীক্ষা: ${exams}` : "পরীক্ষার তারিখ জানা যায়নি"}</p>}
       </div>
       <div className="side">
         <div className="side-text">

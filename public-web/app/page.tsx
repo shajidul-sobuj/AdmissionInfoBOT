@@ -6,9 +6,9 @@ import { Ext, Loading, Logo, Section, Ticket } from "@/components/bits";
 import { LoadError } from "@/components/empty-state";
 import { StaleNote } from "@/components/stale-note";
 import { HomeView } from "@/components/home/home-view";
-import { buildUnis, isBucket } from "@/lib/catalog";
+import { buildUnis, isBucket, latestNotices, nearestExams } from "@/lib/catalog";
 import { getSeason, getUpdates } from "@/lib/data";
-import { daysUntil, dhakaToday, formatDayBn, formatTimeBn } from "@/lib/dates";
+import { dhakaToday, formatDayBn, formatTimeBn } from "@/lib/dates";
 import { eventLabel } from "@/lib/labels";
 import { logoFor } from "@/lib/logos";
 import { postPlainText } from "@/lib/post-text";
@@ -35,39 +35,45 @@ async function Overview() {
   const [season, updates] = await Promise.all([getSeason(), getUpdates()]);
   if (!season.ok) return <LoadError />;
   const today = dhakaToday(new Date());
-  const week = buildTimeline(season.data, today)
-    .upcoming.flatMap((g) => g.rows)
-    .filter((r) => r.event.event_type === "exam" && daysUntil(r.event.date!, today) <= 7);
+  const near = nearestExams(buildTimeline(season.data, today).upcoming.flatMap((g) => g.rows), today);
   const feed = updates.ok ? buildUpdateFeed(updates.data, season.data).slice(0, 5) : null;
+  const updated = feed?.find((i) => i.date && i.date <= today)?.date ?? null;
 
   return (
     <>
       <StaleNote today={today} />
-      <HomeView unis={buildUnis(season.data, today)} today={today} />
-
-      <Section title="এই সপ্তাহের পরীক্ষা" link={{ href: "/timeline", label: "সব তারিখ" }}>
-        {week.length ? (
-          <div className="tickets">
-            {week.map((r) => (
-              <Ticket
-                key={r.event.id}
-                href={isBucket(r.inst.slug) ? "/timeline" : `/u/${r.inst.slug}`}
-                iso={r.event.date!}
-                title={r.inst.short ?? r.inst.name_bn}
-                logo={<Logo src={logoFor(r.inst)} name={r.inst.short ?? r.inst.name_bn} size="sm" />}
-                meta={
-                  <>
-                    <span>{r.unit?.name_bn ?? eventLabel("exam")}</span>
-                    <span>{formatTimeBn(r.event.time_text)}</span>
-                  </>
-                }
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="empty">আগামী ৭ দিনে কোনো পরীক্ষা নেই।</p>
-        )}
-      </Section>
+      <HomeView
+        unis={buildUnis(season.data, today)}
+        notices={updates.ok ? latestNotices(updates.data.documents, season.data.institutions, today) : {}}
+        today={today}
+        updated={updated}
+        week={near.week ? near.rows.length : 0}
+        examsToday={near.today}
+      >
+        <Section title={near.week ? "এই সপ্তাহের পরীক্ষা" : "সামনের পরীক্ষা"} link={{ href: "/timeline", label: "সব তারিখ" }}>
+          {near.rows.length ? (
+            <div className="tickets">
+              {near.rows.map((r) => (
+                <Ticket
+                  key={r.event.id}
+                  href={isBucket(r.inst.slug) ? "/timeline" : `/u/${r.inst.slug}`}
+                  iso={r.event.date!}
+                  title={r.inst.short ?? r.inst.name_bn}
+                  logo={<Logo src={logoFor(r.inst)} name={r.inst.short ?? r.inst.name_bn} size="sm" />}
+                  meta={
+                    <>
+                      <span>{r.unit?.name_bn ?? eventLabel("exam")}</span>
+                      <span>{formatTimeBn(r.event.time_text)}</span>
+                    </>
+                  }
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="empty">সামনে কোনো পরীক্ষার তারিখ নেই। ঘোষণা হলে এখানে দেখাবে।</p>
+          )}
+        </Section>
+      </HomeView>
 
       <Section title="সর্বশেষ আপডেট" link={{ href: "/updates", label: "সব আপডেট" }}>
         {!feed ? (

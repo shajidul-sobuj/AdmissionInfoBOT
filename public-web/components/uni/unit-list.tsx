@@ -83,7 +83,7 @@ export function UnitList({ uni, units }: { uni: Uni; units: { code: string; name
           </ul>
           {!profile && (
             <p className="mt-2">
-              <Link href="/#form" className="link link-row">
+              <Link href="/plan" className="link link-row">
                 জিপিএ দিয়ে দেখো তুমি যোগ্য কি না
               </Link>
             </p>

@@ -13,7 +13,7 @@ export function ShareCard({ exams, site }: { exams: ExamInput[]; site: string })
   async function make() {
     setMessage("ছবি তৈরি হচ্ছে…");
     try {
-      const family = getComputedStyle(document.documentElement).getPropertyValue("--font-anek").trim();
+      const family = getComputedStyle(document.documentElement).getPropertyValue("--font-head").trim();
       // Canvas does not trigger font loading by itself. Only the first family is asked for: the
       // generated fallback is local("Arial"), and loading it fails on phones without Arial.
       const own = family.split(",")[0];

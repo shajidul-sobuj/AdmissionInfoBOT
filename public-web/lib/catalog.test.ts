@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildUnis, rankResults, type Uni } from "./catalog";
 import type { Rules, Profile } from "./eligibility";
-import { countdownExams, starterSteps, pickedUnits, myDates, myExams, noteFor } from "./catalog";
+import { countdownExams, examDate, examDates, latestNotices, myUnis, nearestExams, starterSteps, pickedUnits, myDates, myExams, noteFor } from "./catalog";
 import { DEFAULT_PLAN } from "./plan";
 
 const today = "2026-12-25";
@@ -60,7 +60,7 @@ const rules = (over: Partial<Rules["units"][number]> = {}): Rules => ({
 });
 const uni = (slug: string, over: Partial<Uni> = {}): Uni => ({
   slug, name: slug, short: null, nameEn: null, category: null, aliases: [], logo: null, rules: rules(),
-  secondTimeText: null, unitCodes: ["A", "B", "C"], stage: { label: "", tone: "muted" }, open: null, fee: null, exams: [], dates: [], ...over,
+  secondTimeText: null, unitCodes: ["A", "B", "C"], stage: { label: "", tone: "muted" }, open: null, admit: null, fee: null, exams: [], dates: [], ...over,
 });
 const me: Profile = { group: "science", ssc: 4, hsc: 4, secondTime: false };
 
@@ -191,4 +191,69 @@ describe("starterSteps", () => {
     expect(starterSteps([ku], { ...p, saved: ["ku"], units: { ku: ["A"] } })).toBeNull();
     expect(starterSteps([one], { ...p, saved: ["one"] })).toBeNull();
   });
+});
+
+describe("nearestExams", () => {
+  const row = (date: string, event_type = "exam") => ({ event: { date, event_type } });
+  it("takes every exam of the next 7 days, today included", () => {
+    const rows = [row("2026-12-25"), row("2026-12-26", "result"), row("2027-01-01"), row("2027-01-02")];
+    expect(nearestExams(rows, today)).toEqual({ week: true, today: 1, rows: [rows[0], rows[2]] });
+  });
+  it("an exam that began earlier and still runs counts as today", () =>
+    expect(nearestExams([row("2026-12-24")], today).today).toBe(1));
+  it("a quiet week falls back to the next four", () => {
+    const rows = ["03", "04", "05", "06", "07"].map((d) => row(`2027-02-${d}`));
+    expect(nearestExams(rows, today)).toEqual({ week: false, today: 0, rows: rows.slice(0, 4) });
+  });
+});
+
+it("the countdown's calendar entry is the same event as in the routine", () => {
+  const u = uni("ku", {
+    exams: [{ id: 4, slug: "ku", name: "ku", unitCode: null, unitName: "ক", date: "2027-02-01", endDate: null, time: "11:00 am", url: null }],
+    dates: [{ id: 4, type: "exam", label: "ভর্তি পরীক্ষা", unitCode: null, unit: "ক", date: "2027-02-01", endDate: null, time: "11:00 am", url: null }],
+  });
+  expect(examDate([u], u.exams[0])).toEqual(myDates([u], { ...DEFAULT_PLAN, saved: ["ku"] }, today)[0]);
+});
+
+describe("examDates", () => {
+  const e = (date: string, unitCode: string | null, endDate: string | null = null) => ({
+    id: 1, slug: "x", name: "x", unitCode, unitName: null, date, endDate, time: null, url: null,
+  });
+  it("names the units of each day, a shared day once", () =>
+    expect(examDates([e("2027-02-05", "C"), e("2027-02-04", "A"), e("2027-02-04", "B")])).toBe("৪ ফেব্রু (A, B), ৫ ফেব্রু (C)"));
+  it("one exam for all needs no unit, a range shows both ends", () => {
+    expect(examDates([e("2027-01-08", null)])).toBe("৮ জানু");
+    expect(examDates([e("2027-01-10", null, "2027-01-21")])).toBe("১০ জানু থেকে ২১ জানু");
+  });
+  it("is empty when no exam is ahead", () => expect(examDates([])).toBe(""));
+});
+
+describe("latestNotices", () => {
+  const doc = (id: number, institution_id: number, published_at: string | null, url = `https://x.bd/${id}`) =>
+    ({ id, institution_id, title: ` নোটিশ ${id} `, url, published_at });
+  const insts = [{ id: 1, slug: "ku" }, { id: 2, slug: "du" }];
+  it("the newest notice of the last 7 days, per university", () =>
+    expect(latestNotices([doc(1, 1, "2026-12-20T05:00:00Z"), doc(2, 1, "2026-12-24T05:00:00Z"), doc(3, 2, "2026-12-10T05:00:00Z")], insts, today))
+      .toEqual({ ku: { title: "নোটিশ 2", href: "https://x.bd/2" } }));
+  it("skips undated, future and unsafe ones", () =>
+    expect(latestNotices([doc(1, 1, null), doc(2, 1, "2027-01-24T05:00:00Z"), doc(3, 1, "2026-12-24T05:00:00Z", "javascript:1")], insts, today)).toEqual({}));
+});
+
+describe("admit cards", () => {
+  const season = (admitDate: string, examDay: string) => ({
+    institutions: [inst(1, "ku")], cycles: [{ ...cycle(1), admit_url: "https://admit.bd/" }], units: [], changes: [],
+    events: [ev(1, 1, "admit_card", admitDate), ev(2, 1, "exam", examDay)],
+  });
+  it("are out once their day has come and the exam is still ahead", () => {
+    expect(buildUnis(season("2026-12-20", "2027-01-01"), today)[0].admit).toEqual({ url: "https://admit.bd/" });
+    expect(buildUnis(season("2026-12-28", "2027-01-01"), today)[0].admit).toBeNull();
+    expect(buildUnis(season("2026-12-01", "2026-12-20"), today)[0].admit).toBeNull();
+  });
+});
+
+it("saved universities come by their first own exam, those without a date last", () => {
+  const u = (slug: string, date: string | null) =>
+    uni(slug, { exams: date ? [{ id: 1, slug, name: slug, unitCode: null, unitName: null, date, endDate: null, time: null, url: null }] : [] });
+  const cards = myUnis([u("a", null), u("b", "2027-02-01"), u("c", "2027-01-05"), u("d", "2027-01-01")], { ...DEFAULT_PLAN, saved: ["a", "b", "c"] });
+  expect(cards.map((c) => [c.uni.slug, c.exams.length])).toEqual([["c", 1], ["b", 1], ["a", 0]]);
 });

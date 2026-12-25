@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Anek_Bangla, Hind_Siliguri } from "next/font/google";
+import { Noto_Sans_Bengali, Hind_Siliguri } from "next/font/google";
 import { CHANNEL_URL } from "@/components/empty-state";
 import { ActiveNavLinks, NavLinks } from "@/components/nav";
 import { SearchDialog } from "@/components/search-dialog";
@@ -15,8 +15,8 @@ import { isBucket } from "@/lib/catalog";
 import { noScriptCss, themeScript } from "@/lib/theme";
 import "./globals.css";
 
-const anek = Anek_Bangla({
-  variable: "--font-anek",
+const head = Noto_Sans_Bengali({
+  variable: "--font-head",
   subsets: ["bengali", "latin"],
   weight: ["600", "700"],
   display: "swap",
@@ -81,7 +81,7 @@ const MORE = [
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="bn" className={`${anek.variable} ${hind.variable}`} suppressHydrationWarning>
+    <html lang="bn" className={`${head.variable} ${hind.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <noscript>

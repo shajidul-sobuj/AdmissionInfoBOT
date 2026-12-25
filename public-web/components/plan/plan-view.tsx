@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { CalendarPlus, TriangleAlert } from "lucide-react";
 import { downloadIcs } from "@/lib/calendar-file";
-import { dateNote, examTitle, pickedUnits, myDates, myExams, type Uni } from "@/lib/catalog";
+import { examTitle, pickedUnits, myDates, myExams, myUnis, type Notices, type Uni } from "@/lib/catalog";
 import { bnDigits, formatDayBn } from "@/lib/dates";
+import { answer } from "@/lib/fresh";
 import { findClashes, parseFeeTaka } from "@/lib/plan";
 import { useSaved } from "@/lib/use-saved";
-import { Loading, Logo, Section, Ticket } from "../bits";
+import { Loading, Section } from "../bits";
+import { MyUniCard } from "../my-uni";
 import { ProfileForm } from "../profile-form";
-import { SaveButton } from "../save-button";
 import { Deadlines } from "./deadlines";
 import { ShareCard } from "./share-card";
 import { WipeButton } from "./wipe-button";
@@ -50,12 +52,16 @@ function Fees({ unis }: { unis: Uni[] }) {
   );
 }
 
-export function PlanView({ unis, today, site }: { unis: Uni[]; today: string; site: string }) {
+export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices: Notices; today: string; site: string }) {
   const { plan, ready } = useSaved();
+  const router = useRouter();
+  const hasRules = unis.some((u) => u.rules);
   const [note, setNote] = useState("");
   const status = useRef<HTMLParagraphElement>(null);
   const saved = plan.saved.flatMap((slug) => unis.find((u) => u.slug === slug) ?? []);
   const dates = myDates(unis, plan, today);
+  const cards = myUnis(unis, plan);
+  const unpicked = saved.some((u) => u.unitCodes.length > 1 && pickedUnits(u, plan).length === 0);
   const exams = myExams(unis, plan);
   const clashes = findClashes(exams.map((e) => ({ slug: e.slug, date: e.date, endDate: e.endDate, label: examTitle(e) })));
 
@@ -64,10 +70,18 @@ export function PlanView({ unis, today, site }: { unis: Uni[]; today: string; si
     <>
       <div className="card card-pad">
         <h2 className="mb-2 text-lg font-semibold">আমার জিপিএ</h2>
-        <ProfileForm submitLabel="সেভ করো" onSaved={() => {
+        <ProfileForm
+          submitLabel={hasRules ? "যোগ্যতা দেখাও" : "সেভ করো"}
+          onSaved={() => {
+            if (hasRules) {
+              answer.fresh = true;
+              router.push("/#results");
+              return;
+            }
             setNote("সেভ হয়েছে");
             setTimeout(() => status.current?.focus());
-          }} />
+          }}
+        />
         <p ref={status} tabIndex={-1} role="status" className="muted mt-2">
           {note}
         </p>
@@ -92,33 +106,24 @@ export function PlanView({ unis, today, site }: { unis: Uni[]; today: string; si
         </Section>
       )}
 
-      <Section title="আমার রুটিন">
-        {dates.length > 0 ? (
+      <Section title="আমার রুটিন" link={saved.length > 0 ? { href: "/universities", label: "আরও যোগ করো" } : undefined}>
+        {saved.length > 0 || dates.length > 0 ? (
           <>
             <div className="mb-3 flex flex-wrap gap-2">
-              <button type="button" className="btn" onClick={() => downloadIcs(dates, "admission-plan.ics")}>
+              <button type="button" className="btn" disabled={dates.length === 0} onClick={() => downloadIcs(dates, "admission-plan.ics")}>
                 <CalendarPlus aria-hidden="true" />
                 ফোনের ক্যালেন্ডারে নাও
               </button>
               {exams.length > 0 && <ShareCard exams={exams} site={site} />}
             </div>
-            <div className="tickets">
-              {dates.map((d) => (
-                <Ticket
-                  key={d.key}
-                  href={d.slug ? `/u/${d.slug}` : "#deadlines"}
-                  iso={d.when}
-                  title={d.title}
-                  meta={
-                    <>
-                      <span>{dateNote(d)}</span>
-                      {!d.slug && <span>নিজের ডেডলাইন</span>}
-                    </>
-                  }
-                  saved
-                />
+            {unpicked && (
+              <p className="muted mb-3">সব ইউনিটের পরীক্ষা দেখাচ্ছে। শুধু নিজেরগুলো রাখতে ভার্সিটির নামে চেপে ইউনিট বাছাই করো।</p>
+            )}
+            <ul className="tickets">
+              {cards.map((c) => (
+                <MyUniCard key={c.uni.slug} card={c} notice={notices[c.uni.slug]} today={today} />
               ))}
-            </div>
+            </ul>
           </>
         ) : (
           <div className="empty">
@@ -130,28 +135,6 @@ export function PlanView({ unis, today, site }: { unis: Uni[]; today: string; si
           </div>
         )}
       </Section>
-
-      {saved.length > 0 && (
-        <Section title="সেভ করা ভার্সিটি" link={{ href: "/universities", label: "আরও যোগ করো" }}>
-          <ul className="list card">
-            {saved.map((u) => {
-              const picked = pickedUnits(u, plan).length;
-              return (
-                <li key={u.slug} className="list-row">
-                  <Logo src={u.logo} name={u.short ?? u.name} />
-                  <div className="list-main">
-                    <Link href={`/u/${u.slug}`} className="list-title hover:underline">
-                      {u.name}
-                    </Link>
-                    <p className="list-sub">{picked ? `${bnDigits(picked)}টি ইউনিট বাছাই করা` : "সব ইউনিট, ভার্সিটির পেজে বাছাই করতে পারো"}</p>
-                  </div>
-                  <SaveButton slug={u.slug} name={u.short ?? u.name} />
-                </li>
-              );
-            })}
-          </ul>
-        </Section>
-      )}
 
       {saved.length > 0 && <Fees unis={saved} />}
 

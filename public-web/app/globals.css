@@ -14,7 +14,7 @@
   --color-muted: var(--muted);
   --color-rule: var(--line-strong);
   --font-sans: var(--font-hind), system-ui, sans-serif;
-  --font-display: var(--font-anek), var(--font-hind), sans-serif;
+  --font-display: var(--font-head), var(--font-hind), sans-serif;
   --text-sm: 14px;
   --text-base: 16px;
   --text-lg: 19px;

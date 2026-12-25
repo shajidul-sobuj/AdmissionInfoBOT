@@ -1,10 +1,10 @@
-import { bnDigits, daysUntil, formatDayBn, formatTimeBn } from "./dates";
+import { bnDigits, daysUntil, dhakaDateOf, formatDayBn } from "./dates";
 import { evaluateCycle, parseRules, resultForCode, type Profile, type Result, type Rules, type UnitResult } from "./eligibility";
 import { selectApplying } from "./home";
 import { eventLabel } from "./labels";
 import { logoFor } from "./logos";
 import { isMyExam, type ExamInput } from "./my-exams";
-import { profileOf, type PlanState } from "./plan";
+import { DEFAULT_PLAN, profileOf, type PlanState } from "./plan";
 import { stageOf, type Stage } from "./stage";
 import { buildTimeline, newestActiveCycles, safeExternalUrl, type TimelineRow } from "./timeline";
 
@@ -38,6 +38,8 @@ export type Uni = {
   unitCodes: string[];
   stage: Stage;
   open: { end: string; applyUrl: string | null } | null;
+  /** Set while admit cards are out and the exam is still ahead. */
+  admit: { url: string | null } | null;
   fee: string | null;
   exams: UniExam[];
   dates: UniDate[];
@@ -78,6 +80,10 @@ export function buildUnis(season: Season, today: string): Uni[] {
         unitCodes: cycle ? season.units.filter((x) => x.cycle_id === cycle.id).map((x) => x.code) : [],
         stage: stageOf(rows, today),
         open: ends.length ? { end: ends[0], applyUrl: safeExternalUrl(cycle?.apply_url) } : null,
+        admit:
+          ahead.some((r) => r.event.event_type === "exam") && rows.some((r) => r.event.event_type === "admit_card" && r.event.date! <= today)
+            ? { url: safeExternalUrl(cycle?.admit_url) }
+            : null,
         fee: cycle?.application_fee_bn ?? null,
         exams: ahead
           .filter((r) => r.event.event_type === "exam")
@@ -232,11 +238,66 @@ export function myDates(unis: Uni[], plan: PlanState, today: string): MyDate[] {
   return [...official, ...own].filter((d) => d.when >= today).sort((a, b) => a.when.localeCompare(b.when));
 }
 
+/** The calendar entry of one exam, the same event as in the routine. */
+export const examDate = (unis: Uni[], e: UniExam): MyDate | undefined =>
+  myDates(unis.filter((u) => u.slug === e.slug), { ...DEFAULT_PLAN, saved: [e.slug] }, e.date).find((d) => d.key === `event-${e.id}`);
+
+/** The exams of the next 7 days, else the next four. `rows` are dates still ahead, in order. */
+export function nearestExams<T extends { event: { date: string | null; event_type: string } }>(rows: T[], today: string) {
+  const exams = rows.filter((r) => r.event.event_type === "exam");
+  const week = exams.filter((r) => daysUntil(r.event.date!, today) <= 7);
+  return {
+    week: week.length > 0,
+    today: week.filter((r) => r.event.date! <= today).length,
+    rows: week.length > 0 ? week : exams.slice(0, 4),
+  };
+}
+
+/** Every exam day in one line, "৪ ফেব্রু (A, B), ৫ ফেব্রু (C)"; empty when none is known. */
+export function examDates(exams: Pick<UniExam, "date" | "endDate" | "unitCode">[]): string {
+  const short = (iso: string) => `${formatDayBn(iso).day} ${formatDayBn(iso).month}`;
+  const days = new Map<string, Set<string>>();
+  for (const e of [...exams].sort((a, b) => a.date.localeCompare(b.date))) {
+    const day = e.endDate ? `${short(e.date)} থেকে ${short(e.endDate)}` : short(e.date);
+    const units = days.get(day) ?? new Set();
+    if (e.unitCode) units.add(e.unitCode);
+    days.set(day, units);
+  }
+  return [...days].map(([day, units]) => (units.size ? `${day} (${[...units].join(", ")})` : day)).join(", ");
+}
+
 export const examTitle = (e: ExamInput) => (e.unitName ? `${e.name}, ${e.unitName}` : e.name);
 
-/** What a ticket adds under the title: the time, or how long a coming range lasts. */
-export const dateNote = (d: MyDate) =>
-  [d.endDate && d.when === d.date ? `${formatDayBn(d.endDate).full} পর্যন্ত` : null, formatTimeBn(d.time)].filter(Boolean).join(", ");
+export type MyUni = { uni: Uni; exams: UniExam[] };
+
+/** Saved universities with the student's own exams there, nearest exam first. */
+export function myUnis(unis: Uni[], plan: PlanState): MyUni[] {
+  const exams = myExams(unis, plan);
+  return unis
+    .filter((u) => plan.saved.includes(u.slug))
+    .map((uni) => ({ uni, exams: exams.filter((e) => e.slug === uni.slug) }))
+    .sort((a, b) => (a.exams[0]?.date ?? "9").localeCompare(b.exams[0]?.date ?? "9"));
+}
+
+export type Notices = Record<string, { title: string; href: string }>;
+
+/** The newest notice of the last 7 days for each university, by slug. */
+export function latestNotices(
+  documents: { institution_id: number; title: string | null; url: string; published_at: string | null }[],
+  institutions: { id: number; slug: string }[],
+  today: string,
+): Notices {
+  const slugs = new Map(institutions.map((i) => [i.id, i.slug]));
+  const out: Notices = {};
+  for (const d of [...documents].sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""))) {
+    const day = dhakaDateOf(d.published_at);
+    const slug = slugs.get(d.institution_id);
+    const href = safeExternalUrl(d.url);
+    if (!day || !slug || !href || out[slug] || day > today || daysUntil(today, day) > 7) continue;
+    out[slug] = { title: d.title?.trim() || "নোটিশ", href };
+  }
+  return out;
+}
 
 /** "আজই শেষ" or "৬ দিন বাকি" */
 export function daysLeft(iso: string, today: string): string {

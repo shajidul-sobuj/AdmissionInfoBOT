@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Search } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import type { Uni } from "@/lib/catalog";
 import { bnDigits, formatDayBn } from "@/lib/dates";
 import { evaluateCycle, RESULT_LABELS } from "@/lib/eligibility";
@@ -11,22 +11,22 @@ import { profileOf } from "@/lib/plan";
 import { matchUni } from "@/lib/search";
 import { useSaved } from "@/lib/use-saved";
 import { Bubble, Logo } from "./bits";
+import { DropMenu } from "./drop-menu";
 import { SaveButton } from "./save-button";
 
 const TONE = { brand: "pill-brand", danger: "pill-bad", muted: "pill-muted" } as const;
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" aria-pressed={on} onClick={onClick} className={`chip ${on ? "active" : ""}`}>
-      {children}
-    </button>
-  );
-}
+const VIEWS = [
+  { key: "all", label: "সব" },
+  { key: "mine", label: "আমি যোগ্য" },
+  { key: "open", label: "আবেদন চলছে" },
+  { key: "saved", label: "সেভ করা" },
+] as const;
 
 export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
-  const [only, setOnly] = useState({ mine: false, open: false, saved: false });
+  const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("all");
   const { plan, ready } = useSaved();
   const profile = profileOf(plan);
   const hasRules = unis.some((u) => u.rules);
@@ -38,16 +38,15 @@ export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }
       ({ u, result }) =>
         matchUni(q, u) &&
         (!cat || u.category === cat) &&
-        (!only.open || u.open) &&
-        (!only.saved || plan.saved.includes(u.slug)) &&
-        (!only.mine || result === "yes" || result === "maybe"),
+        (view !== "open" || u.open) &&
+        (view !== "saved" || plan.saved.includes(u.slug)) &&
+        (view !== "mine" || result === "yes" || result === "maybe"),
     );
   function clear() {
     setQ("");
     setCat("");
-    setOnly({ mine: false, open: false, saved: false });
+    setView("all");
   }
-  const flip = (k: keyof typeof only) => () => setOnly({ ...only, [k]: !only[k] });
 
   return (
     <>
@@ -56,46 +55,49 @@ export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }
         <span className="sr-only">ভার্সিটি খোঁজো</span>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="নাম বা সংক্ষেপ, যেমন খুবি বা KU" autoComplete="off" />
       </label>
-      <div role="group" aria-label="ফিল্টার" className="mb-2 flex flex-wrap gap-2">
-        {hasRules &&
-          (ready && !profile ? (
-            <Link href="/#form" className="chip">
-              আমি যোগ্য (আগে জিপিএ দাও)
-            </Link>
-          ) : (
-            <Chip on={only.mine} onClick={flip("mine")}>
-              আমি যোগ্য
-            </Chip>
+      <div className="card filters mb-4">
+        <div role="group" aria-label="কোনগুলো দেখাবে" className="tabs">
+          {VIEWS.filter((v) => v.key !== "mine" || hasRules).map((v) => (
+            <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)}>
+              {v.label}
+            </button>
           ))}
-        <Chip on={only.open} onClick={flip("open")}>
-          আবেদন চলছে
-        </Chip>
-        <Chip on={only.saved} onClick={flip("saved")}>
-          সেভ করা
-        </Chip>
+        </div>
+        <div className="filters-row">
+          <DropMenu label="ভার্সিটির ধরন" value={cat ? CATEGORY_LABELS[cat] : "সব ধরন"} on={!!cat}>
+            {["", ...categories].map((c) => (
+              <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}>
+                {c ? CATEGORY_LABELS[c] : "সব ধরনের ভার্সিটি"}
+                {cat === c && <Check size={16} aria-hidden="true" />}
+              </button>
+            ))}
+          </DropMenu>
+          {(q || cat || view !== "all") && (
+            <button type="button" className="link link-row" onClick={clear}>
+              <X size={16} aria-hidden="true" />
+              ফিল্টার মুছো
+            </button>
+          )}
+          <p className="muted ml-auto" role="status">
+            {bnDigits(shown.length)}টি ভার্সিটি
+          </p>
+        </div>
       </div>
-      <div role="group" aria-label="ধরন" className="flex flex-wrap gap-2">
-        <Chip on={cat === ""} onClick={() => setCat("")}>
-          সব ধরন
-        </Chip>
-        {categories.map((c) => (
-          <Chip key={c} on={cat === c} onClick={() => setCat(cat === c ? "" : c)}>
-            {CATEGORY_LABELS[c]}
-          </Chip>
-        ))}
-      </div>
-
-      <p className="muted my-3" role="status">
-        {bnDigits(shown.length)}টি ভার্সিটি
-      </p>
 
       {shown.length === 0 ? (
         <div className="empty">
           <p>
-          {only.saved && plan.saved.length === 0
+          {view === "mine" && !profile
+            ? "কোথায় তুমি যোগ্য দেখতে আগে জিপিএ সেট করো।"
+            : view === "saved" && plan.saved.length === 0
             ? "এখনো কিছু সেভ করা নেই। কার্ডের তারায় চাপলে এখানে জমা হবে।"
             : "কিছু পাওয়া যায়নি। অন্য বানানে লেখো বা ফিল্টার তুলে দাও।"}
           </p>
+          {view === "mine" && ready && !profile && (
+            <Link href="/plan" className="btn btn-primary mr-2 mt-3">
+              জিপিএ সেট করো
+            </Link>
+          )}
           <button type="button" className="btn mt-3" onClick={clear}>
             সব ভার্সিটি দেখাও
           </button>
