@@ -2,7 +2,8 @@
 
 Date: 2026-12-25. Status: draft for approval. Replaces the "The pages" and "Visual design" sections of
 `2026-12-24-public-webapp-design.md`; its data rules, security rules and freshness targets still hold.
-Mockup: `img/2026-12-25-home-mockup.png` (desktop, dark, returning visitor; sample data).
+Mockup: `img/2026-12-25-home-mockup.png` (three frames: first visit wide, first visit dark, returning visitor;
+sample data). It shows the look; where it differs from this text (order, folding, columns), the text wins.
 
 ## Intent and why
 The user's earlier site (admissioninfolagbe.vercel.app) has the look and features they like: AIL brand,
@@ -25,7 +26,8 @@ keeps coming back.
 ## Goals
 - First visit: group + SSC + HSC GPA gives a list of matching universities on the same screen.
 - Return visit: own next exam and nearest deadlines first, no form.
-- Every feature of the old site except the AI assistant and the personal Gemini key.
+- The features listed under Pages. That is the full list; it covers the old site except the AI assistant and
+  the personal Gemini key.
 - Reading pages work without JavaScript; usable from 360 px; WCAG AA contrast in both themes.
 
 ## Non-goals
@@ -47,16 +49,19 @@ Shape:
 ```json
 { "version": 1,
   "source_text": "<exact eligibility_bn the rules restate>",
-  "units": [ { "label": "বিজ্ঞান (A)", "groups": ["science"], "total": 8.0, "total_hi": null,
+  "units": [ { "label": "বিজ্ঞান (A)", "unit_codes": ["A"], "groups": ["science"],
+               "other_groups": "no", "total": 8.0, "total_hi": null,
                "each": 3.5, "ssc": null, "hsc": null, "condition": null } ],
   "merit": { "ssc": 8, "hsc": 12, "exam_max": 100, "source_text": "<exact exam_pattern_bn>" } }
 ```
-`groups` uses `science | humanities | business` (map from the existing plan profile's group values if they
-differ). `merit` is optional. All numeric fields are nullable.
+`groups` uses `science | humanities | business`, the values the saved plan already has. `other_groups` is
+`no | maybe`: the result ceiling for a group not listed. `unit_codes` links a rule to `units.code`; one rule
+may cover several codes (CU B, B1 and B2) and may be empty when the cycle has no such unit. A database unit
+that no rule names is "unknown". `merit` is optional. All numeric fields are nullable.
 
 - Rules live in the repo as `src/admission_bot/registry/eligibility_2026_27.json`, keyed by institution
-  slug, restating only what `eligibility_bn` says. Starting point: the old site's `eligibility.py`,
-  re-checked line by line against the live text.
+  slug, restating only what `eligibility_bn` says. Starting point: `web/app/eligibility.py` in the
+  user's GitHub repo `AdmissionInfoLagbeBOT`, re-checked line by line against the live text.
 - A CLI command prints a dry-run table (official text beside each rule) and writes only with `--apply`.
   It refuses an institution whose live `eligibility_bn` differs from `source_text`.
 - **The user reviews that table before the live write.** Until then the site shows official text only.
@@ -69,15 +74,20 @@ Result per unit, then best unit wins for the university:
 
 | Result | When | Shown as |
 |---|---|---|
-| no | group not listed, or any stated minimum is missed | empty bubble, "যোগ্য নয়" |
-| maybe | minimums met, but `condition` is set (subject grades, pre-selection) or total is between `total` and `total_hi` | half bubble, "শর্ত আছে" + the condition |
+| no | group not listed and `other_groups` is "no", or any stated minimum is missed | empty bubble, "যোগ্য নয়" |
+| maybe | minimums met, but the group is not listed and `other_groups` is "maybe", or `condition` is set (subject grades, pre-selection) or total is between `total` and `total_hi` | half bubble, "শর্ত আছে" + the condition |
 | yes | every stated minimum met and no condition | filled bubble, "যোগ্য" |
 | unknown | no valid rules | no bubble, "নিয়ম দেখে নাও" + official text |
 
 - Totals compare in hundredths, never raw floats (4.10 + 3.90 must equal 8.00).
-- Where the text names a unit but not which groups may apply (RU, CU, KU, CoU and others), `groups` lists
-  all three and `condition` says "কোন বিভাগ আবেদন করতে পারবে বিজ্ঞপ্তিতে দেখে নাও"; the mockup's simpler
-  "যোগ্য" for these is sample data. The user can upgrade any of them in review.
+- Which groups a unit accepts, when drafting the rules:
+  - Text says any group ("সকল বিভাগ", "যেকোনো বিভাগ"): all three listed.
+  - Unit named for science or engineering: `science` listed, `other_groups` "no".
+  - Unit named for arts, social science, law, business or fine arts: the named group listed (humanities, or
+    business; all three for fine arts), `other_groups` "maybe", because science students often may apply but
+    the text does not say so.
+  - No group named (CoU "B ও C", HSTU, JU, BUP): nothing listed, `other_groups` "maybe".
+  The user can change any of them in the review.
 - Second-timer switch: `second_time_bn` starting "নেই" gives "no" for every unit; "আছে" changes nothing but
   shows its deduction note; empty gives "maybe".
 - Every result screen says the final decision is in the official notice, with its link.
@@ -85,6 +95,16 @@ Result per unit, then best unit wins for the university:
 Merit formulas only where the text states them: medical (SSC×8 + HSC×12 + 100), agri (25 + 25 + 100, so
 ×5 each), JU (SSC×1.5 + HSC×2.5 + 80). Nursing is left out: its text gives ×20 and ×30 with a total of
 150, which does not add up. The generic calculator stays.
+
+**Order of release.** The user's rule review and the live write come before the public deploy. If no
+university has valid rules, Home leads with "আবেদন চলছে" and the form is not shown.
+
+## Saved universities and units
+Saving a university saves all its units; on its page the student can then pick only their units, as the old
+site allowed. The plan gains `units: { [slug]: string[] }` (unit codes; absent means not picked). When not
+picked, exams of units that come out "no" for the profile are left out, and everything else is kept. The
+same set of exams drives the countdown, routine, clash warning, `.ics` and share image. With nothing saved,
+the next exam overall skips "no" units when a profile exists. Fees are per university, as today.
 
 ## Pages
 Bottom bar on phones, top bar from 760 px: হোম, ভার্সিটি, ক্যালেন্ডার, আপডেট, আমার. Tools open from Home and আমার.
@@ -113,6 +133,7 @@ Existing URLs stay (`/timeline` is the calendar, `/plan` is আমার). Heade
 - **Tools `/tools`.** Merit calculator (official formulas, plus the generic one), photo and signature
   resizer, focus timer, syllabus checklist: existing logic, restyled.
 - **About `/about`.** Who runs it, where data comes from, what stays in the browser, Telegram, contact.
+  Text and contact links are carried over from the old site's own about section.
 - **Search.** Header button opens a dialog over universities and pages; `/` key opens it on desktop.
 
 Personal data stays in localStorage under the existing plan key, extended with safe defaults so existing
