@@ -28,7 +28,7 @@ export function Hero({ unis, profile, hasRules, today, updated, week, examsToday
         {updated && (
           <span className="hero-live">
             <i aria-hidden="true" />
-            শেষ আপডেট {updated === today ? "আজ" : formatDayBn(updated).full}
+            Updated {updated === today ? "today" : formatDayBn(updated).full}
           </span>
         )}
       </div>
@@ -54,14 +54,14 @@ export function Hero({ unis, profile, hasRules, today, updated, week, examsToday
       </p>
       <ul className="hero-stats">
         <li>
-          <b>{bnDigits(examsToday)}</b> আজ পরীক্ষা
+          <b>{bnDigits(examsToday)}</b> Exams today
         </li>
         <li>
-          <b>{bnDigits(open)}</b> আবেদন চলছে
+          <b>{bnDigits(open)}</b> Open now
         </li>
         {yes !== null && (
           <li>
-            <b>{bnDigits(yes)}</b> ভার্সিটিতে তুমি যোগ্য
+            <b>{bnDigits(yes)}</b> Eligible
           </li>
         )}
       </ul>
@@ -69,23 +69,23 @@ export function Hero({ unis, profile, hasRules, today, updated, week, examsToday
         {!hasRules ? (
           <Link href="/universities" className="btn btn-gold">
             <ListChecks aria-hidden="true" />
-            ভার্সিটির তালিকা
+            All universities
           </Link>
         ) : profile ? (
           // A plain link for the jump: it also works when #results is already in the address.
           <a href="#results" className="btn btn-gold">
             <ShieldCheck aria-hidden="true" />
-            আমার ফলাফল দেখো
+            See my results
           </a>
         ) : (
           <Link href="/plan" className="btn btn-gold">
             <ShieldCheck aria-hidden="true" />
-            যোগ্যতা যাচাই করো
+            Check eligibility
           </Link>
         )}
         <Link href="/timeline" className="btn">
           <CalendarDays aria-hidden="true" />
-          পুরো ক্যালেন্ডার
+          Full calendar
         </Link>
       </div>
     </section>

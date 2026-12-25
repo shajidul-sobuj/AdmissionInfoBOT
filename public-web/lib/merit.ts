@@ -23,3 +23,8 @@ export function meritScore(input: MeritInput): number {
   const total = input.ssc * input.sscWeight + input.hsc * input.hscWeight + (input.exam ?? 0);
   return Math.round(total * 100) / 100;
 }
+
+/** MCQ mark after negative marking, rounded to 2 decimals. */
+export function markAfterCuts({ right, wrong, each, cut }: { right: number; wrong: number; each: number; cut: number }): number {
+  return Math.round((right * each - wrong * cut) * 100) / 100;
+}

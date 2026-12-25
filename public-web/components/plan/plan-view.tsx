@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { CalendarPlus, TriangleAlert } from "lucide-react";
+import { CalendarPlus, Mail, Send, TriangleAlert } from "lucide-react";
 import { downloadIcs } from "@/lib/calendar-file";
 import { examTitle, pickedUnits, myDates, myExams, myUnis, type Notices, type Uni } from "@/lib/catalog";
 import { bnDigits, formatDayBn } from "@/lib/dates";
@@ -11,6 +11,7 @@ import { answer } from "@/lib/fresh";
 import { findClashes, parseFeeTaka } from "@/lib/plan";
 import { useSaved } from "@/lib/use-saved";
 import { Loading, Section } from "../bits";
+import { CHANNEL_URL } from "../empty-state";
 import { MyUniCard } from "../my-uni";
 import { ProfileForm } from "../profile-form";
 import { Deadlines } from "./deadlines";
@@ -24,7 +25,7 @@ function Fees({ unis }: { unis: Uni[] }) {
   const total = fees.reduce((sum, f) => sum + (f.taka ?? 0), 0);
   const unclear = fees.filter((f) => f.taka === null).length;
   return (
-    <Section title="আবেদনের খরচ">
+    <Section title="Application cost">
       <div className="card card-pad">
         <ul>
           {fees.map(({ u, taka }) => (
@@ -40,7 +41,7 @@ function Fees({ unis }: { unis: Uni[] }) {
         </ul>
         {total > 0 && (
           <p className="cost-total">
-            <span>মোট</span>
+            <span>Total</span>
             <b>{bnDigits(total.toLocaleString("en-US"))} টাকা</b>
           </p>
         )}
@@ -69,9 +70,9 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
   return (
     <>
       <div className="card card-pad">
-        <h2 className="mb-2 text-lg font-semibold">আমার জিপিএ</h2>
+        <h2 className="mb-2 text-lg font-semibold">My GPA</h2>
         <ProfileForm
-          submitLabel={hasRules ? "যোগ্যতা দেখাও" : "সেভ করো"}
+          submitLabel={hasRules ? "Show my results" : "Save"}
           onSaved={() => {
             if (hasRules) {
               answer.fresh = true;
@@ -88,7 +89,7 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
       </div>
 
       {clashes.length > 0 && (
-        <Section title="পরীক্ষা গায়ে গায়ে পড়েছে">
+        <Section title="Exam clashes">
           <ul className="stack">
             {clashes.map((c) => (
               <li key={`${c.date}${c.a}${c.b}`} className={`clash ${c.kind === "same_day" ? "bad" : "warn"}`}>
@@ -106,16 +107,18 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
         </Section>
       )}
 
-      <Section title="আমার রুটিন" link={saved.length > 0 ? { href: "/universities", label: "আরও যোগ করো" } : undefined}>
-        {saved.length > 0 || dates.length > 0 ? (
+      <Section title="My routine" id="routine" link={saved.length > 0 ? { href: "/universities", label: "Add more" } : undefined}>
+        {dates.length > 0 && (
+          <div className="mb-3 flex flex-wrap gap-2">
+            <button type="button" className="btn" onClick={() => downloadIcs(dates, "admission-plan.ics")}>
+              <CalendarPlus aria-hidden="true" />
+              Add to calendar
+            </button>
+            {exams.length > 0 && <ShareCard exams={exams} site={site} />}
+          </div>
+        )}
+        {saved.length > 0 ? (
           <>
-            <div className="mb-3 flex flex-wrap gap-2">
-              <button type="button" className="btn" disabled={dates.length === 0} onClick={() => downloadIcs(dates, "admission-plan.ics")}>
-                <CalendarPlus aria-hidden="true" />
-                ফোনের ক্যালেন্ডারে নাও
-              </button>
-              {exams.length > 0 && <ShareCard exams={exams} site={site} />}
-            </div>
             {unpicked && (
               <p className="muted mb-3">সব ইউনিটের পরীক্ষা দেখাচ্ছে। শুধু নিজেরগুলো রাখতে ভার্সিটির নামে চেপে ইউনিট বাছাই করো।</p>
             )}
@@ -130,7 +133,7 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
             <strong>রুটিন এখনো খালি</strong>
             <p>ভার্সিটির তারায় চাপলে তার সব তারিখ এখানে সাজানো থাকবে।</p>
             <Link href="/universities" className="btn btn-primary mt-3">
-              ভার্সিটি বাছাই করো
+              Choose universities
             </Link>
           </div>
         )}
@@ -140,9 +143,29 @@ export function PlanView({ unis, notices, today, site }: { unis: Uni[]; notices:
 
       <Deadlines today={today} />
 
-      <Section title="আমার তথ্য">
-        <p className="mb-3">জিপিএ, সেভ করা তালিকা, ডেডলাইন আর সিলেবাস এই ব্রাউজার ছাড়া আর কোথাও নেই। মুছলে ফেরত আনা যাবে না।</p>
-        <WipeButton />
+      <Section title="About us & privacy" id="about">
+        <div className="card card-pad stack">
+          <p>
+            <b>Admission Info Lagbe?</b> একটি স্বাধীন শিক্ষার্থী-সহায়ক উদ্যোগ। আমাদের টেলিগ্রাম বট অফিসিয়াল ভর্তি পোর্টাল ও বিজ্ঞপ্তি নিয়মিত পড়ে, আর এই সাইট সেই একই যাচাই করা ডেটাবেজ থেকে চলে।
+          </p>
+          <p className="muted">
+            তোমার জিপিএ, সেভ করা তালিকা, ডেডলাইন আর পড়ার হিসাব শুধু এই ব্রাউজারে থাকে, আমাদের কাছে আসে না। ছবি রিসাইজও তোমার ফোনেই হয়, কোথাও আপলোড হয় না।
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
+              <Send aria-hidden="true" />
+              Telegram channel
+            </a>
+            <a href="mailto:admissioninfolagbe@gmail.com" className="btn">
+              <Mail aria-hidden="true" />
+              Email us
+            </a>
+            <WipeButton />
+          </div>
+          <Link href="/about" className="link link-row">
+            Read more
+          </Link>
+        </div>
       </Section>
     </>
   );

@@ -11,7 +11,7 @@ export function WipeButton() {
     <>
       <button type="button" className="btn" onClick={() => dialog.current?.showModal()}>
         <Trash2 aria-hidden="true" />
-        আমার সব ডেটা মুছে ফেলো
+        Delete all my data
       </button>
       <dialog ref={dialog} aria-labelledby="wipe-h">
         <h2 id="wipe-h" className="text-lg font-semibold">
@@ -20,7 +20,7 @@ export function WipeButton() {
         <p className="my-3">জিপিএ, সেভ করা ভার্সিটি, ডেডলাইন, সিলেবাস আর থিম মুছে যাবে। আর ফেরত আনা যাবে না।</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn" autoFocus onClick={() => dialog.current?.close()}>
-            না, থাক
+            Cancel
           </button>
           <button
             type="button"
@@ -30,7 +30,7 @@ export function WipeButton() {
               dialog.current?.close();
             }}
           >
-            হ্যাঁ, মুছে ফেলো
+            Yes, delete
           </button>
         </div>
       </dialog>

@@ -17,10 +17,10 @@ import { SaveButton } from "./save-button";
 const TONE = { brand: "pill-brand", danger: "pill-bad", muted: "pill-muted" } as const;
 
 const VIEWS = [
-  { key: "all", label: "সব" },
-  { key: "mine", label: "আমি যোগ্য" },
-  { key: "open", label: "আবেদন চলছে" },
-  { key: "saved", label: "সেভ করা" },
+  { key: "all", label: "All" },
+  { key: "mine", label: "Eligible" },
+  { key: "open", label: "Open now" },
+  { key: "saved", label: "Saved" },
 ] as const;
 
 export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }) {
@@ -52,11 +52,11 @@ export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }
     <>
       <label className="search mb-3">
         <Search aria-hidden="true" />
-        <span className="sr-only">ভার্সিটি খোঁজো</span>
+        <span className="sr-only">Search universities</span>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="নাম বা সংক্ষেপ, যেমন খুবি বা KU" autoComplete="off" />
       </label>
       <div className="card filters mb-4">
-        <div role="group" aria-label="কোনগুলো দেখাবে" className="tabs">
+        <div role="group" aria-label="Filter universities" className="tabs">
           {VIEWS.filter((v) => v.key !== "mine" || hasRules).map((v) => (
             <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)}>
               {v.label}
@@ -64,10 +64,10 @@ export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }
           ))}
         </div>
         <div className="filters-row">
-          <DropMenu label="ভার্সিটির ধরন" value={cat ? CATEGORY_LABELS[cat] : "সব ধরন"} on={!!cat}>
+          <DropMenu label="University type" value={cat ? CATEGORY_LABELS[cat] : "All types"} on={!!cat}>
             {["", ...categories].map((c) => (
               <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}>
-                {c ? CATEGORY_LABELS[c] : "সব ধরনের ভার্সিটি"}
+                {c ? CATEGORY_LABELS[c] : "All types"}
                 {cat === c && <Check size={16} aria-hidden="true" />}
               </button>
             ))}
@@ -75,11 +75,11 @@ export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }
           {(q || cat || view !== "all") && (
             <button type="button" className="link link-row" onClick={clear}>
               <X size={16} aria-hidden="true" />
-              ফিল্টার মুছো
+              Clear
             </button>
           )}
           <p className="muted ml-auto" role="status">
-            {bnDigits(shown.length)}টি ভার্সিটি
+            {bnDigits(shown.length)} universities
           </p>
         </div>
       </div>
@@ -95,11 +95,11 @@ export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }
           </p>
           {view === "mine" && ready && !profile && (
             <Link href="/plan" className="btn btn-primary mr-2 mt-3">
-              জিপিএ সেট করো
+              Set GPA
             </Link>
           )}
           <button type="button" className="btn mt-3" onClick={clear}>
-            সব ভার্সিটি দেখাও
+            Show all
           </button>
         </div>
       ) : (

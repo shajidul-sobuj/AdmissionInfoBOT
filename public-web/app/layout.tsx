@@ -73,10 +73,10 @@ async function Search() {
 }
 
 const MORE = [
-  { href: "/compare", label: "তুলনা" },
-  { href: "/circulars", label: "সার্কুলার" },
-  { href: "/tools", label: "টুলস" },
-  { href: "/about", label: "আমাদের কথা" },
+  { href: "/compare", label: "Compare" },
+  { href: "/circulars", label: "Circulars" },
+  { href: "/tools", label: "Tools" },
+  { href: "/about", label: "About us" },
 ];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -90,12 +90,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body>
         <a href="#main" className="skip-link">
-          মূল লেখায় যাও
+          Skip to content
         </a>
         <div className="shell">
           <div className="sidebar">
             <Brand />
-            <nav aria-label="প্রধান মেনু" className="side-nav">
+            <nav aria-label="Main menu" className="side-nav">
               <Suspense fallback={<NavLinks variant="side" />}>
                 <ActiveNavLinks variant="side" />
               </Suspense>
@@ -115,21 +115,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               {children}
             </main>
             <footer className="site-foot">
-              <nav aria-label="আরও পেজ" className="flex flex-wrap gap-x-5">
+              <nav aria-label="More pages" className="flex flex-wrap gap-x-5">
                 {MORE.map((m) => (
                   <Link key={m.href} href={m.href} className="link-row">
                     {m.label}
                   </Link>
                 ))}
                 <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="link-row">
-                  টেলিগ্রাম চ্যানেল
+                  Telegram channel
                 </a>
               </nav>
               <p>আবেদনের আগে অফিসিয়াল বিজ্ঞপ্তি মিলিয়ে নাও।</p>
             </footer>
           </div>
         </div>
-        <nav aria-label="নিচের মেনু" className="dock">
+        <nav aria-label="Bottom menu" className="dock">
           <Suspense fallback={<NavLinks variant="dock" />}>
             <ActiveNavLinks variant="dock" />
           </Suspense>

@@ -65,7 +65,7 @@ export function UnitList({ uni, units }: { uni: Uni; units: { code: string; name
 
       {rules.length > 0 && (
         <>
-          <h3 className="mb-2 mt-5 text-base font-semibold">ইউনিটের শর্ত</h3>
+          <h3 className="mb-2 mt-5 text-base font-semibold">Unit requirements</h3>
           <ul className="list card">
             {rules.map((r) => {
               const mine = profile && evaluateUnit(r, profile, uni.secondTimeText);

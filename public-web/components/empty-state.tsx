@@ -27,7 +27,7 @@ export function EmptyState({
         {children}
         <a href={CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="btn">
           <Send aria-hidden="true" />
-          টেলিগ্রাম চ্যানেল
+          Telegram channel
         </a>
       </div>
     </div>

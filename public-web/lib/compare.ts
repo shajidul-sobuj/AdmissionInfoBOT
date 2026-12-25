@@ -29,15 +29,15 @@ function facts(d: InstitutionDetail, today: string): [string, string][] {
   };
   const text = (s: string | null | undefined) => s?.trim() || NONE;
   return [
-    ["এখনকার অবস্থা", stageOf(rows, today).label],
-    ["আবেদনের শেষ দিন", deadline()],
-    ["পরীক্ষা", exam()],
-    ["আবেদন ফি", text(cycle?.application_fee_bn)],
-    ["যোগ্যতা", text(cycle?.eligibility_bn)],
-    ["পরীক্ষার ধরন", text(cycle?.exam_pattern_bn)],
-    ["নেগেটিভ মার্কিং", text(cycle?.negative_marking_bn)],
-    ["সেকেন্ড টাইম", text(cycle?.second_time_bn)],
-    ["পরীক্ষাকেন্দ্র", text(cycle?.exam_centers_bn)],
+    ["Status", stageOf(rows, today).label],
+    ["Application deadline", deadline()],
+    ["Exam", exam()],
+    ["Application fee", text(cycle?.application_fee_bn)],
+    ["Eligibility", text(cycle?.eligibility_bn)],
+    ["Exam pattern", text(cycle?.exam_pattern_bn)],
+    ["Negative marking", text(cycle?.negative_marking_bn)],
+    ["Second time", text(cycle?.second_time_bn)],
+    ["Exam centres", text(cycle?.exam_centers_bn)],
   ];
 }
 

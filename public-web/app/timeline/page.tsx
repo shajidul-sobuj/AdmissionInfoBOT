@@ -15,7 +15,7 @@ import { parseMonth } from "@/lib/month";
 import { buildTimeline } from "@/lib/timeline";
 
 export const metadata: Metadata = {
-  title: "ক্যালেন্ডার",
+  title: "Calendar",
   description: "সব বিশ্ববিদ্যালয়ের আবেদন, প্রবেশপত্র, ভর্তি পরীক্ষা ও ফলাফলের যাচাই করা তারিখ।",
 };
 
@@ -85,7 +85,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
 export default function TimelinePage(props: { searchParams: SearchParams }) {
   return (
     <>
-      <PageHead title="ক্যালেন্ডার" sub="পুরো সিজনের আবেদন, পরীক্ষা আর ফলের তারিখ। প্রতিটির পাশে সূত্র আছে।" />
+      <PageHead title="Calendar" sub="পুরো সিজনের আবেদন, পরীক্ষা আর ফলের তারিখ। প্রতিটির পাশে সূত্র আছে।" />
       <Suspense fallback={<Loading />}>
         <Content searchParams={props.searchParams} />
       </Suspense>

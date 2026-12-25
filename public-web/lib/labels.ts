@@ -1,37 +1,36 @@
 import type { MonthGroup } from "./timeline";
 
-// Copied unchanged from dashboard/lib/format.ts.
 export const EVENT_TYPE_LABELS: Record<string, string> = {
-  application_start: "আবেদন শুরু",
-  application_deadline: "আবেদনের শেষ তারিখ",
-  registration: "নিবন্ধন",
-  admit_card: "প্রবেশপত্র",
-  exam: "ভর্তি পরীক্ষা",
-  seat_plan: "আসন বিন্যাস",
-  result: "ফলাফল",
-  merit_list: "মেধা তালিকা",
-  waiting_list: "অপেক্ষমাণ তালিকা",
-  other: "অন্যান্য",
+  application_start: "Application start",
+  application_deadline: "Application deadline",
+  registration: "Registration",
+  admit_card: "Admit card",
+  exam: "Admission test",
+  seat_plan: "Seat plan",
+  result: "Result",
+  merit_list: "Merit list",
+  waiting_list: "Waiting list",
+  other: "Other",
 };
 
 export const EVENT_GROUPS = [
-  { key: "application", label: "আবেদন", types: ["application_start", "application_deadline", "registration"] },
-  { key: "admit", label: "প্রবেশপত্র", types: ["admit_card", "seat_plan"] },
-  { key: "exam", label: "পরীক্ষা", types: ["exam"] },
-  { key: "result", label: "ফলাফল", types: ["result", "merit_list", "waiting_list"] },
+  { key: "application", label: "Application", types: ["application_start", "application_deadline", "registration"] },
+  { key: "admit", label: "Admit card", types: ["admit_card", "seat_plan"] },
+  { key: "exam", label: "Exam", types: ["exam"] },
+  { key: "result", label: "Result", types: ["result", "merit_list", "waiting_list"] },
 ] as const;
 
 export const CATEGORY_LABELS: Record<string, string> = {
-  public: "পাবলিক",
-  gst: "গুচ্ছ",
-  engineering: "ইঞ্জিনিয়ারিং",
-  agri: "কৃষি",
-  medical: "মেডিকেল",
-  nu: "জাতীয় বিশ্ববিদ্যালয়",
-  private: "প্রাইভেট",
-  college: "কলেজ",
-  degree: "ডিগ্রি",
-  other: "অন্যান্য",
+  public: "Public",
+  gst: "GST (গুচ্ছ)",
+  engineering: "Engineering",
+  agri: "Agriculture",
+  medical: "Medical",
+  nu: "National University",
+  private: "Private",
+  college: "College",
+  degree: "Degree",
+  other: "Other",
 };
 
 export function eventLabel(type: string): string {

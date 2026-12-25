@@ -17,10 +17,10 @@ import { MyUniCard } from "../my-uni";
 import { UniRow } from "../uni-row";
 
 const VIEWS = [
-  { key: "all", label: "সব" },
-  { key: "yes", label: "যোগ্য" },
-  { key: "maybe", label: "শর্ত আছে" },
-  { key: "open", label: "আবেদন চলছে" },
+  { key: "all", label: "All" },
+  { key: "yes", label: "Eligible" },
+  { key: "maybe", label: "Conditional" },
+  { key: "open", label: "Open now" },
 ] as const;
 
 const inView = (r: Ranked, view: string) => (view === "open" ? !!r.uni.open : view === "all" || r.result === view);
@@ -61,7 +61,7 @@ function Results({ unis, profile, today }: { unis: Uni[]; profile: Profile; toda
       </h2>
       {matches.length > 0 ? (
         <>
-          <div role="group" aria-label="কোনগুলো দেখাবে" className="card tabs tabs-count mb-3">
+          <div role="group" aria-label="Filter results" className="card tabs tabs-count mb-3">
             {VIEWS.map((v) => (
               <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)}>
                 <b>
@@ -95,11 +95,11 @@ function Results({ unis, profile, today }: { unis: Uni[]; profile: Profile; toda
 function OpenNow({ unis, today }: { unis: Uni[]; today: string }) {
   const open = unis.filter((u) => u.open).sort((a, b) => a.open!.end.localeCompare(b.open!.end));
   return (
-    <Section title="আবেদন চলছে" link={{ href: "/universities", label: "সব ভার্সিটি" }}>
+    <Section title="Applications open" link={{ href: "/universities", label: "All universities" }}>
       {open.length ? (
         <ul className="list card">
           {open.map((u) => (
-            <UniRow key={u.slug} uni={u} note={u.fee?.trim() ? `ফি: ${u.fee.trim()}` : "ফি জানা যায়নি"} today={today} />
+            <UniRow key={u.slug} uni={u} note={u.fee?.trim() ? `Fee: ${u.fee.trim()}` : "ফি জানা যায়নি"} today={today} />
           ))}
         </ul>
       ) : (
@@ -158,10 +158,10 @@ export function HomeView({ unis, notices, today, updated, week, examsToday, chil
         <div className="section flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">
             {GROUPS.find((g) => g.key === profile.group)!.label}, SSC {gpaText(profile.ssc)}, HSC {gpaText(profile.hsc)}
-            {profile.secondTime && ", সেকেন্ড টাইমার"}
+            {profile.secondTime && ", Second timer"}
           </h2>
           <Link href="/plan" className="btn">
-            জিপিএ বদলাও
+            Change GPA
           </Link>
         </div>
       ) : (
@@ -172,7 +172,7 @@ export function HomeView({ unis, notices, today, updated, week, examsToday, chil
               <p className="muted">তাহলে তোমার জিপিএ সেট করে ফেলো। লগইন লাগে না, তথ্য শুধু তোমার ফোনেই থাকে।</p>
             </div>
             <Link href="/plan" className="btn btn-primary">
-              জিপিএ সেট করো
+              Set GPA
             </Link>
           </section>
         )
@@ -180,14 +180,14 @@ export function HomeView({ unis, notices, today, updated, week, examsToday, chil
       {hasRules && <Starter unis={unis} plan={plan} />}
 
       {(cards.length > 0 || own.length > 0) && (
-        <Section title="আমার রুটিন" link={{ href: "/plan", label: "পুরো রুটিন" }}>
+        <Section title="My routine" link={{ href: "/plan", label: "Full routine" }}>
           <ul className="tickets">
             {cards.map((c) => (
               <MyUniCard key={c.uni.slug} card={c} notice={notices[c.uni.slug]} today={today} />
             ))}
             {own.map((d) => (
               <li key={d.key}>
-                <Ticket href="/plan#deadlines" iso={d.when} title={d.title} meta="নিজের ডেডলাইন" saved />
+                <Ticket href="/plan#deadlines" iso={d.when} title={d.title} meta="My deadline" saved />
               </li>
             ))}
           </ul>

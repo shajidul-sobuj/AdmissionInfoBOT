@@ -20,7 +20,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
         onClick={() => retry()}
         className="btn btn-primary mt-3"
       >
-        আবার চেষ্টা করো
+        Try again
       </button>
     </>
   );

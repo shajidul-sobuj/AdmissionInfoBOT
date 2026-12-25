@@ -10,9 +10,9 @@ import { Field } from "./field";
 type Preset = { key: string; label: string; w: number; h: number; kb: number };
 
 const PRESETS: Preset[] = [
-  { key: "photo", label: "ছবি ৩০০×৩০০ (১০০ কেবি)", w: 300, h: 300, kb: 100 },
-  { key: "sign", label: "স্বাক্ষর ৩০০×৮০ (৬০ কেবি)", w: 300, h: 80, kb: 60 },
-  { key: "custom", label: "নিজের মাপ", w: 0, h: 0, kb: 0 },
+  { key: "photo", label: "Photo 300×300 (100 KB)", w: 300, h: 300, kb: 100 },
+  { key: "sign", label: "Signature 300×80 (60 KB)", w: 300, h: 80, kb: 60 },
+  { key: "custom", label: "Custom size", w: 0, h: 0, kb: 0 },
 ];
 
 type Out = { url: string; kb: number; w: number; h: number; over: boolean; name: string };
@@ -88,14 +88,10 @@ export function PhotoResizer() {
   }
 
   return (
-    <section id="photo" className="card card-pad" aria-labelledby="photo-h">
-      <h2 id="photo-h" className="text-lg font-semibold">
-        ছবি ও স্বাক্ষর রিসাইজ
-      </h2>
-      <p className="muted">ছবি কোথাও আপলোড হয় না, পুরো কাজ তোমার ফোনেই হয়।</p>
+    <section className="card card-pad" aria-label="Photo and signature resize">
       <form onSubmit={run} noValidate className="mt-3">
         <div className="field">
-        <label htmlFor="photo-file">ছবি বাছাই করো</label>
+        <label htmlFor="photo-file">Choose a photo</label>
         <input
           id="photo-file"
           type="file"
@@ -107,7 +103,7 @@ export function PhotoResizer() {
         />
         </div>
         <fieldset className="mt-3">
-          <legend className="mb-1 text-sm font-semibold">মাপ</legend>
+          <legend className="mb-1 text-sm font-semibold">Size</legend>
           <div className="flex flex-wrap gap-2">
             {PRESETS.map((p) => (
               <button
@@ -124,9 +120,9 @@ export function PhotoResizer() {
         </fieldset>
         {isCustom && (
           <div className="form-grid mt-3">
-            <Field label="প্রস্থ (পিক্সেল)" value={cw} onChange={setCw} error={size.w === null ? "১৬ থেকে ৪০০০" : null} submitted={submitted} inputMode="numeric" />
-            <Field label="উচ্চতা (পিক্সেল)" value={ch} onChange={setCh} error={size.h === null ? "১৬ থেকে ৪০০০" : null} submitted={submitted} inputMode="numeric" />
-            <Field label="সর্বোচ্চ কেবি" value={ckb} onChange={setCkb} error={size.kb === null ? "৫ থেকে ২০০০" : null} submitted={submitted} inputMode="numeric" />
+            <Field label="Width (px)" value={cw} onChange={setCw} error={size.w === null ? "১৬ থেকে ৪০০০" : null} submitted={submitted} inputMode="numeric" />
+            <Field label="Height (px)" value={ch} onChange={setCh} error={size.h === null ? "১৬ থেকে ৪০০০" : null} submitted={submitted} inputMode="numeric" />
+            <Field label="Max KB" value={ckb} onChange={setCkb} error={size.kb === null ? "৫ থেকে ২০০০" : null} submitted={submitted} inputMode="numeric" />
           </div>
         )}
         <button
@@ -135,7 +131,7 @@ export function PhotoResizer() {
           className="btn btn-primary mt-4"
         >
           <ImageDown size={20} aria-hidden="true" />
-          {busy ? "তৈরি হচ্ছে…" : "রিসাইজ করো"}
+          {busy ? "Working…" : "Resize"}
         </button>
       </form>
       <div role="status" className="mt-3">
@@ -143,9 +139,9 @@ export function PhotoResizer() {
         {out && (
           <div>
             {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
-            <img src={out.url} alt="রিসাইজ করা ছবির প্রিভিউ" width={out.w} height={out.h} className="max-w-full rounded border border-rule" />
+            <img src={out.url} alt="Preview of the resized photo" width={out.w} height={out.h} className="max-w-full rounded border border-rule" />
             <p className="mt-2">
-              {bnDigits(out.w)}×{bnDigits(out.h)} পিক্সেল, {bnDigits(out.kb.toFixed(1))} কেবি
+              {bnDigits(out.w)}×{bnDigits(out.h)} px, {bnDigits(out.kb.toFixed(1))} KB
             </p>
             {out.over && (
               <p className="text-danger">এই মাপে সীমার মধ্যে আনা গেল না। ছোট মাপ দিয়ে আবার চেষ্টা করো।</p>
@@ -156,7 +152,7 @@ export function PhotoResizer() {
               className="btn mt-2"
             >
               <Download size={20} aria-hidden="true" />
-              JPEG ডাউনলোড
+              Download JPEG
             </a>
           </div>
         )}

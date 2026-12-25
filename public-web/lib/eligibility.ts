@@ -29,10 +29,10 @@ export type Rules = { units: UnitRule[]; merit: Merit | null };
 export type UnitResult = { rule: UnitRule; result: Known; why: string };
 
 export const RESULT_LABELS: Record<Result, string> = {
-  yes: "যোগ্য",
-  maybe: "শর্ত আছে",
-  no: "যোগ্য নয়",
-  unknown: "বিজ্ঞপ্তি দেখো",
+  yes: "Eligible",
+  maybe: "Conditional",
+  no: "Not eligible",
+  unknown: "See notice",
 };
 
 const RANK: Record<Result, number> = { unknown: 0, no: 1, maybe: 2, yes: 3 };

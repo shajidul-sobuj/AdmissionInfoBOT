@@ -39,17 +39,17 @@ describe("stageOf", () => {
   });
   it("upcoming exam in 18 days", () => {
     expect(stageOf([row(1, "exam", "2027-01-11")], today)).toEqual({
-      label: "ভর্তি পরীক্ষা ১৮ দিন পরে",
+      label: "Admission test ১৮ দিন পরে",
       tone: "brand",
     });
   });
   it("picks the nearest upcoming event and ignores past ones", () => {
     const rows = [row(1, "result", "2027-03-01"), row(2, "exam", "2027-01-11"), row(3, "exam", "2026-12-01")];
-    expect(stageOf(rows, today).label).toBe("ভর্তি পরীক্ষা ১৮ দিন পরে");
+    expect(stageOf(rows, today).label).toBe("Admission test ১৮ দিন পরে");
   });
   it("event today is danger with আজ first", () => {
     expect(stageOf([row(1, "exam", today)], today)).toEqual({
-      label: "আজ ভর্তি পরীক্ষা",
+      label: "আজ Admission test",
       tone: "danger",
     });
   });

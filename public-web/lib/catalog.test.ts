@@ -111,7 +111,7 @@ describe("myExams", () => {
 
 describe("myDates", () => {
   const date = (id: number, unitCode: string | null, date: string, endDate: string | null = null) => ({
-    id, type: "admit_card", label: "প্রবেশপত্র", unit: null, unitCode, date, endDate, time: null, url: null,
+    id, type: "admit_card", label: "Admit card", unit: null, unitCode, date, endDate, time: null, url: null,
   });
   const ku = uni("ku", { dates: [date(1, "A", "2027-01-05"), date(2, "B", "2027-01-04"), date(3, null, "2026-12-01", "2027-01-03")] });
 
@@ -135,14 +135,14 @@ describe("myDates", () => {
   it("a running range is named by its end, a coming one is not", () => {
     const u = uni("ku", {
       dates: [
-        { ...date(1, null, "2026-12-20", "2027-01-05"), type: "application_start", label: "আবেদন শুরু" },
+        { ...date(1, null, "2026-12-20", "2027-01-05"), type: "application_start", label: "Application start" },
         date(2, null, "2026-12-20", "2027-01-06"),
-        { ...date(3, null, "2027-01-07", "2027-01-09"), type: "application_start", label: "আবেদন শুরু" },
+        { ...date(3, null, "2027-01-07", "2027-01-09"), type: "application_start", label: "Application start" },
       ],
     });
     const out = myDates([u], { ...DEFAULT_PLAN, saved: ["ku"] }, today);
-    expect(out.map((d) => d.title)).toEqual(["ku: আবেদনের শেষ দিন", "ku: প্রবেশপত্র, শেষ দিন", "ku: আবেদন শুরু"]);
-    expect(out.map((d) => d.closes)).toEqual(["ku: আবেদনের শেষ দিন", null, "ku: আবেদনের শেষ দিন"]);
+    expect(out.map((d) => d.title)).toEqual(["ku: Application deadline", "ku: Admit card, last day", "ku: Application start"]);
+    expect(out.map((d) => d.closes)).toEqual(["ku: Application deadline", null, "ku: Application deadline"]);
   });
   it("is empty when nothing is saved", () => expect(myDates([ku], DEFAULT_PLAN, today)).toEqual([]));
 });
@@ -210,7 +210,7 @@ describe("nearestExams", () => {
 it("the countdown's calendar entry is the same event as in the routine", () => {
   const u = uni("ku", {
     exams: [{ id: 4, slug: "ku", name: "ku", unitCode: null, unitName: "ক", date: "2027-02-01", endDate: null, time: "11:00 am", url: null }],
-    dates: [{ id: 4, type: "exam", label: "ভর্তি পরীক্ষা", unitCode: null, unit: "ক", date: "2027-02-01", endDate: null, time: "11:00 am", url: null }],
+    dates: [{ id: 4, type: "exam", label: "Admission test", unitCode: null, unit: "ক", date: "2027-02-01", endDate: null, time: "11:00 am", url: null }],
   });
   expect(examDate([u], u.exams[0])).toEqual(myDates([u], { ...DEFAULT_PLAN, saved: ["ku"] }, today)[0]);
 });

@@ -24,13 +24,13 @@ export function Deadlines({ today }: { today: string }) {
     const d = cleanDeadline(form);
     if ("error" in d) return setError(d.error);
     addDeadline(d);
-    showToast("ডেডলাইন রুটিনে যোগ হয়েছে");
+    showToast("ডেডলাইন যোগ হয়েছে");
     setForm(EMPTY);
     setError(null);
   }
 
   return (
-    <Section title="নিজের ডেডলাইন" id="deadlines">
+    <Section title="My deadlines" id="deadlines">
       {items.length > 0 && (
         <ul className="list card mb-3">
           {items.map((d) => {
@@ -43,12 +43,12 @@ export function Deadlines({ today }: { today: string }) {
                     {formatDayBn(d.date).full}
                     {d.date < today && ", পেরিয়ে গেছে"}
                   </p>
-                  {href && <Ext href={href}>লিংক খোলো</Ext>}
+                  {href && <Ext href={href}>Open link</Ext>}
                 </div>
                 <button type="button" className="icon-btn" onClick={() => {
                     removeDeadline(d.id);
-                    showToast("ডেডলাইন মুছে ফেলা হয়েছে", { label: "ফিরিয়ে আনো", run: () => addDeadline(d) });
-                  }} aria-label={`${d.title} মুছে ফেলো`}>
+                    showToast("ডেডলাইন মুছে ফেলা হয়েছে", { label: "Undo", run: () => addDeadline(d) });
+                  }} aria-label={`${d.title} delete`}>
                   <Trash2 aria-hidden="true" />
                 </button>
               </li>
@@ -58,9 +58,9 @@ export function Deadlines({ today }: { today: string }) {
       )}
       <form onSubmit={submit} noValidate className="card card-pad stack">
         <div className="form-grid">
-          <Field label="কীসের ডেডলাইন" value={form.title} onChange={set("title")} error={null} submitted={false} inputMode="text" placeholder="যেমন কুয়েটের টাকা জমা" />
-          <Field label="তারিখ" type="date" value={form.date} onChange={set("date")} error={null} submitted={false} />
-          <Field label="লিংক (না দিলেও চলে)" type="url" inputMode="url" value={form.url} onChange={set("url")} error={null} submitted={false} placeholder="https://" />
+          <Field label="Title" value={form.title} onChange={set("title")} error={null} submitted={false} inputMode="text" placeholder="যেমন কুয়েটের টাকা জমা" />
+          <Field label="Date" type="date" value={form.date} onChange={set("date")} error={null} submitted={false} />
+          <Field label="Link (optional)" type="url" inputMode="url" value={form.url} onChange={set("url")} error={null} submitted={false} placeholder="https://" />
         </div>
         <p role="alert" className="field-error">
           {error}
@@ -68,7 +68,7 @@ export function Deadlines({ today }: { today: string }) {
         <div>
           <button type="submit" className="btn btn-primary">
             <Plus aria-hidden="true" />
-            যোগ করো
+            Add
           </button>
         </div>
       </form>

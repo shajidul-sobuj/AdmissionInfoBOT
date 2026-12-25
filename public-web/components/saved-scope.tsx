@@ -35,7 +35,7 @@ export function SavedScope({
             : "এই ফিল্টারে তোমার সেভ করা ভার্সিটির কিছু নেই।"}
         </p>
         <Link href="/timeline" className="btn mt-3">
-          সব তারিখ দেখো
+          Show all dates
         </Link>
       </div>
     );

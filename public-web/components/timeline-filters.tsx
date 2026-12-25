@@ -13,11 +13,11 @@ export function timelineHref(q: TimelineQuery): string {
 
 export function TimelineFilters({ q, categories }: { q: TimelineQuery; categories: string[] }) {
   const current = (on: boolean) => (on ? "true" : undefined);
-  const types = [{ key: undefined, label: "সব" }, ...EVENT_GROUPS];
-  const cats = [{ key: undefined, label: "সব ধরনের ভার্সিটি" }, ...categories.map((c) => ({ key: c, label: CATEGORY_LABELS[c] }))];
+  const types = [{ key: undefined, label: "All" }, ...EVENT_GROUPS];
+  const cats = [{ key: undefined, label: "All types" }, ...categories.map((c) => ({ key: c, label: CATEGORY_LABELS[c] }))];
   return (
     <div className="card filters no-print mb-4">
-      <nav aria-label="কীসের তারিখ" className="tabs">
+      <nav aria-label="Date type" className="tabs">
         {types.map((t) => (
           <Link key={t.label} href={timelineHref({ ...q, type: t.key })} scroll={false} aria-current={current(q.type === t.key)}>
             {t.label}
@@ -26,7 +26,7 @@ export function TimelineFilters({ q, categories }: { q: TimelineQuery; categorie
       </nav>
       <div className="filters-row">
         {categories.length > 1 && (
-          <DropMenu label="ভার্সিটির ধরন" value={q.cat ? CATEGORY_LABELS[q.cat] : "সব ধরন"} on={!!q.cat}>
+          <DropMenu label="University type" value={q.cat ? CATEGORY_LABELS[q.cat] : "All types"} on={!!q.cat}>
             {cats.map((c) => (
               <Link key={c.label} href={timelineHref({ ...q, cat: c.key })} scroll={false} aria-current={current(q.cat === c.key)}>
                 {c.label}
@@ -42,22 +42,22 @@ export function TimelineFilters({ q, categories }: { q: TimelineQuery; categorie
           className={`chip ${q.saved ? "active" : ""}`}
         >
           <Star size={16} aria-hidden="true" fill={q.saved ? "currentColor" : "none"} />
-          সেভ করা
+          Saved
         </Link>
         {(q.type || q.cat || q.saved) && (
           <Link href={timelineHref({ view: q.view, m: q.m })} scroll={false} className="link link-row">
             <X size={16} aria-hidden="true" />
-            ফিল্টার মুছো
+            Clear
           </Link>
         )}
-        <nav aria-label="কীভাবে দেখাবে" className="seg">
+        <nav aria-label="View" className="seg">
           <Link href={timelineHref({ ...q, view: undefined, m: undefined, d: undefined })} aria-current={current(!q.view)} className={q.view ? "" : "active"}>
             <List size={18} aria-hidden="true" />
-            <span className="seg-text">তালিকা</span>
+            <span className="seg-text">List</span>
           </Link>
           <Link href={timelineHref({ ...q, view: "month" })} aria-current={current(!!q.view)} className={q.view ? "active" : ""}>
             <CalendarDays size={18} aria-hidden="true" />
-            <span className="seg-text">মাস</span>
+            <span className="seg-text">Month</span>
           </Link>
         </nav>
       </div>

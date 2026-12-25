@@ -43,7 +43,7 @@ function Form({ plan, ready, submitLabel, onSaved }: Props & { plan: PlanState; 
   return (
     <form onSubmit={submit} noValidate className="stack">
       <fieldset aria-describedby={submitted && !group ? "group-err" : undefined}>
-        <legend className="font-semibold">HSC বিভাগ</legend>
+        <legend className="font-semibold">HSC group</legend>
         <div className="flex flex-wrap gap-x-3">
           {GROUPS.map((g) => (
             <label key={g.key} className="omr-pick">
@@ -59,12 +59,12 @@ function Form({ plan, ready, submitLabel, onSaved }: Props & { plan: PlanState; 
         )}
       </fieldset>
       <div className="grid max-w-md grid-cols-2 gap-3">
-        <Field label="SSC জিপিএ" value={ssc} onChange={setSsc} error={error(ssc)} submitted={submitted} placeholder="যেমন ৪.৮৩" />
-        <Field label="HSC জিপিএ" value={hsc} onChange={setHsc} error={error(hsc)} submitted={submitted} placeholder="যেমন ৪.৫০" />
+        <Field label="SSC GPA" value={ssc} onChange={setSsc} error={error(ssc)} submitted={submitted} placeholder="যেমন ৪.৮৩" />
+        <Field label="HSC GPA" value={hsc} onChange={setHsc} error={error(hsc)} submitted={submitted} placeholder="যেমন ৪.৫০" />
       </div>
       <label className="toggle min-h-11">
         <input type="checkbox" role="switch" checked={second} onChange={(e) => setSecond(e.target.checked)} />
-        সেকেন্ড টাইমার (আগেও ভর্তি পরীক্ষার বছর গেছে)
+        Second timer (আগেও ভর্তি পরীক্ষার বছর গেছে)
       </label>
       <div>
         <button type="submit" disabled={!ready} className="btn btn-primary">

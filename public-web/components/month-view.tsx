@@ -37,11 +37,11 @@ export function MonthView({
   return (
     <>
       <div className="cal-head">
-        <Link href={href(shiftMonth(month, -1))} scroll={false} className="icon-btn" aria-label="আগের মাস">
+        <Link href={href(shiftMonth(month, -1))} scroll={false} className="icon-btn" aria-label="Previous month">
           <ChevronLeft aria-hidden="true" />
         </Link>
         <h2>{label}</h2>
-        <Link href={href(shiftMonth(month, 1))} scroll={false} className="icon-btn" aria-label="পরের মাস">
+        <Link href={href(shiftMonth(month, 1))} scroll={false} className="icon-btn" aria-label="Next month">
           <ChevronRight aria-hidden="true" />
         </Link>
       </div>
@@ -90,13 +90,13 @@ export function MonthView({
       </div>
       <div className="legend">
         <span>
-          <i /> পরীক্ষা
+          <i /> Exam
         </span>
         <span>
-          <i className="dl" /> আবেদন
+          <i className="dl" /> Application
         </span>
         <span>
-          <i className="ot" /> প্রবেশপত্র, ফল ও অন্যান্য
+          <i className="ot" /> Admit card, result, other
         </span>
       </div>
 

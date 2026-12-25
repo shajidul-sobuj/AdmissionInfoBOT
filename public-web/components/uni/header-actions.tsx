@@ -36,15 +36,15 @@ export function HeaderActions({ uni, today }: { uni: Uni; today: string }) {
         <SaveButton slug={uni.slug} name={uni.short ?? uni.name} showLabel />
         <button type="button" className="btn" disabled={dates.length === 0} onClick={() => downloadIcs(dates, `${uni.slug}.ics`)}>
           <CalendarPlus aria-hidden="true" />
-          ফোনের ক্যালেন্ডারে নাও
+          Add to calendar
         </button>
         <button type="button" className="btn" onClick={share}>
           <Share2 aria-hidden="true" />
-          শেয়ার
+          Share
         </button>
         <Link href={`/compare?a=${uni.slug}`} className="btn">
           <Scale aria-hidden="true" />
-          তুলনা
+          Compare
         </Link>
       </div>
       <p role="status" className="muted break-words">

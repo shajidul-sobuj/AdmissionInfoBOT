@@ -39,7 +39,7 @@ export function ShareCard({ exams, site }: { exams: ExamInput[]; site: string })
     <>
       <button type="button" className="btn" onClick={make}>
         <ImageDown aria-hidden="true" />
-        রুটিনের ছবি
+        Save as image
       </button>
       <span role="status" className="muted self-center">
         {message}

@@ -10,7 +10,7 @@ import { getInstitution, getSeason } from "@/lib/data";
 import { dhakaToday } from "@/lib/dates";
 
 export const metadata: Metadata = {
-  title: "তুলনা",
+  title: "Compare",
   description: "দুই বিশ্ববিদ্যালয়ের ভর্তির তারিখ, ফি, যোগ্যতা আর পরীক্ষার নিয়ম পাশাপাশি দেখো।",
 };
 
@@ -69,11 +69,11 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
     <>
       <form action="/compare" className="card card-pad no-print mb-4">
         <div className="form-grid items-end">
-          {([["a", "প্রথম ভার্সিটি", a], ["b", "দ্বিতীয় ভার্সিটি", b]] as const).map(([name, label, value]) => (
+          {([["a", "First university", a], ["b", "Second university", b]] as const).map(([name, label, value]) => (
             <div key={name} className="field">
               <label htmlFor={`cmp-${name}`}>{label}</label>
               <select id={`cmp-${name}`} name={name} defaultValue={value} key={value} required>
-                <option value="">বাছাই করো</option>
+                <option value="">Select</option>
                 {list.map((i) => (
                   <option key={i.slug} value={i.slug}>
                     {i.name_bn}
@@ -83,7 +83,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
             </div>
           ))}
           <button type="submit" className="btn btn-primary">
-            তুলনা করো
+            Compare
           </button>
         </div>
       </form>
@@ -95,7 +95,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
 export default function ComparePage(props: { searchParams: SearchParams }) {
   return (
     <>
-      <PageHead title="তুলনা" sub="দুই ভার্সিটির তারিখ, ফি আর নিয়ম পাশাপাশি।" />
+      <PageHead title="Compare" sub="দুই ভার্সিটির তারিখ, ফি আর নিয়ম পাশাপাশি।" />
       <Suspense fallback={<Loading />}>
         <Content searchParams={props.searchParams} />
       </Suspense>

@@ -111,7 +111,7 @@ it("compare says when a fact is missing", () => {
       units: [], events: [], changes: [], documents: [],
     }) as unknown as InstitutionDetail;
   const rows = compareRows(d("৫০০ টাকা"), d(null), today);
-  expect(rows.find((r) => r.label === "আবেদন ফি")).toEqual({ label: "আবেদন ফি", a: "৫০০ টাকা", b: "এখনো আসেনি" });
+  expect(rows.find((r) => r.label === "Application fee")).toEqual({ label: "Application fee", a: "৫০০ টাকা", b: "এখনো আসেনি" });
 });
 
 it("compare shows a passed deadline and the end of an application range", () => {
@@ -127,8 +127,8 @@ it("compare shows a passed deadline and the end of an application range", () => 
     d([["application_start", "2026-12-20", "2027-01-05"], ["exam", "2027-01-10", "2027-01-13"]]),
     today,
   );
-  expect(rows.find((r) => r.label === "আবেদনের শেষ দিন")).toMatchObject({ a: "১০ ডিসেম্বর ২০২৬ (শেষ হয়ে গেছে)", b: "৫ জানুয়ারি ২০২৭" });
-  expect(rows.find((r) => r.label === "পরীক্ষা")).toMatchObject({
+  expect(rows.find((r) => r.label === "Application deadline")).toMatchObject({ a: "১০ ডিসেম্বর ২০২৬ (শেষ হয়ে গেছে)", b: "৫ জানুয়ারি ২০২৭" });
+  expect(rows.find((r) => r.label === "Exam")).toMatchObject({
     a: "২০ ডিসেম্বর ২০২৬ (শেষ হয়ে গেছে)", b: "১০ জানুয়ারি ২০২৭ থেকে ১৩ জানুয়ারি ২০২৭",
   });
 });

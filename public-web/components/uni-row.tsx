@@ -17,7 +17,7 @@ export function UniRow({ uni, result, note, today, at = 0 }: { uni: Uni; result?
           {uni.name}
         </Link>
         <p className="list-sub">{note}</p>
-        {(exams || uni.open) && <p className="exam-dates">{exams ? `পরীক্ষা: ${exams}` : "পরীক্ষার তারিখ জানা যায়নি"}</p>}
+        {(exams || uni.open) && <p className="exam-dates">{exams ? `Exam: ${exams}` : "পরীক্ষার তারিখ জানা যায়নি"}</p>}
       </div>
       <div className="side">
         <div className="side-text">
@@ -26,7 +26,7 @@ export function UniRow({ uni, result, note, today, at = 0 }: { uni: Uni; result?
             <p className={uni.open.end <= today ? "text-danger" : ""}>
               {formatDayBn(uni.open.end).day} {formatDayBn(uni.open.end).month}, {daysLeft(uni.open.end, today)}
             </p>
-            {uni.open.applyUrl && <Ext href={uni.open.applyUrl}>আবেদন করো</Ext>}
+            {uni.open.applyUrl && <Ext href={uni.open.applyUrl}>Apply</Ext>}
           </>
         ) : (
           <p className="list-sub">আবেদন এখন চলছে না</p>

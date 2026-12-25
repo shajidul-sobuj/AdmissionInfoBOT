@@ -51,7 +51,7 @@ describe("buildUpdateFeed", () => {
     );
     expect(item).toMatchObject({
       kind: "change",
-      title: "ঢাকা বিশ্ববিদ্যালয় (DU): ভর্তি পরীক্ষা, তারিখ",
+      title: "ঢাকা বিশ্ববিদ্যালয় (DU): Admission test, date",
       oldText: "পরে জানানো হবে",
       newText: null,
       href: "https://du.ac.bd/",

@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 import { Bell, CalendarDays, CircleUserRound, GraduationCap, House } from "lucide-react";
 
 const ITEMS = [
-  { href: "/", label: "হোম", Icon: House },
-  { href: "/universities", label: "ভার্সিটি", Icon: GraduationCap },
-  { href: "/timeline", label: "ক্যালেন্ডার", Icon: CalendarDays },
-  { href: "/updates", label: "আপডেট", Icon: Bell },
-  { href: "/plan", label: "আমার", Icon: CircleUserRound },
+  { href: "/", label: "Home", Icon: House },
+  { href: "/universities", label: "Varsity", Icon: GraduationCap },
+  { href: "/timeline", label: "Calendar", Icon: CalendarDays },
+  { href: "/updates", label: "Updates", Icon: Bell },
+  { href: "/plan", label: "Profile", Icon: CircleUserRound },
 ] as const;
 
 function isActive(pathname: string, href: string) {

@@ -10,7 +10,7 @@ import { getSeason } from "@/lib/data";
 import { dhakaToday } from "@/lib/dates";
 
 export const metadata: Metadata = {
-  title: "ভার্সিটি",
+  title: "Universities",
   description: "বিশ্ববিদ্যালয়ের নাম বা সংক্ষেপ দিয়ে খোঁজো। আবেদন চলছে কি না, তুমি যোগ্য কি না, এক নজরে।",
 };
 
@@ -31,7 +31,7 @@ async function Content() {
 export default function UniversitiesPage() {
   return (
     <>
-      <PageHead title="ভার্সিটি" sub="কার্ডে চাপলে তারিখ, যোগ্যতা, ফি আর অফিসিয়াল লিংক।" />
+      <PageHead title="Universities" sub="কার্ডে চাপলে তারিখ, যোগ্যতা, ফি আর অফিসিয়াল লিংক।" />
       <Suspense fallback={<Loading />}>
         <Content />
       </Suspense>

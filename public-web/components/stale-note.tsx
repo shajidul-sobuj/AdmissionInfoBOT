@@ -20,9 +20,9 @@ export function StaleNote({ today }: { today: string }) {
     <div role="alert" className="clash warn mb-4">
       <div>
         <b>এই পেজ {formatDayBn(today).full} তারিখের</b>
-        <p>“কত দিন বাকি” এখন আর ঠিক নেই, তারিখ দেখে হিসাব করো। ইন্টারনেট থাকলে নতুন করে খোলো।</p>
+        <p>“কত দিন বাকি” এখন আর ঠিক নেই, তারিখ দেখে হিসাব করো। ইন্টারনেট থাকলে Reload।</p>
         <button type="button" className="btn mt-2" onClick={() => window.location.reload()}>
-          নতুন করে খোলো
+          Reload
         </button>
       </div>
     </div>

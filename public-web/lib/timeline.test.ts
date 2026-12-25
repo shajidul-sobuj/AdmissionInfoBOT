@@ -72,8 +72,8 @@ describe("buildTimeline", () => {
     expect(row.unit?.code).toBe("ka");
     expect(row.cycle.id).toBe(11);
     expect(upcoming[1].rows.map((r) => r.source)).toEqual([
-      { href: "https://du.example/result", label: "ফলাফলের লিংক" },
-      { href: null, label: "সূত্র: অ্যাডমিন যাচাই করেছেন" },
+      { href: "https://du.example/result", label: "Result link" },
+      { href: null, label: "Source: checked by admin" },
     ]);
   });
 
@@ -101,34 +101,34 @@ describe("sourceFor", () => {
 
   it("uses the public document first", () => {
     const e = ev(9, 11, "result", "2027-01-01", { document: { url: "https://x.example/n.pdf", title: null } });
-    expect(sourceFor(e, c, i)).toEqual({ href: "https://x.example/n.pdf", label: "অফিসিয়াল নোটিশ" });
+    expect(sourceFor(e, c, i)).toEqual({ href: "https://x.example/n.pdf", label: "Official notice" });
   });
 
   it("falls back to the cycle url when the document is private (null)", () => {
     expect(sourceFor(ev(5, 11, "result", "2027-01-15"), c, i)).toEqual({
-      href: "https://du.example/result", label: "ফলাফলের লিংক",
+      href: "https://du.example/result", label: "Result link",
     });
   });
 
   it("skips empty and non-http urls and tries the next step", () => {
     const bad = cycle(12, 1, "x", { apply_url: "javascript:alert(1)", admit_url: "", result_url: "not a url" });
     const e = ev(1, 12, "application_start", "2027-01-01", { document: { url: "ftp://a/b", title: null } });
-    expect(sourceFor(e, bad, i)).toEqual({ href: "https://du.example/", label: "অফিসিয়াল সাইট" });
+    expect(sourceFor(e, bad, i)).toEqual({ href: "https://du.example/", label: "Official site" });
   });
 
   it("maps apply and admit groups; exam has no cycle step", () => {
     const k = cycle(13, 1, "x", { apply_url: "https://a/", admit_url: "https://b/", result_url: "https://c/" });
     const bare = inst(3, "x");
-    expect(sourceFor(ev(1, 13, "registration", "2027-01-01"), k, bare)?.label).toBe("আবেদনের লিংক");
-    expect(sourceFor(ev(1, 13, "seat_plan", "2027-01-01"), k, bare)?.label).toBe("প্রবেশপত্রের লিংক");
-    expect(sourceFor(ev(1, 13, "waiting_list", "2027-01-01"), k, bare)?.label).toBe("ফলাফলের লিংক");
+    expect(sourceFor(ev(1, 13, "registration", "2027-01-01"), k, bare)?.label).toBe("Apply link");
+    expect(sourceFor(ev(1, 13, "seat_plan", "2027-01-01"), k, bare)?.label).toBe("Admit card link");
+    expect(sourceFor(ev(1, 13, "waiting_list", "2027-01-01"), k, bare)?.label).toBe("Result link");
     expect(sourceFor(ev(1, 13, "exam", "2027-01-01"), k, bare)).toBeNull();
   });
 
   it("returns admin text without link, or null for official with nothing", () => {
     const bare = inst(3, "x");
     expect(sourceFor(ev(1, 11, "exam", "2027-01-01", { verification: "admin_approved" }), cycle(14, 3, "x"), bare))
-      .toEqual({ href: null, label: "সূত্র: অ্যাডমিন যাচাই করেছেন" });
+      .toEqual({ href: null, label: "Source: checked by admin" });
     expect(sourceFor(ev(1, 11, "exam", "2027-01-01"), cycle(14, 3, "x"), bare)).toBeNull();
   });
 });

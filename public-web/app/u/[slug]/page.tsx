@@ -23,7 +23,7 @@ type Params = Promise<{ slug: string }>;
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
   const res = await getInstitution(slug);
-  if (!res.ok || !res.data) return { title: "ভার্সিটি" };
+  if (!res.ok || !res.data) return { title: "Universities" };
   const { inst } = res.data;
   return {
     title: `${inst.short ? `${inst.name_bn} (${inst.short})` : inst.name_bn} ভর্তি তথ্য`,
@@ -32,11 +32,11 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 }
 
 const FACTS = [
-  { key: "application_fee_bn", label: "আবেদন ফি" },
-  { key: "second_time_bn", label: "সেকেন্ড টাইম" },
-  { key: "negative_marking_bn", label: "নেগেটিভ মার্কিং" },
-  { key: "exam_centers_bn", label: "পরীক্ষাকেন্দ্র" },
-  { key: "exam_pattern_bn", label: "পরীক্ষার ধরন" },
+  { key: "application_fee_bn", label: "Application fee" },
+  { key: "second_time_bn", label: "Second time" },
+  { key: "negative_marking_bn", label: "Negative marking" },
+  { key: "exam_centers_bn", label: "Exam centres" },
+  { key: "exam_pattern_bn", label: "Exam pattern" },
 ] as const;
 
 const STATE_TEXT: Record<Step["state"], string> = {
@@ -56,9 +56,9 @@ function stateText(s: Step): string {
 }
 
 const LINK_TEXT: Partial<Record<Step["key"], string>> = {
-  deadline: "আবেদন করো",
-  admit: "প্রবেশপত্র নামাও",
-  result: "ফলাফল দেখো",
+  deadline: "Apply",
+  admit: "Download admit card",
+  result: "See result",
 };
 
 function Journey({ steps }: { steps: Step[] }) {
@@ -100,7 +100,7 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
   const source = (
     <div className="mt-3 flex flex-wrap items-center gap-x-5">
       <span className="muted">{verified ? `যাচাই করা হয়েছে ${formatDayBn(verified).full}` : "যাচাইয়ের তারিখ জানা নেই"}</span>
-      {official && <Ext href={official}>সূত্র: অফিসিয়াল সাইট</Ext>}
+      {official && <Ext href={official}>Source: official site</Ext>}
     </div>
   );
 
@@ -109,7 +109,7 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
       <StaleNote today={today} />
       <Link href="/universities" className="back-link min-h-11">
         <ArrowLeft size={18} aria-hidden="true" />
-        সব ভার্সিটি
+        All universities
       </Link>
       <header>
         <div className="uni-hero">
@@ -121,9 +121,9 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
             </h1>
             {inst.name_en && <p className="muted">{inst.name_en}</p>}
             <p className="muted">
-              {[inst.category && CATEGORY_LABELS[inst.category], cycle && `সেশন ${bnDigits(cycle.session)}`].filter(Boolean).join(", ")}
+              {[inst.category && CATEGORY_LABELS[inst.category], cycle && `Session ${bnDigits(cycle.session)}`].filter(Boolean).join(", ")}
             </p>
-            {official && <Ext href={official}>অফিসিয়াল সাইট</Ext>}
+            {official && <Ext href={official}>Official site</Ext>}
           </div>
         </div>
         <HeaderActions uni={uni} today={today} />
@@ -136,11 +136,11 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
         </p>
       ) : (
         <>
-          <Section title="ভর্তির ধাপ">
+          <Section title="Admission steps">
             <Journey steps={buildSteps(rows, cycle, today)} />
           </Section>
 
-          <Section title="যোগ্যতা ও ইউনিট" id="eligibility">
+          <Section title="Eligibility & units" id="eligibility">
             <UnitList uni={uni} units={cycleUnits.map((u) => ({ code: u.code, name: u.name_bn }))} />
             <div className="fact mt-3">
               <h3 className="fact-k">বিজ্ঞপ্তিতে যা লেখা</h3>
@@ -149,7 +149,7 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
             {source}
           </Section>
 
-          <Section title="ফি ও পরীক্ষার নিয়ম">
+          <Section title="Fees & exam rules">
             <dl className="facts">
               {FACTS.map((f) => (
                 <div key={f.key} className={`fact ${f.key === "exam_pattern_bn" ? "wide" : ""}`}>
@@ -162,7 +162,7 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
           </Section>
 
           {rows.length > 0 && (
-            <Section title="সব তারিখ">
+            <Section title="All dates">
               <ul className="stack">
                 {rows.map((r) => (
                   <TimelineRowItem key={r.event.id} row={r} today={today} own />
@@ -174,7 +174,7 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
       )}
 
       {recent.length > 0 && (
-        <Section title="যে তারিখ বদলেছে">
+        <Section title="Changed dates">
           <ul className="list card">
             {recent.map((c) => (
               <li key={c.id} className="list-row">
@@ -191,7 +191,7 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
         </Section>
       )}
 
-      <Section title="অফিসিয়াল নোটিশ" link={{ href: "/circulars", label: "সব নোটিশ" }}>
+      <Section title="Official notices" link={{ href: "/circulars", label: "All notices" }}>
         {documents.length === 0 ? (
           <p className="empty">এই সাইটে এখনো কোনো নোটিশ যোগ হয়নি।{official && " পুরোনো নোটিশ অফিসিয়াল সাইটে আছে।"}</p>
         ) : (

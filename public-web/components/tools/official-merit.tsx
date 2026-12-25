@@ -28,7 +28,7 @@ function Form({ items, initialSsc, initialHsc }: { items: Item[]; initialSsc: st
     <>
       <div className="form-grid mt-3">
         <div className="field">
-          <label htmlFor="om-uni">ভার্সিটি</label>
+          <label htmlFor="om-uni">University</label>
           <select id="om-uni" value={slug} onChange={(e) => setSlug(e.target.value)}>
             {items.map((i) => (
               <option key={i.slug} value={i.slug}>
@@ -37,10 +37,10 @@ function Form({ items, initialSsc, initialHsc }: { items: Item[]; initialSsc: st
             ))}
           </select>
         </div>
-        <Field label="SSC জিপিএ" value={ssc} onChange={setSsc} error={s == null ? GPA_ERROR : null} submitted={false} placeholder="যেমন ৫.০০" />
-        <Field label="HSC জিপিএ" value={hsc} onChange={setHsc} error={h == null ? GPA_ERROR : null} submitted={false} placeholder="যেমন ৪.৮৩" />
+        <Field label="SSC GPA" value={ssc} onChange={setSsc} error={s == null ? GPA_ERROR : null} submitted={false} placeholder="যেমন ৫.০০" />
+        <Field label="HSC GPA" value={hsc} onChange={setHsc} error={h == null ? GPA_ERROR : null} submitted={false} placeholder="যেমন ৪.৮৩" />
         <Field
-          label={`পরীক্ষার নম্বর (${bnDigits(merit.exam_max)}-এ)`}
+          label={`Test mark (out of ${bnDigits(merit.exam_max)})`}
           value={exam}
           onChange={setExam}
           error={mark === null ? `০ থেকে ${bnDigits(merit.exam_max)} এর মধ্যে লেখো` : null}
@@ -48,19 +48,19 @@ function Form({ items, initialSsc, initialHsc }: { items: Item[]; initialSsc: st
         />
       </div>
       <p className="muted mt-3">
-        নিয়ম: SSC × {bnDigits(merit.ssc)} + HSC × {bnDigits(merit.hsc)} + পরীক্ষার নম্বর
+        Formula: SSC × {bnDigits(merit.ssc)} + HSC × {bnDigits(merit.hsc)} + test mark
       </p>
       <div role="status" className="score-out mt-2">
         {out && (
           <>
             <p className="score-box">
-              জিপিএ থেকে
+              From GPA
               <span className="big block">
                 {bnDigits(out.gpa)} / {bnDigits(out.gpaMax)}
               </span>
             </p>
             <p className="score-box">
-              {examText ? "মোট" : "মোট (পরীক্ষার নম্বর ছাড়া)"}
+              {examText ? "Total" : "Total (without test mark)"}
               <span className="big block">
                 {bnDigits(out.total)} / {bnDigits(out.max)}
               </span>
@@ -69,7 +69,7 @@ function Form({ items, initialSsc, initialHsc }: { items: Item[]; initialSsc: st
         )}
       </div>
       {item.secondTime && <p className="mt-2">সেকেন্ড টাইম: {item.secondTime}। এই হিসাবে সেটা কাটা হয়নি।</p>}
-      {item.site && <Ext href={item.site}>অফিসিয়াল সাইটে মিলিয়ে নাও</Ext>}
+      {item.site && <Ext href={item.site}>Check official site</Ext>}
     </>
   );
 }
@@ -80,7 +80,7 @@ export function OfficialMerit({ items }: { items: Item[] }) {
   return (
     <section className="card card-pad" aria-labelledby="official-h">
       <h2 id="official-h" className="text-lg font-semibold">
-        বিজ্ঞপ্তির নিয়মে মেরিট স্কোর
+        Official merit score
       </h2>
       <p className="muted">যাদের বিজ্ঞপ্তিতে হিসাবটা লেখা আছে শুধু তারাই তালিকায়।</p>
       <Form key={String(ready)} items={items} initialSsc={gpaText(plan.ssc)} initialHsc={gpaText(plan.hsc)} />

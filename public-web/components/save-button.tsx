@@ -14,21 +14,21 @@ export function SaveButton({ slug, name, showLabel = false }: { slug: string; na
   function click() {
     toggle(slug);
     setPop(!saved);
-    if (saved) showToast(`${name} রুটিন থেকে সরানো হয়েছে`, { label: "ফিরিয়ে আনো", run: () => undoRemove(slug, plan) });
-    else showToast(`${name} তোমার রুটিনে যোগ হয়েছে`, { label: "রুটিন দেখো", href: "/plan" });
+    if (saved) showToast(`${name} রুটিন থেকে সরানো হয়েছে`, { label: "Undo", run: () => undoRemove(slug, plan) });
+    else showToast(`${name} তোমার রুটিনে যোগ হয়েছে`, { label: "View routine", href: "/plan" });
   }
 
   return (
     <button
       type="button"
       aria-pressed={showLabel ? undefined : saved}
-      aria-label={showLabel ? undefined : `${name} সেভ করো`}
+      aria-label={showLabel ? undefined : `${name} save`}
       onClick={click}
       onAnimationEnd={() => setPop(false)}
       className={`${showLabel ? `btn ${saved ? "btn-gold" : "btn-primary"}` : `star-btn ${saved ? "on" : ""}`} ${pop ? "pop" : ""}`}
     >
       <Star aria-hidden="true" fill={saved ? "currentColor" : "none"} />
-      {showLabel && (saved ? "সেভ করা আছে" : "সেভ করো")}
+      {showLabel && (saved ? "Saved" : "Save")}
     </button>
   );
 }

@@ -11,7 +11,7 @@ import { dhakaToday } from "@/lib/dates";
 import { siteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "আমার",
+  title: "Profile",
   description: "তোমার সেভ করা ভার্সিটি, পরীক্ষার রুটিন, ফি আর নিজের ডেডলাইন। সব তোমার ফোনেই থাকে।",
 };
 
@@ -36,7 +36,7 @@ async function Content() {
 export default function PlanPage() {
   return (
     <>
-      <PageHead title="আমার" sub="লগইন লাগে না। এখানকার সব তথ্য শুধু এই ফোন বা ব্রাউজারে থাকে।" />
+      <PageHead title="Profile" sub="লগইন লাগে না। এখানকার সব তথ্য শুধু এই ফোন বা ব্রাউজারে থাকে।" />
       <Suspense fallback={<Loading />}>
         <Content />
       </Suspense>

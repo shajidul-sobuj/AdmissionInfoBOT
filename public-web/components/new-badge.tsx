@@ -13,10 +13,10 @@ function readSeen(): string | null {
   }
 }
 
-/** "নতুন" on what appeared since the last visit to this page. */
+/** "New" on what appeared since the last visit to this page. */
 export function NewBadge({ ts }: { ts: string | null }) {
   const seen = useSyncExternalStore(subscribe, readSeen, () => null);
-  return isNew(ts, seen) ? <span className="new-dot">নতুন</span> : null;
+  return isNew(ts, seen) ? <span className="new-dot">New</span> : null;
 }
 
 /** Remembers the visit when the student leaves, so the badges stay while they read. */

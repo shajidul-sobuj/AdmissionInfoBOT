@@ -207,12 +207,12 @@ export function myDates(unis: Uni[], plan: PlanState, today: string): MyDate[] {
       const name = (label: string) => `${u.short ?? u.name}: ${label}${d.unit ? ` (${d.unit})` : ""}`;
       const event = name(d.label);
       const applying = d.type === "application_start" || d.type === "registration";
-      const closes = d.endDate && applying ? name("আবেদনের শেষ দিন") : null;
+      const closes = d.endDate && applying ? name("Application deadline") : null;
       const running = d.endDate !== null && d.date < today;
       return {
         key: `event-${d.id}`,
         slug: u.slug,
-        title: running ? (closes ?? `${event}, শেষ দিন`) : event,
+        title: running ? (closes ?? `${event}, last day`) : event,
         event,
         closes,
         when: running ? d.endDate! : d.date,
@@ -294,7 +294,7 @@ export function latestNotices(
     const slug = slugs.get(d.institution_id);
     const href = safeExternalUrl(d.url);
     if (!day || !slug || !href || out[slug] || day > today || daysUntil(today, day) > 7) continue;
-    out[slug] = { title: d.title?.trim() || "নোটিশ", href };
+    out[slug] = { title: d.title?.trim() || "Notice", href };
   }
   return out;
 }

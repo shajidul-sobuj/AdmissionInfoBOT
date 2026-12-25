@@ -11,14 +11,14 @@ import { postPlainText } from "@/lib/post-text";
 import { buildUpdateFeed, type UpdateItem } from "@/lib/updates";
 
 export const metadata: Metadata = {
-  title: "আপডেট",
+  title: "Updates",
   description: "চ্যানেলের সর্বশেষ পোস্ট, অফিসিয়াল নোটিশ ও বদলে যাওয়া তারিখ।",
 };
 
 const KIND = {
-  post: ["চ্যানেল পোস্ট", "pill-brand"],
-  notice: ["অফিসিয়াল নোটিশ", "pill-ok"],
-  change: ["তারিখ বদলেছে", "pill-warn"],
+  post: ["Channel post", "pill-brand"],
+  notice: ["Official notice", "pill-ok"],
+  change: ["Date changed", "pill-warn"],
 } as const;
 
 function Item({ item }: { item: UpdateItem }) {
@@ -33,7 +33,7 @@ function Item({ item }: { item: UpdateItem }) {
       {item.kind === "post" && (
         <>
           <p className="max-w-prose whitespace-pre-line break-words">{postPlainText(item.text)}</p>
-          <Ext href={CHANNEL_URL}>চ্যানেলে দেখো</Ext>
+          <Ext href={CHANNEL_URL}>View in channel</Ext>
         </>
       )}
       {item.kind === "notice" && <Ext href={item.href}>{item.title}</Ext>}
@@ -41,7 +41,7 @@ function Item({ item }: { item: UpdateItem }) {
         <>
           <p className="notice-title">{item.title}</p>
           <Change from={item.oldText} to={item.newText} />
-          {item.href && <Ext href={item.href}>সূত্র দেখো</Ext>}
+          {item.href && <Ext href={item.href}>View source</Ext>}
         </>
       )}
     </li>
@@ -68,7 +68,7 @@ async function Feed() {
 export default function UpdatesPage() {
   return (
     <>
-      <PageHead title="আপডেট" sub="চ্যানেলের পোস্ট, নতুন নোটিশ আর যে তারিখ বদলেছে।" />
+      <PageHead title="Updates" sub="চ্যানেলের পোস্ট, নতুন নোটিশ আর যে তারিখ বদলেছে।" />
       <MarkSeen />
       <Suspense fallback={<Loading />}>
         <Feed />

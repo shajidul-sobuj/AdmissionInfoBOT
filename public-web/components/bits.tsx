@@ -36,7 +36,7 @@ export function Ext({ href, children, className = "link link-row" }: { href: str
     <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
       {children}
       <ExternalLink size={15} aria-hidden="true" />
-      <span className="sr-only">(নতুন ট্যাবে খুলবে)</span>
+      <span className="sr-only">(opens in new tab)</span>
     </a>
   );
 }
@@ -72,7 +72,7 @@ export function Section({ title, link, id, children }: { title: string; link?: {
 /** Ticket-shaped placeholders, so the page keeps its shape while dates load. */
 export const Loading = () => (
   <div className="loading" role="status">
-    <span className="sr-only">লোড হচ্ছে…</span>
+    <span className="sr-only">Loading…</span>
     <div className="tickets" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="skel" />

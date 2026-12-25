@@ -1,21 +1,44 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { examTitle, myExams, type Uni } from "@/lib/catalog";
 import { bnDigits } from "@/lib/dates";
+import { studyPace } from "@/lib/syllabus";
+import { useSaved } from "@/lib/use-saved";
 import { useSyllabus } from "@/lib/use-syllabus";
 
-export function SyllabusChecklist() {
+/** How fast to go to finish before the student's next exam. */
+function Pace({ unis, today, left }: { unis: Uni[]; today: string; left: number }) {
+  const { plan } = useSaved();
+  const next = myExams(unis, plan).find((e) => e.date > today);
+  const pace = next && studyPace(left, next.date, today);
+  if (!next)
+    return (
+      <p className="muted mt-3">
+        ভার্সিটি সেভ করলে এখানে দেখাবে পরীক্ষার আগে শেষ করতে দিনে কতটুকু পড়তে হবে।{" "}
+        <Link href="/universities" className="link">
+          Choose universities
+        </Link>
+      </p>
+    );
+  if (!pace) return null;
+  return (
+    <p className="mt-3">
+      {examTitle(next)} পরীক্ষার {bnDigits(pace.days)} দিন বাকি। আগে শেষ করতে{" "}
+      <b>{pace.every ? `প্রতি ${bnDigits(pace.every)} দিনে একটা` : `দিনে ${bnDigits(pace.perDay!)}টা`}</b> করে পড়তে হবে।
+    </p>
+  );
+}
+
+export function SyllabusChecklist({ unis, today }: { unis: Uni[]; today: string }) {
   const { items, ready, add, toggle, remove } = useSyllabus();
   const [text, setText] = useState("");
   const done = items.filter((i) => i.done).length;
 
   return (
-    <section id="syllabus" className="card card-pad" aria-labelledby="syllabus-h">
-      <h2 id="syllabus-h" className="text-lg font-semibold">
-        সিলেবাস চেকলিস্ট
-      </h2>
-      <p className="muted">যা পড়া শেষ হলো টিক দাও। শুধু এই ব্রাউজারে থাকে।</p>
+    <section className="card card-pad" aria-label="Syllabus checklist">
       <form
         className="mt-3 flex gap-2"
         onSubmit={(e) => {
@@ -40,18 +63,19 @@ export function SyllabusChecklist() {
           className="btn btn-primary"
         >
           <Plus size={20} aria-hidden="true" />
-          যোগ করো
+          Add
         </button>
       </form>
       {!ready ? (
-        <p className="mt-3 text-muted">লোড হচ্ছে…</p>
+        <p className="mt-3 text-muted">Loading…</p>
       ) : items.length === 0 ? (
         <p className="mt-3 text-muted">এখনো কিছু যোগ করা হয়নি।</p>
       ) : (
         <>
           <p className="mt-3 text-sm text-muted">
-            {bnDigits(done)}/{bnDigits(items.length)} সম্পন্ন
+            {bnDigits(done)}/{bnDigits(items.length)} done
           </p>
+          <Pace unis={unis} today={today} left={items.length - done} />
           <ul>
             {items.map((i) => (
               <li key={i.id} className="flex items-center border-b border-rule">
@@ -67,7 +91,7 @@ export function SyllabusChecklist() {
                 <button
                   type="button"
                   onClick={() => remove(i.id)}
-                  aria-label={`${i.text} মুছে ফেলো`}
+                  aria-label={`${i.text} delete`}
                   className="inline-flex size-11 shrink-0 items-center justify-center text-muted hover:text-danger"
                 >
                   <Trash2 size={20} aria-hidden="true" />

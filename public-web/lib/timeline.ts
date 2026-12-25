@@ -9,7 +9,7 @@ import type {
 
 export type SourceLink =
   | { href: string; label: string }
-  | { href: null; label: "সূত্র: অ্যাডমিন যাচাই করেছেন" };
+  | { href: null; label: "Source: checked by admin" };
 
 export type TimelineRow = {
   event: PublicEvent;
@@ -39,14 +39,14 @@ export function safeExternalUrl(url: string | null | undefined): string | null {
 }
 
 const CYCLE_STEP: Record<string, ["apply_url" | "admit_url" | "result_url", string]> = {
-  application_start: ["apply_url", "আবেদনের লিংক"],
-  application_deadline: ["apply_url", "আবেদনের লিংক"],
-  registration: ["apply_url", "আবেদনের লিংক"],
-  admit_card: ["admit_url", "প্রবেশপত্রের লিংক"],
-  seat_plan: ["admit_url", "প্রবেশপত্রের লিংক"],
-  result: ["result_url", "ফলাফলের লিংক"],
-  merit_list: ["result_url", "ফলাফলের লিংক"],
-  waiting_list: ["result_url", "ফলাফলের লিংক"],
+  application_start: ["apply_url", "Apply link"],
+  application_deadline: ["apply_url", "Apply link"],
+  registration: ["apply_url", "Apply link"],
+  admit_card: ["admit_url", "Admit card link"],
+  seat_plan: ["admit_url", "Admit card link"],
+  result: ["result_url", "Result link"],
+  merit_list: ["result_url", "Result link"],
+  waiting_list: ["result_url", "Result link"],
 };
 
 export function sourceFor(
@@ -55,7 +55,7 @@ export function sourceFor(
   inst: PublicInstitution,
 ): SourceLink | null {
   const doc = safeExternalUrl(ev.document?.url);
-  if (doc) return { href: doc, label: "অফিসিয়াল নোটিশ" };
+  if (doc) return { href: doc, label: "Official notice" };
 
   const step = CYCLE_STEP[ev.event_type];
   if (step) {
@@ -64,10 +64,10 @@ export function sourceFor(
   }
 
   const site = safeExternalUrl(inst.official_url);
-  if (site) return { href: site, label: "অফিসিয়াল সাইট" };
+  if (site) return { href: site, label: "Official site" };
 
   if (ev.verification === "admin_approved") {
-    return { href: null, label: "সূত্র: অ্যাডমিন যাচাই করেছেন" };
+    return { href: null, label: "Source: checked by admin" };
   }
   return null;
 }

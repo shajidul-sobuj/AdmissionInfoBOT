@@ -47,10 +47,10 @@ export function buildSteps(rows: TimelineRow[], cycle: PublicCycle, today: strin
     return { key, label, dates, state, link: live ? safeExternalUrl(url) : null, source: own[0]?.source ?? null };
   };
   return [
-    step("start", "আবেদন শুরু", null),
-    step("deadline", "আবেদনের শেষ দিন", cycle.apply_url),
-    step("admit", "প্রবেশপত্র", cycle.admit_url),
-    step("exam", "ভর্তি পরীক্ষা", null),
-    step("result", "ফলাফল", cycle.result_url),
+    step("start", "Application start", null),
+    step("deadline", "Application deadline", cycle.apply_url),
+    step("admit", "Admit card", cycle.admit_url),
+    step("exam", "Admission test", null),
+    step("result", "Result", cycle.result_url),
   ];
 }

@@ -13,7 +13,7 @@ import { logoFor } from "@/lib/logos";
 import { newestActiveCycles, safeExternalUrl } from "@/lib/timeline";
 
 export const metadata: Metadata = {
-  title: "সার্কুলার",
+  title: "Circulars",
   description: "বিশ্ববিদ্যালয়ের অফিসিয়াল ভর্তি নোটিশ ও পোর্টালের লিংক।",
 };
 
@@ -42,13 +42,13 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
       <form action="/circulars" className="card card-pad no-print">
         <div className="form-grid items-end">
           <div className="field">
-            <label htmlFor="c-q">নোটিশের নাম</label>
+            <label htmlFor="c-q">Notice title</label>
             <input id="c-q" type="search" name="q" defaultValue={q} maxLength={60} placeholder="যেমন ভর্তি বিজ্ঞপ্তি" />
           </div>
           <div className="field">
-            <label htmlFor="c-uni">ভার্সিটি</label>
+            <label htmlFor="c-uni">University</label>
             <select id="c-uni" name="uni" defaultValue={uni?.slug ?? ""}>
-              <option value="">সব ভার্সিটি</option>
+              <option value="">All universities</option>
               {list.map((i) => (
                 <option key={i.slug} value={i.slug}>
                   {i.name_bn}
@@ -58,12 +58,12 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
           </div>
           <button type="submit" className="btn btn-primary">
             <Search aria-hidden="true" />
-            খোঁজো
+            Search
           </button>
         </div>
       </form>
 
-      <Section title={`নোটিশ (${bnDigits(total)}টি)`}>
+      <Section title={`Notices (${bnDigits(total)})`}>
         {items.length ? (
           <ul className="list card">
             {items.map((d) => {
@@ -84,32 +84,32 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
           <p className="empty">
             এই পাতায় কিছু নেই।{" "}
             <Link href={href(1)} className="link">
-              প্রথম পাতায় যাও
+              First page
             </Link>
           </p>
         ) : (
           <p className="empty">কোনো নোটিশ মেলেনি। নিচের অফিসিয়াল সাইটে খুঁজে দেখো।</p>
         )}
         {pages > 1 && page <= pages && (
-          <nav aria-label="পাতা" className="mt-3 flex items-center gap-3">
+          <nav aria-label="Pages" className="mt-3 flex items-center gap-3">
             {page > 1 && (
               <Link href={href(page - 1)} className="btn">
-                আগের পাতা
+                Previous
               </Link>
             )}
             <span className="muted">
-              {bnDigits(pages)} পাতার {bnDigits(page)} নম্বর
+              Page {bnDigits(page)} of {bnDigits(pages)}
             </span>
             {page < pages && (
               <Link href={href(page + 1)} className="btn">
-                পরের পাতা
+                Next
               </Link>
             )}
           </nav>
         )}
       </Section>
 
-      <Section title="অফিসিয়াল সাইট ও পোর্টাল">
+      <Section title="Official sites & portals">
         <ul className="list card">
           {(uni ? [uni] : list).map((i) => {
             const site = safeExternalUrl(i.official_url);
@@ -121,8 +121,8 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
                   {i.name_bn}
                 </Link>
                 <span className="flex flex-wrap gap-x-4">
-                  {site && <Ext href={site}>সাইট</Ext>}
-                  {apply && <Ext href={apply}>ভর্তি পোর্টাল</Ext>}
+                  {site && <Ext href={site}>Website</Ext>}
+                  {apply && <Ext href={apply}>Admission portal</Ext>}
                   {!site && !apply && <span className="muted">লিংক জানা নেই</span>}
                 </span>
               </li>
@@ -137,7 +137,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
 export default function CircularsPage(props: { searchParams: SearchParams }) {
   return (
     <>
-      <PageHead title="সার্কুলার" sub="নতুন নোটিশ এখানে জমা হয়। পুরোনো নোটিশ ভার্সিটির নিজের সাইটে আছে, লিংক নিচে।" />
+      <PageHead title="Circulars" sub="নতুন নোটিশ এখানে জমা হয়। পুরোনো নোটিশ ভার্সিটির নিজের সাইটে আছে, লিংক নিচে।" />
       <Suspense fallback={<Loading />}>
         <Content searchParams={props.searchParams} />
       </Suspense>

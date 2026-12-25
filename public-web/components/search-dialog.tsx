@@ -17,10 +17,16 @@ export type SearchItem = {
 };
 
 const PAGES = [
-  { href: "/compare", name: "পাশাপাশি তুলনা", nameEn: "compare" },
-  { href: "/circulars", name: "সার্কুলার লাইব্রেরি", nameEn: "circular notice pdf" },
-  { href: "/tools", name: "টুলস: মেরিট স্কোর, ছবি রিসাইজ, টাইমার", nameEn: "tools merit photo resize timer" },
-  { href: "/about", name: "আমাদের কথা", nameEn: "about contact" },
+  { href: "/compare", name: "Compare", nameEn: "তুলনা" },
+  { href: "/circulars", name: "Circulars", nameEn: "সার্কুলার নোটিশ notice pdf" },
+  { href: "/tools", name: "Tools", nameEn: "টুলস" },
+  { href: "/tools/merit", name: "Merit score", nameEn: "মেরিট স্কোর" },
+  { href: "/tools/marks", name: "Negative marking", nameEn: "নেগেটিভ মার্কিং" },
+  { href: "/tools/photo", name: "Photo resize", nameEn: "ছবি স্বাক্ষর রিসাইজ" },
+  { href: "/tools/documents", name: "Document checklist", nameEn: "কাগজপত্র checklist" },
+  { href: "/tools/syllabus", name: "Syllabus planner", nameEn: "সিলেবাস" },
+  { href: "/tools/timer", name: "Focus timer", nameEn: "টাইমার" },
+  { href: "/about", name: "About us", nameEn: "আমাদের কথা যোগাযোগ contact" },
 ];
 
 export function SearchDialog({ items }: { items: SearchItem[] }) {
@@ -56,19 +62,19 @@ export function SearchDialog({ items }: { items: SearchItem[] }) {
 
   return (
     <>
-      <button type="button" className="icon-btn" onClick={open} aria-label="ভার্সিটি খোঁজো">
+      <button type="button" className="icon-btn" onClick={open} aria-label="Search universities">
         <Search aria-hidden="true" />
       </button>
       <dialog ref={ref} aria-labelledby="search-h" onClick={(e) => e.target === ref.current && close()}>
         <div className="sheet-head">
-          <h2 id="search-h">খোঁজো</h2>
-          <button type="button" className="icon-btn" onClick={close} aria-label="বন্ধ করো">
+          <h2 id="search-h">Search</h2>
+          <button type="button" className="icon-btn" onClick={close} aria-label="Close">
             <X aria-hidden="true" />
           </button>
         </div>
         <label className="search">
           <Search aria-hidden="true" />
-          <span className="sr-only">ভার্সিটির নাম</span>
+          <span className="sr-only">University name</span>
           <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && close()} placeholder="যেমন ঢাবি, KUET, খুলনা" autoComplete="off" />
         </label>
         <div className="list mt-2">
@@ -76,7 +82,7 @@ export function SearchDialog({ items }: { items: SearchItem[] }) {
             <Link key={i.slug} href={`/u/${i.slug}`} onClick={close} className="list-row">
               <Logo src={i.logo} name={i.short ?? i.name} size="sm" />
               <span className="list-main list-title">{i.name}</span>
-              {isSaved(i) && <span className="list-sub">সেভ করা</span>}
+              {isSaved(i) && <span className="list-sub">Saved</span>}
             </Link>
           ))}
           {pages.map((p) => (

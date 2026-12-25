@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { Calculator, FileText, ImageDown, ListChecks, Scale, Timer } from "lucide-react";
 import { Ext, Loading, Logo, Section, Ticket } from "@/components/bits";
 import { LoadError } from "@/components/empty-state";
 import { StaleNote } from "@/components/stale-note";
+import { ADMISSION_TOOLS, ToolGrid } from "@/components/tool-grid";
 import { HomeView } from "@/components/home/home-view";
 import { buildUnis, isBucket, latestNotices, nearestExams } from "@/lib/catalog";
 import { getSeason, getUpdates } from "@/lib/data";
@@ -14,15 +14,6 @@ import { logoFor } from "@/lib/logos";
 import { postPlainText } from "@/lib/post-text";
 import { buildTimeline } from "@/lib/timeline";
 import { buildUpdateFeed, type UpdateItem } from "@/lib/updates";
-
-const TOOLS = [
-  { href: "/tools#merit", title: "মেরিট স্কোর", text: "জিপিএ থেকে মোট নম্বর", Icon: Calculator },
-  { href: "/compare", title: "তুলনা", text: "দুই ভার্সিটি পাশাপাশি", Icon: Scale },
-  { href: "/tools#photo", title: "ছবি রিসাইজ", text: "আবেদনের মাপে ছবি ও স্বাক্ষর", Icon: ImageDown },
-  { href: "/circulars", title: "সার্কুলার", text: "অফিসিয়াল নোটিশ খোঁজো", Icon: FileText },
-  { href: "/tools#timer", title: "ফোকাস টাইমার", text: "২৫ মিনিট পড়া, ৫ মিনিট বিরতি", Icon: Timer },
-  { href: "/tools#syllabus", title: "সিলেবাস", text: "কতটুকু পড়া হলো", Icon: ListChecks },
-];
 
 /** One line for an update; a channel post is shown by its first line. */
 function updateTitle(item: UpdateItem): string {
@@ -50,7 +41,7 @@ async function Overview() {
         week={near.week ? near.rows.length : 0}
         examsToday={near.today}
       >
-        <Section title={near.week ? "এই সপ্তাহের পরীক্ষা" : "সামনের পরীক্ষা"} link={{ href: "/timeline", label: "সব তারিখ" }}>
+        <Section title={near.week ? "Exams this week" : "Upcoming exams"} link={{ href: "/timeline", label: "All dates" }}>
           {near.rows.length ? (
             <div className="tickets">
               {near.rows.map((r) => (
@@ -75,7 +66,7 @@ async function Overview() {
         </Section>
       </HomeView>
 
-      <Section title="সর্বশেষ আপডেট" link={{ href: "/updates", label: "সব আপডেট" }}>
+      <Section title="Latest updates" link={{ href: "/updates", label: "All updates" }}>
         {!feed ? (
           <LoadError />
         ) : feed.length ? (
@@ -100,20 +91,8 @@ async function Overview() {
         )}
       </Section>
 
-      <Section title="টুলস">
-        <div className="tool-grid">
-          {TOOLS.map(({ href, title, text, Icon }) => (
-            <Link key={href} href={href} className="tool-tile">
-              <span className="tool-ic">
-                <Icon aria-hidden="true" />
-              </span>
-              <span>
-                <b>{title}</b>
-                <span>{text}</span>
-              </span>
-            </Link>
-          ))}
-        </div>
+      <Section title="Tools" link={{ href: "/tools", label: "All tools" }}>
+        <ToolGrid tools={ADMISSION_TOOLS.slice(1, 7)} />
       </Section>
     </>
   );

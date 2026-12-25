@@ -13,7 +13,7 @@ export function ThemeToggle() {
     }
   }
   return (
-    <button type="button" className="icon-btn" onClick={toggle} aria-label="আলো বা অন্ধকার থিম বদলাও">
+    <button type="button" className="icon-btn" onClick={toggle} aria-label="Switch light or dark theme">
       <Moon className="theme-ic-sun" aria-hidden="true" />
       <Sun className="theme-ic-moon" aria-hidden="true" />
     </button>

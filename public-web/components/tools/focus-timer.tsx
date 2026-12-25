@@ -6,7 +6,7 @@ import { bnDigits } from "@/lib/dates";
 
 type Phase = "focus" | "break";
 const SECONDS: Record<Phase, number> = { focus: 25 * 60, break: 5 * 60 };
-const PHASE_LABEL: Record<Phase, string> = { focus: "মনোযোগের সময়", break: "বিরতির সময়" };
+const PHASE_LABEL: Record<Phase, string> = { focus: "Focus", break: "Break" };
 
 function fmt(secs: number): string {
   const m = Math.floor(secs / 60);
@@ -91,15 +91,11 @@ export function FocusTimer() {
   }
 
   return (
-    <section id="timer" className="card card-pad" aria-labelledby="timer-h">
-      <h2 id="timer-h" className="text-lg font-semibold">
-        ফোকাস টাইমার
-      </h2>
-      <p className="muted">২৫ মিনিট পড়া, ৫ মিনিট বিরতি।</p>
+    <section className="card card-pad" aria-label="Focus timer">
       <p className="mt-3 text-sm text-muted" aria-hidden="true">
         {PHASE_LABEL[phase]}
       </p>
-      <p className="num text-5xl font-bold leading-tight" aria-label={`বাকি ${fmt(secs)}`}>
+      <p className="num text-5xl font-bold leading-tight" aria-label={`Time left ${fmt(secs)}`}>
         {fmt(secs)}
       </p>
       {/* Announced only when the phase changes, not every second. */}
@@ -110,21 +106,21 @@ export function FocusTimer() {
         {running ? (
           <button type="button" onClick={pause} className="btn">
             <Pause size={20} aria-hidden="true" />
-            থামাও
+            Pause
           </button>
         ) : (
           <button type="button" onClick={start} className="btn btn-primary">
             <Play size={20} aria-hidden="true" />
-            শুরু করো
+            Start
           </button>
         )}
         <button type="button" onClick={reset} className="btn">
           <RotateCcw size={20} aria-hidden="true" />
-          রিসেট
+          Reset
         </button>
         <button type="button" onClick={toggleSound} aria-pressed={sound} className="btn">
           {sound ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
-          {sound ? "শব্দ চালু" : "শব্দ বন্ধ"}
+          {sound ? "Sound on" : "Sound off"}
         </button>
       </div>
     </section>

@@ -28,7 +28,7 @@ export function MyUniCard({ card: { uni, exams }, notice, today }: { card: MyUni
         </div>
         {first && (
           <p className="exam-dates">
-            পরীক্ষা: {examDates(exams)}
+            Exam: {examDates(exams)}
             {exams.length === 1 && first.time && `, ${formatTimeBn(first.time)}`}
           </p>
         )}
@@ -40,8 +40,8 @@ export function MyUniCard({ card: { uni, exams }, notice, today }: { card: MyUni
               : `আবেদন চলছে, শেষ ${end.day} ${end.month}`}
         </p>
         {uni.admit &&
-          (uni.admit.url ? <Ext href={uni.admit.url}>প্রবেশপত্র নামাও</Ext> : <p className="text-sm font-semibold">প্রবেশপত্র দেওয়া শুরু হয়েছে</p>)}
-        {notice && <Ext href={notice.href}>নতুন নোটিশ: {notice.title}</Ext>}
+          (uni.admit.url ? <Ext href={uni.admit.url}>Download admit card</Ext> : <p className="text-sm font-semibold">প্রবেশপত্র দেওয়া শুরু হয়েছে</p>)}
+        {notice && <Ext href={notice.href}>New notice: {notice.title}</Ext>}
       </div>
     </li>
   );

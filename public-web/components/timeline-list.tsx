@@ -105,7 +105,7 @@ export function TimelineList({
       {pastCount > 0 && (
         <details className="fold card">
           <summary>
-            আগের তারিখ দেখো<span data-count> ({bnDigits(pastCount)})</span>
+            Show past dates<span data-count> ({bnDigits(pastCount)})</span>
           </summary>
           <div className="px-3 pb-3">
             <Groups groups={past} today={today} />
