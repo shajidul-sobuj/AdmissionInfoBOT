@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildUnis, rankResults, type Uni } from "./catalog";
 import type { Rules, Profile } from "./eligibility";
-import { countdownExams, pickedUnits, myDates, myExams, noteFor } from "./catalog";
+import { countdownExams, starterSteps, pickedUnits, myDates, myExams, noteFor } from "./catalog";
 import { DEFAULT_PLAN } from "./plan";
 
 const today = "2026-12-25";
@@ -176,4 +176,19 @@ describe("countdownExams", () => {
     expect(countdownExams([uni("x", { rules: null, exams: [exam("x", null, "2027-01-01")] })], plan)).toHaveLength(1));
   it("own exams come first", () =>
     expect(countdownExams([a, b], { ...plan, saved: ["b"] }).map((e) => e.slug)).toEqual(["b"]));
+});
+
+describe("starterSteps", () => {
+  const p = { ...DEFAULT_PLAN, group: "science" as const, ssc: 5, hsc: 5 };
+  const ku = uni("ku");
+  const one = uni("one", { unitCodes: ["A"] });
+  it("waits for the GPA, then follows what is saved and picked", () => {
+    expect(starterSteps([ku], DEFAULT_PLAN)).toBeNull();
+    expect(starterSteps([ku], p)).toEqual({ saved: false, pick: null });
+    expect(starterSteps([one, ku], { ...p, saved: ["one", "ku"] })).toEqual({ saved: true, pick: "ku" });
+  });
+  it("is over once a unit is picked, or there is nothing to pick", () => {
+    expect(starterSteps([ku], { ...p, saved: ["ku"], units: { ku: ["A"] } })).toBeNull();
+    expect(starterSteps([one], { ...p, saved: ["one"] })).toBeNull();
+  });
 });

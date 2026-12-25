@@ -50,6 +50,13 @@ it("no text is smaller than 14px", () => {
   expect(small.map((m) => m[0])).toEqual([]);
 });
 
+it("reduced motion also removes the delays, so nothing waits half drawn", () => {
+  const block = css.slice(css.indexOf("prefers-reduced-motion: reduce"));
+  for (const rule of ["animation-duration: 0.001ms", "animation-delay: 0s", "transition-duration: 0.001ms", "transition-delay: 0s"]) {
+    expect(block).toContain(`${rule} !important`);
+  }
+});
+
 describe("themeScript", () => {
   function run(stored: Record<string, string> | "throws", systemDark: boolean) {
     const classes = new Set<string>();

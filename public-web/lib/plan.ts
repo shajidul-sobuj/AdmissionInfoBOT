@@ -175,3 +175,11 @@ export function parseFeeTaka(text: string | null): number | null {
   const distinct = new Set(nums);
   return distinct.size === 1 ? [...distinct][0] : null;
 }
+
+/** Undo of a removal: back in its old place with its picked units; everything else stays as it is now. */
+export function resave(now: PlanState, slug: string, before: PlanState): PlanState {
+  if (now.saved.includes(slug)) return now;
+  const saved = [...now.saved];
+  saved.splice(before.saved.indexOf(slug), 0, slug);
+  return { ...now, saved, units: before.units[slug] ? { ...now.units, [slug]: before.units[slug] } : now.units };
+}

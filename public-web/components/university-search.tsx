@@ -42,6 +42,11 @@ export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }
         (!only.saved || plan.saved.includes(u.slug)) &&
         (!only.mine || result === "yes" || result === "maybe"),
     );
+  function clear() {
+    setQ("");
+    setCat("");
+    setOnly({ mine: false, open: false, saved: false });
+  }
   const flip = (k: keyof typeof only) => () => setOnly({ ...only, [k]: !only[k] });
 
   return (
@@ -85,11 +90,16 @@ export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }
       </p>
 
       {shown.length === 0 ? (
-        <p className="empty">
+        <div className="empty">
+          <p>
           {only.saved && plan.saved.length === 0
             ? "এখনো কিছু সেভ করা নেই। কার্ডের তারায় চাপলে এখানে জমা হবে।"
             : "কিছু পাওয়া যায়নি। অন্য বানানে লেখো বা ফিল্টার তুলে দাও।"}
-        </p>
+          </p>
+          <button type="button" className="btn mt-3" onClick={clear}>
+            সব ভার্সিটি দেখাও
+          </button>
+        </div>
       ) : (
         <ul className="uni-grid">
           {shown.map(({ u, result }) => {

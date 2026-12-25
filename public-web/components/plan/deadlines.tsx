@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { formatDayBn } from "@/lib/dates";
 import { cleanDeadline } from "@/lib/plan";
+import { showToast } from "@/lib/toast";
 import { safeExternalUrl } from "@/lib/timeline";
 import { useSaved } from "@/lib/use-saved";
 import { Ext, Section } from "../bits";
@@ -23,6 +24,7 @@ export function Deadlines({ today }: { today: string }) {
     const d = cleanDeadline(form);
     if ("error" in d) return setError(d.error);
     addDeadline(d);
+    showToast("ডেডলাইন রুটিনে যোগ হয়েছে");
     setForm(EMPTY);
     setError(null);
   }
@@ -43,7 +45,10 @@ export function Deadlines({ today }: { today: string }) {
                   </p>
                   {href && <Ext href={href}>লিংক খোলো</Ext>}
                 </div>
-                <button type="button" className="icon-btn" onClick={() => removeDeadline(d.id)} aria-label={`${d.title} মুছে ফেলো`}>
+                <button type="button" className="icon-btn" onClick={() => {
+                    removeDeadline(d.id);
+                    showToast("ডেডলাইন মুছে ফেলা হয়েছে", { label: "ফিরিয়ে আনো", run: () => addDeadline(d) });
+                  }} aria-label={`${d.title} মুছে ফেলো`}>
                   <Trash2 aria-hidden="true" />
                 </button>
               </li>

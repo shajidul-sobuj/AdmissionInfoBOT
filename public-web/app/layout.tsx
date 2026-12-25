@@ -6,6 +6,7 @@ import { CHANNEL_URL } from "@/components/empty-state";
 import { ActiveNavLinks, NavLinks } from "@/components/nav";
 import { SearchDialog } from "@/components/search-dialog";
 import { SwRegister } from "@/components/sw-register";
+import { Toaster } from "@/components/toaster";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { getSeason } from "@/lib/data";
 import { logoFor } from "@/lib/logos";
@@ -133,6 +134,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <ActiveNavLinks variant="dock" />
           </Suspense>
         </nav>
+        <Toaster />
         <SwRegister />
       </body>
     </html>

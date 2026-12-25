@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanDeadline, findClashes, parseFeeTaka, parseGpa, parsePlan, profileOf } from "./plan";
+import { cleanDeadline, resave, findClashes, parseFeeTaka, parseGpa, parsePlan, profileOf } from "./plan";
 
 const DEFAULTS = {
   v: 1,
@@ -184,4 +184,11 @@ describe("parseFeeTaka", () => {
   it("accepts the same amount repeated", () => {
     expect(parseFeeTaka("১২০০ টাকা (ব্যাংক চার্জসহ ১২০০ টাকা)")).toBe(1200);
   });
+});
+
+it("undoing a removal puts the university back in its place with its units", () => {
+  const before = { ...DEFAULTS, v: 1 as const, saved: ["du", "ku", "ru"], units: { ku: ["A"] } };
+  const after = { ...DEFAULTS, v: 1 as const, saved: ["du", "ru"] };
+  expect(resave(after, "ku", before)).toEqual(before);
+  expect(resave(before, "ku", before)).toEqual(before);
 });

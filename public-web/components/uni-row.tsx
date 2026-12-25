@@ -3,11 +3,12 @@ import { daysLeft, type Uni } from "@/lib/catalog";
 import { formatDayBn } from "@/lib/dates";
 import type { Result } from "@/lib/eligibility";
 import { Bubble, Ext, Logo } from "./bits";
+import { SaveButton } from "./save-button";
 
-/** Bubble, logo, name and note, and what to do now on the right. */
-export function UniRow({ uni, result, note, today }: { uni: Uni; result?: Result; note: string; today: string }) {
+/** `at` is the place in the list: bubbles fill one after another. Bubble, logo, name and note, and what to do now on the right. */
+export function UniRow({ uni, result, note, today, at = 0 }: { uni: Uni; result?: Result; note: string; today: string; at?: number }) {
   return (
-    <li className={`uni-row ${result ? "" : "plain"}`}>
+    <li className={`uni-row ${result ? "" : "plain"}`} style={{ "--i": Math.min(at, 9) } as React.CSSProperties}>
       {result && <Bubble result={result} />}
       <Logo src={uni.logo} name={uni.short ?? uni.name} />
       <div className="min-w-0">
@@ -17,6 +18,7 @@ export function UniRow({ uni, result, note, today }: { uni: Uni; result?: Result
         <p className="list-sub">{note}</p>
       </div>
       <div className="side">
+        <div className="side-text">
         {uni.open ? (
           <>
             <p className={uni.open.end <= today ? "text-danger" : ""}>
@@ -27,6 +29,8 @@ export function UniRow({ uni, result, note, today }: { uni: Uni; result?: Result
         ) : (
           <p className="list-sub">আবেদন এখন চলছে না</p>
         )}
+        </div>
+        <SaveButton slug={uni.slug} name={uni.short ?? uni.name} />
       </div>
     </li>
   );

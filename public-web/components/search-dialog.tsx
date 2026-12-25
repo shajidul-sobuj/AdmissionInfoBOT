@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { matchUni } from "@/lib/search";
+import { useSaved } from "@/lib/use-saved";
 import { Logo } from "./bits";
 
 export type SearchItem = {
@@ -25,6 +26,7 @@ const PAGES = [
 export function SearchDialog({ items }: { items: SearchItem[] }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [q, setQ] = useState("");
+  const { plan } = useSaved();
 
   function open() {
     setQ("");
@@ -44,7 +46,12 @@ export function SearchDialog({ items }: { items: SearchItem[] }) {
   }, []);
 
   const close = () => ref.current?.close();
-  const unis = items.filter((i) => matchUni(q, i)).slice(0, 8);
+  // Saved universities come first, so an empty box already offers the likely ones.
+  const isSaved = (i: SearchItem) => plan.saved.includes(i.slug);
+  const unis = items
+    .filter((i) => matchUni(q, i))
+    .sort((a, b) => Number(isSaved(b)) - Number(isSaved(a)))
+    .slice(0, 8);
   const pages = PAGES.filter((p) => matchUni(q, { ...p, short: null, aliases: [] }));
 
   return (
@@ -69,6 +76,7 @@ export function SearchDialog({ items }: { items: SearchItem[] }) {
             <Link key={i.slug} href={`/u/${i.slug}`} onClick={close} className="list-row">
               <Logo src={i.logo} name={i.short ?? i.name} size="sm" />
               <span className="list-main list-title">{i.name}</span>
+              {isSaved(i) && <span className="list-sub">সেভ করা</span>}
             </Link>
           ))}
           {pages.map((p) => (

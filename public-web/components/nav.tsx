@@ -35,5 +35,13 @@ export function NavLinks({ variant, pathname = "" }: { variant: "side" | "dock";
 }
 
 export function ActiveNavLinks({ variant }: { variant: "side" | "dock" }) {
-  return <NavLinks variant={variant} pathname={usePathname()} />;
+  const pathname = usePathname();
+  const at = ITEMS.findIndex((i) => isActive(pathname, i.href));
+  return (
+    <>
+      <NavLinks variant={variant} pathname={pathname} />
+      {/* Slides to the open page's item. */}
+      <span aria-hidden="true" className={`nav-mark ${at < 0 ? "off" : ""}`} style={{ "--i": Math.max(at, 0) } as React.CSSProperties} />
+    </>
+  );
 }

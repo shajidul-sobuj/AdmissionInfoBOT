@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { DEFAULT_PLAN, PLAN_KEY, parsePlan, type OwnDeadline, type PlanState } from "./plan";
+import { DEFAULT_PLAN, PLAN_KEY, parsePlan, resave, type OwnDeadline, type PlanState } from "./plan";
 
 // Browser-only store over localStorage. useSyncExternalStore gives the default
 // plan on the server and during hydration, then the stored one after mount, so
@@ -72,6 +72,10 @@ function toggle(slug: string) {
   write({ ...cur, saved: cur.saved.filter((s) => s !== slug), units });
 }
 
+function undoRemove(slug: string, before: PlanState) {
+  write(resave(getSnapshot(), slug, before));
+}
+
 function setProfile(p: ProfilePatch) {
   write({ ...getSnapshot(), ...p });
 }
@@ -105,7 +109,7 @@ function wipe() {
   window.dispatchEvent(new Event("ail:syllabus-change"));
 }
 
-const actions = { toggle, setProfile, setUnits, addDeadline, removeDeadline, wipe };
+const actions = { toggle, undoRemove, setProfile, setUnits, addDeadline, removeDeadline, wipe };
 
 export function useSaved(): { plan: PlanState; ready: boolean } & typeof actions {
   const plan = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);

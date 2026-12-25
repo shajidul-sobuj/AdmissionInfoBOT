@@ -243,3 +243,13 @@ export function daysLeft(iso: string, today: string): string {
   const n = daysUntil(iso, today);
   return n <= 0 ? "আজই শেষ" : `${bnDigits(n)} দিন বাকি`;
 }
+
+/** What a student with a GPA still has to set up; null when nothing is left. `pick` is where units wait. */
+export function starterSteps(unis: Uni[], plan: PlanState): { saved: boolean; pick: string | null } | null {
+  if (!profileOf(plan)) return null;
+  const saved = unis.filter((u) => plan.saved.includes(u.slug));
+  if (saved.length === 0) return { saved: false, pick: null };
+  if (saved.some((u) => pickedUnits(u, plan).length > 0)) return null;
+  const pick = saved.find((u) => u.unitCodes.length > 1);
+  return pick ? { saved: true, pick: pick.slug } : null;
+}

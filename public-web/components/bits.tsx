@@ -69,7 +69,17 @@ export function Section({ title, link, id, children }: { title: string; link?: {
   );
 }
 
-export const Loading = () => <p className="loading muted">লোড হচ্ছে…</p>;
+/** Ticket-shaped placeholders, so the page keeps its shape while dates load. */
+export const Loading = () => (
+  <div className="loading" role="status">
+    <span className="sr-only">লোড হচ্ছে…</span>
+    <div className="tickets" aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="skel" />
+      ))}
+    </div>
+  </div>
+);
 
 /** The exam-ticket date stub. */
 export function Stub({ iso, children }: { iso: string; children?: React.ReactNode }) {

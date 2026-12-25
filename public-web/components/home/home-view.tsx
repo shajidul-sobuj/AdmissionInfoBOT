@@ -10,15 +10,24 @@ import { useSaved } from "@/lib/use-saved";
 import { Bubble, Section, Ticket } from "../bits";
 import { ExamCountdown } from "../exam-countdown";
 import { gpaText, ProfileForm } from "../profile-form";
+import { Starter } from "./starter";
 import { UniRow } from "../uni-row";
+
+const VIEWS = [
+  { key: "all", label: "সব" },
+  { key: "open", label: "আবেদন চলছে" },
+  { key: "yes", label: "নিশ্চিত যোগ্য" },
+] as const;
+
+const inView = (r: Ranked, view: string) => (view === "open" ? !!r.uni.open : view === "yes" ? r.result === "yes" : true);
 
 const LEGEND: Result[] = ["yes", "maybe", "no"];
 
 function Rows({ rows, today }: { rows: Ranked[]; today: string }) {
   return (
     <ul className="list card">
-      {rows.map((r) => (
-        <UniRow key={r.uni.slug} uni={r.uni} result={r.result} note={noteFor(r)} today={today} />
+      {rows.map((r, i) => (
+        <UniRow key={r.uni.slug} at={i} uni={r.uni} result={r.result} note={noteFor(r)} today={today} />
       ))}
     </ul>
   );
@@ -35,7 +44,9 @@ function Fold({ title, rows, today }: { title: string; rows: Ranked[]; today: st
 }
 
 function Results({ unis, profile, today }: { unis: Uni[]; profile: Profile; today: string }) {
+  const [view, setView] = useState<string>("all");
   const { matches, unknown, no, yesCount, maybeCount } = rankResults(unis, profile);
+  const shown = matches.filter((r) => inView(r, view));
   const others = unknown.filter((r) => r.uni.slug === "nu" || r.uni.slug === "bou");
   const parts = [
     yesCount && `${bnDigits(yesCount)}টিতে তুমি যোগ্য`,
@@ -56,7 +67,14 @@ function Results({ unis, profile, today }: { unis: Uni[]; profile: Profile; toda
               </li>
             ))}
           </ul>
-          <Rows rows={matches} today={today} />
+          <div role="group" aria-label="তালিকা ছোট করো" className="mb-3 flex flex-wrap gap-2">
+            {VIEWS.map((v) => (
+              <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)} className={`chip ${view === v.key ? "active" : ""}`}>
+                {v.label} ({bnDigits(matches.filter((r) => inView(r, v.key)).length)})
+              </button>
+            ))}
+          </div>
+          {shown.length > 0 ? <Rows rows={shown} today={today} /> : <p className="empty">এই ভাগে এখন কিছু নেই।</p>}
         </>
       ) : (
         <p className="mt-2">
@@ -100,6 +118,8 @@ function OpenNow({ unis, today }: { unis: Uni[]; today: string }) {
 export function HomeView({ unis, today }: { unis: Uni[]; today: string }) {
   const { plan, ready } = useSaved();
   const [editing, setEditing] = useState(false);
+  // On for a moment after the form is sent: the result bubbles fill like an answer sheet.
+  const [fresh, setFresh] = useState(false);
   const hasRules = unis.some((u) => u.rules);
   const profile = hasRules ? profileOf(plan) : null;
   const mine = myExams(unis, plan).length > 0;
@@ -109,7 +129,7 @@ export function HomeView({ unis, today }: { unis: Uni[]; today: string }) {
   const countdown = <ExamCountdown exams={exams} today={today} mine={mine} />;
 
   return (
-    <div className={ready ? undefined : "pre-hydrate"}>
+    <div className={!ready ? "pre-hydrate" : fresh ? "fresh" : undefined}>
       {showForm ? (
         <div className="home-top">
           <section className="card card-pad" id="form">
@@ -118,7 +138,13 @@ export function HomeView({ unis, today }: { unis: Uni[]; today: string }) {
             <ProfileForm submitLabel="যোগ্যতা দেখাও" onSaved={() => {
                 setEditing(false);
                 // The form is gone after this; hand the keyboard to the answer.
-                setTimeout(() => document.getElementById("results-h")?.focus());
+                setFresh(true);
+                setTimeout(() => setFresh(false), 1500);
+                setTimeout(() => {
+                  const h = document.getElementById("results-h");
+                  h?.focus({ preventScroll: true });
+                  h?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+                });
               }} />
           </section>
           {countdown}
@@ -139,6 +165,7 @@ export function HomeView({ unis, today }: { unis: Uni[]; today: string }) {
             <h1 className="page-title mb-3">ভর্তির তারিখ, আবেদন আর নিয়ম এক জায়গায়</h1>
           )}
           {countdown}
+          {hasRules && <Starter unis={unis} plan={plan} />}
         </>
       )}
 
