@@ -794,3 +794,14 @@ def test_every_reason_code_has_the_same_words_in_the_bot_and_the_dashboard():
     editor = (root / "src/admission_bot/edit/editor.py").read_text()
     codes |= set(re.findall(r'"(\w+_conflict|recency_unknown)"', editor))
     assert len(codes) >= 8 and codes <= set(REASON_LABELS)
+
+
+def test_every_left_out_reason_has_the_same_words_in_the_bot_and_the_dashboard():
+    import re
+    from pathlib import Path
+
+    from admission_bot.publish.report import DROP_LABELS
+
+    source = (Path(__file__).parents[1] / "dashboard/lib/format.ts").read_text()
+    block = source.split("const DROP_LABELS")[1].split("};")[0]
+    assert dict(re.findall(r'"([^"]+)": "([^"]+)"', block)) == DROP_LABELS

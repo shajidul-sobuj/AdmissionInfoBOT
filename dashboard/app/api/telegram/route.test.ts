@@ -131,6 +131,28 @@ describe("POST /api/telegram", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("handles mk:7 by asking for a post and keeps the other buttons", async () => {
+    rpcMock.mockResolvedValueOnce({ data: "requested", error: null });
+    const res = await POST(
+      makeRequest(
+        {
+          update_id: 21,
+          callback_query: {
+            id: "cb-mk",
+            from: { id: TEST_ADMIN_ID },
+            data: "mk:7",
+            message: { message_id: 90, chat: { id: TEST_ADMIN_ID, type: "private" } },
+          },
+        },
+        TEST_SECRET,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(rpcMock).toHaveBeenCalledWith("bot_request_post", { p_id: 7 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("answerCallbackQuery");
+  });
+
   it("handles ap:12 by calling bot_decide_post with id 12, answering callback, and removing buttons", async () => {
     rpcMock.mockResolvedValue({ data: "scheduled", error: null });
 

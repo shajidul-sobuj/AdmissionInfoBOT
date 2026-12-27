@@ -1005,3 +1005,96 @@ def test_known_notices_keep_their_identity():
     title = "ভর্তি বিজ্ঞপ্তি জানু\u09dfারি"
     old = hashlib.sha256(f"https://x.test/a\n{title}".encode()).hexdigest()
     assert content_hash("https://x.test/a", title) == old
+
+
+# --- headings left out by their title alone ---
+
+HOME = "https://www.nu.ac.bd/home"
+
+
+def _home(*titles: str) -> str:
+    links = "".join(f'<li><a href="/n/{hashlib.md5(t.encode()).hexdigest()}">{t}</a></li>' for t in titles)
+    return f"<ul>{links}</ul>"
+
+
+def _titles_only(db: Session) -> list[Document]:
+    return list(db.scalars(select(Document).where(Document.error == "title only").order_by(Document.id)))
+
+
+def _collect_pages(db, client, storage, settings, *pages: str) -> None:
+    for i, page in enumerate(pages):
+        with respx.mock(assert_all_called=False) as router:
+            router.get(HOME).respond(200, text=page)
+            router.get(url__regex=r".*/n/.*").respond(200, text="<p>body</p>")
+            collect(db, client, storage, settings, NOW + timedelta(hours=i))
+
+
+OLD_TITLE = "Vice Chancellor inaugurates the new library building"
+MISSED = "Class start date of first year students has been announced"
+
+
+def test_a_new_heading_left_out_by_its_title_is_kept_for_the_admin(db, client, storage, settings):
+    add_source(db, url=HOME, parser_config={})
+    first, second = (
+        _home(OLD_TITLE),
+        _home(MISSED, OLD_TITLE, "Contact us", "Tender notice for new lab furniture"),
+    )
+    _collect_pages(db, client, storage, settings, first, second, second)
+    [doc] = _titles_only(db)  # what was there on the first look, menus and tenders are not listed; no repeats
+    assert doc.title == MISSED and doc.status == "irrelevant" and doc.baseline is True
+    assert doc.url.startswith("https://www.nu.ac.bd/n/") and doc.text is None
+
+
+def test_many_new_headings_at_once_mean_a_new_page_layout(db, client, storage, settings):
+    add_source(db, url=HOME, parser_config={})
+    many = _home(*[f"Campus news item about the {w} festival programme" for w in "abcdefghijklmnopqrst"])
+    _collect_pages(db, client, storage, settings, _home(OLD_TITLE), many)
+    assert _titles_only(db) == []
+
+
+def test_a_paper_only_lists_headlines_that_mention_admission(db, client, storage, settings):
+    def feed(*titles):
+        items = "".join(
+            f"<item><title>{t}</title><link>{HOME}/{i}{len(t)}</link></item>" for i, t in enumerate(titles)
+        )
+        return f"<rss version='2.0'><channel>{items}</channel></rss>"
+
+    cfg = {"require_keywords": ["ভর্তি"], "exclude_keywords": ["স্কুল"]}
+    add_source(db, url=HOME, kind="rss", tier=2, parser_config=cfg)
+    near = "স্কুল ও কলেজে ভর্তির নতুন নীতিমালা প্রকাশ করেছে মন্ত্রণালয়"
+    _collect_pages(
+        db,
+        client,
+        storage,
+        settings,
+        feed("পুরোনো একটা খবরের শিরোনাম এখানে"),
+        feed(near, "ঢাকায় আজ বৃষ্টি হতে পারে বলে জানা গেছে"),
+    )
+    assert [d.title for d in _titles_only(db)] == [near]
+
+
+def test_a_new_line_on_a_watched_page_is_kept_but_a_counter_is_not(db, client, storage, settings):
+    add_source(db, url=HOME, kind="page_watch", parser_config={})
+
+    def page(n, *lines):
+        rows = "".join(f"<p>{x}</p>" for x in (f"Total number of visitors today: {n}", *lines))
+        return f"<body><p>Admission test 2 January 2027</p>{rows}</body>"
+
+    test = "Admission test of the second unit is on 9 January 2027"  # becomes a notice, so it is not left out
+    news = "Orientation of new students will be held in the auditorium"
+    _collect_pages(
+        db, client, storage, settings, page(10), page(11), page(12, news, test), page(13, news, test)
+    )
+    [doc] = _titles_only(db)
+    assert doc.title == news and doc.text == news and doc.url == HOME
+
+
+def test_a_requested_heading_gets_its_page_read(db, client, storage, settings):
+    add_source(db, url=HOME, parser_config={})
+    _collect_pages(db, client, storage, settings, _home(OLD_TITLE), _home(MISSED))
+    [doc] = _titles_only(db)
+    doc.status, doc.error, doc.requested_at, doc.baseline = "error", None, NOW, False  # what the button does
+    db.commit()
+    _collect_pages(db, client, storage, settings, _home(MISSED))
+    db.refresh(doc)
+    assert doc.status == "fetched" and doc.text == "body" and doc.requested_at is not None

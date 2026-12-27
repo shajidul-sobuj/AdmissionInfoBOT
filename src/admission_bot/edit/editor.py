@@ -708,14 +708,19 @@ def _edit_one(
 ) -> Source | None:
     result = ExtractionResult.model_validate(ex.raw)
     source = session.get(Source, doc.source_id) if doc.source_id else None
-    if not result.is_admission_notice:
+    asked = doc.requested_at is not None  # the admin wants a post about a notice the bot had left out
+    if not result.is_admission_notice and not asked:
         ex.edited_at = now
         return source
+    # Asked for, but nothing a first-year candidate applies to: its dates stay out of the calendar.
+    off_topic = not result.is_admission_notice or result.audience not in ("undergraduate", None)
+    if not result.title_bn.strip():
+        result.title_bn = doc.title
 
     inst = session.get(Institution, doc.institution_id) if doc.institution_id else None
     if inst is None:
         inst = session.scalar(select(Institution).where(Institution.slug == OTHER_SLUG))
-    cycle = _find_cycle(session, inst, result)
+    cycle = None if off_topic else _find_cycle(session, inst, result)
 
     is_baseline = bool(doc.baseline or (source is not None and not source.baseline_done))
     non_baseline_val_problems = [p for p in (ex.validation_problems or []) if p != "baseline"]
@@ -729,7 +734,7 @@ def _edit_one(
         and float(ex.confidence) >= settings.auto_post_min_confidence
     )
 
-    if ex.evidence_problems:
+    if ex.evidence_problems or off_topic:
         new_or_upgraded, date_changes, conflict_reasons, all_duplicates = [], [], [], False
     else:
         new_or_upgraded, date_changes, conflict_reasons, all_duplicates = _apply_facts(
@@ -757,7 +762,7 @@ def _edit_one(
         if trusted_for_profile and (new_or_upgraded or date_changes):
             doc.public = True
         stats["baseline_skipped"] += 1
-    elif all_duplicates:
+    elif all_duplicates and not asked:
         pass  # duplicate event: already corroborated, never re-post
     elif inst is not None:
         if date_changes and not conflict_reasons and ex.publishable:
@@ -841,6 +846,7 @@ def _edit_one(
                 today=today,
                 session=post_session,
                 # Checked facts from the database; the notice's own text only when the admin reads the post.
+                own_title=off_topic,
                 details=checked or ([] if auto_ok or unit_blocks else _post_details(result)),
                 unit_blocks=unit_blocks,
                 footer=_join([link_text, footer]),

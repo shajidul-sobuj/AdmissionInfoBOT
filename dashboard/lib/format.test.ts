@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropReasonText, reasonText } from "./format";
+import { dropReasonText, reasonText, requestedPostText, requestPostText } from "./format";
 
 describe("reasons in plain words", () => {
   it("translates every code and keeps an unknown one", () => {
@@ -15,5 +15,20 @@ describe("reasons in plain words", () => {
     expect(dropReasonText("menu label")).toContain("মেনু");
     expect(dropReasonText(null)).toContain("সম্পর্ক পাওয়া যায়নি");
     expect(dropReasonText("something new")).toBe("something new");
+  });
+});
+
+describe("posts the admin asked for", () => {
+  const row = { status: "fetched", attempts: 0, post: null };
+  it("says where a request stands", () => {
+    expect(requestedPostText(row)).toContain("পরের চেকে");
+    expect(requestedPostText({ ...row, status: "error", attempts: 1 })).toContain("পরের চেকে");
+    expect(requestedPostText({ ...row, status: "error", attempts: 3 })).toContain("বানানো যায়নি");
+    expect(requestedPostText({ ...row, post: { id: 1, status: "pending_approval" } })).toContain("অনুমোদনের");
+  });
+  it("answers every result of the request", () => {
+    const answers = ["requested", "already", "missing", "analyzed"].map(requestPostText);
+    expect(new Set(answers).size).toBe(4);
+    expect(answers.every((a) => a.length <= 200)).toBe(true);
   });
 });

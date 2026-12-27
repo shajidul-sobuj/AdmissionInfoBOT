@@ -1189,3 +1189,52 @@ def test_a_bare_word_is_not_taken_for_the_whole_admission(world, settings):
     add_analyzed(world, make_result(facts=[fact]))
     edit(world, settings, NOW)
     assert world.scalars(select(TimelineEvent.unit_key)).all() != [0]
+
+
+def _requested(world, res, **kw):
+    doc, ex = add_analyzed(world, res, publishable=False, validation_problems=["admin_requested"], **kw)
+    doc.requested_at = NOW
+    world.commit()
+    return doc, ex
+
+
+def test_a_requested_notice_that_is_not_about_admission_becomes_a_post_to_approve(world, settings):
+    res = make_result(
+        is_admission_notice=False,
+        audience="current_students",
+        title_bn="প্রথম বর্ষের ক্লাস শুরু ১০ জানুয়ারি",
+        summary_bn="নতুন শিক্ষার্থীদের ক্লাস শুরু হবে।",
+        facts=[
+            ExtractedFact(
+                event_type="exam", date=date(2027, 1, 10), evidence="10 January 2027", display_bn="ক্লাস শুরু"
+            )
+        ],
+        links=Links(),
+    )
+    doc, ex = _requested(world, res)
+    edit(world, settings, NOW)
+    [post] = world.scalars(select(Post)).all()
+    assert post.status == "pending_approval" and "admin_requested" in post.reason
+    headline = post.text.split("\n")[0]
+    assert "প্রথম বর্ষের ক্লাস শুরু" in headline and "ভর্তি পরীক্ষা" not in post.text
+    assert doc.url in post.text and ex.edited_at is not None
+    assert world.scalars(select(TimelineEvent)).all() == []  # not an admission date: kept out of the calendar
+
+
+def test_a_requested_notice_is_posted_even_when_its_dates_are_known(world, settings):
+    add_analyzed(world, make_result())
+    edit(world, settings, NOW)
+    _requested(world, make_result(title_bn="আবার একই তারিখ"))
+    edit(world, settings, NOW)
+    assert [p.status for p in world.scalars(select(Post).order_by(Post.id))] == [
+        "scheduled",
+        "pending_approval",
+    ]
+
+
+def test_a_requested_notice_without_an_ai_title_uses_its_own(world, settings):
+    doc, _ = _requested(world, make_result(is_admission_notice=False, title_bn=" ", summary_bn="", facts=[]))
+    doc.title = "Class start notice"
+    world.commit()
+    edit(world, settings, NOW)
+    assert "Class start notice" in world.scalars(select(Post)).one().text

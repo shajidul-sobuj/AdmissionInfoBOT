@@ -23,7 +23,7 @@ from admission_bot.edit.editor import edit
 from admission_bot.maintain.cleanup import cleanup
 from admission_bot.maintain.health import run_health_checks
 from admission_bot.publish.publisher import publish
-from admission_bot.publish.report import WORKER_LABELS, build_report
+from admission_bot.publish.report import WORKER_LABELS, build_left_out, build_report
 from admission_bot.publish.telegram import FakeTelegram, Telegram, TelegramClient
 from admission_bot.remind.reminder import remind
 from admission_bot.storage import Storage
@@ -348,7 +348,10 @@ def _send_report(
     try:
         with factory() as s:
             text, silent = build_report(s, runs, settings, started, killed)
+            left_out = build_left_out(s, started)
         tg.send_admin(text, silent=silent)
+        if left_out:
+            tg.send_admin(left_out[0], left_out[1], silent=True)
     except Exception as e:  # noqa: BLE001
         log.warning("cycle report not sent: %s", _safe_error(e, settings))
 

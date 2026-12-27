@@ -45,6 +45,15 @@ def _passes_keywords(text: str, cfg: dict[str, Any]) -> bool:
     return all(not cfg.get(k) or matches_any(text, cfg[k]) for k in ("include_keywords", "require_keywords"))
 
 
+def without_title_filters(cfg: dict[str, Any], *, paper: bool) -> dict[str, Any]:
+    """The same source read without judging titles, to see what the filters leave out.
+
+    A paper keeps its required words: otherwise every headline of the day would count as left out.
+    """
+    drop = ("exclude_keywords",) if paper else ("exclude_keywords", "include_keywords", "require_keywords")
+    return {k: v for k, v in cfg.items() if k not in drop} | {"all_titles": True}
+
+
 def _date_from_url(url: str) -> datetime | None:
     m = _PUB_DATE_RE.search(url)
     if not m:
@@ -115,7 +124,9 @@ def parse_html_links(html: str, base_url: str, cfg: dict[str, Any]) -> list[Foun
     A bare "View" or "Download" link takes the title and date of its table row or list item.
     """
     link_contains = cfg.get("link_contains")
-    unfiltered = not (link_contains or cfg.get("include_keywords") or cfg.get("require_keywords"))
+    unfiltered = not (
+        link_contains or cfg.get("all_titles") or cfg.get("include_keywords") or cfg.get("require_keywords")
+    )
     found: dict[str, FoundLink] = {}
     for a in LexborHTMLParser(html).css("a[href]"):
         href = (a.attributes.get("href") or "").strip()

@@ -368,3 +368,22 @@ def test_migration_0009_the_public_function_returns_buttons_and_goes_back(monkey
         f"grant execute on function {sig} to anon, authenticated",
     ]
     assert "buttons" not in mig.OLD_RECENT_POSTS and "p.posted_at\n" in mig.OLD_RECENT_POSTS
+
+
+def test_migration_0010_left_out_sql(monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0010", ROOT / "alembic/versions/0010_left_out.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s).lower()), raising=False)
+    mig._create_functions()
+    joined = "\n".join(sql)
+    for fn in ("admin_left_out_page", "admin_request_post"):
+        stmt = next(s for s in sql if f"function public.{fn}(" in s and "create" in s)
+        assert "security definer" in stmt and "set search_path = public" in stmt
+        assert "if not public.is_admin() then" in stmt
+        assert f"grant execute on function public.{fn}(" in joined
+    assert "revoke all on function public.bot_request_post(bigint) from public, anon, authenticated" in joined
+    assert "grant execute on function public.bot_request_post(bigint) to service_role" in joined

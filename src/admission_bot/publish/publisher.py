@@ -83,6 +83,7 @@ REASON_LABELS = {
     "no_facts": "কোনো তারিখ পাওয়া যায়নি",
     "paused": "বট থামানো ছিল",
     "needs_review": "দেখে নিন",
+    "admin_requested": "আপনি বানাতে বলেছেন",
     "audience_unknown": "কাদের জন্য নোটিশ, AI বলেনি",
 }
 

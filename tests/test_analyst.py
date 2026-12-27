@@ -868,3 +868,25 @@ def test_unknown_audience_waits_for_the_admin(world, settings, storage, client):
 )
 def test_combined_bachelor_and_master_notices_are_read(title, skipped):
     assert is_postgraduate_only(title) is skipped
+
+
+def test_a_notice_the_admin_asked_for_is_read_whatever_its_title(world, settings, storage, client):
+    doc = add_doc(
+        world, title="Annual picnic", text="Staff picnic at the lake", requested_at=datetime.now(UTC)
+    )
+    old = Extraction(document_id=doc.id, provider="x", model="x", raw={}, publishable=False)
+    world.add(old)
+    world.commit()
+    said_no = result(is_admission_notice=False, audience="other", facts=[])
+    stats, provider = run(world, [said_no], settings, storage, client)
+    world.refresh(doc), world.refresh(old)
+    assert provider.calls == 1 and stats["analyzed"] == 1 and doc.status == "analyzed"
+    assert old.edited_at is not None  # the earlier reading must not become a second post
+    new = world.scalars(select(Extraction).where(Extraction.id != old.id)).one()
+    assert "admin_requested" in new.validation_problems and new.publishable is False
+
+
+def test_a_requested_good_notice_still_waits_for_approval(world, settings, storage, client):
+    doc = add_doc(world, requested_at=datetime.now(UTC))
+    run(world, [result()], settings, storage, client)
+    assert extraction_of(world, doc).publishable is False

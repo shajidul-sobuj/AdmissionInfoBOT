@@ -1,15 +1,16 @@
 """The admin's report after every check: which sites were read, what is new, what waits. No AI."""
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from admission_bot.config import QUIET_FROM, QUIET_UNTIL, Settings
 from admission_bot.db.models import Change, Document, ExtraPost, Post, ServiceHealth, Source, WorkerRun
-from admission_bot.edit.compose import _fit_escaped, bn_time
-from admission_bot.text import bn_date, to_bn_digits
+from admission_bot.edit.compose import _fit_escaped, _safe_http_href, bn_time
+from admission_bot.publish.telegram import ButtonRow
+from admission_bot.text import TITLE_ONLY, bn_date, to_bn_digits
 
 MAX_LISTED = 5
 MAX_LINE = 100  # keeps the longest report under Telegram's 4096 characters
@@ -34,6 +35,19 @@ SERVICE_LABELS = {
     "gemini-lite": "Gemini Lite AI",
     "groq": "Groq AI",
 }
+
+
+# Why a notice was left out (documents.error); the same words are in dashboard/lib/format.ts (DROP_LABELS).
+DROP_LABELS = {
+    "audience: postgraduate": "মাস্টার্স, পিএইচডি বা এ ধরনের ভর্তি",
+    "audience: current_students": "ভর্তি হয়ে যাওয়া শিক্ষার্থীদের জন্য",
+    "audience: other": "অনার্স ভর্তির নোটিশ না",
+    "not an admission notice": "ভর্তির নোটিশ না",
+    TITLE_ONLY: "শিরোনামে ভর্তির কথা নেই, তাই খুলে পড়া হয়নি",
+    "menu label": "সাইটের মেনুর লেখা, নোটিশ না",
+    "earlier session": "আগের শিক্ষাবর্ষের নোটিশ",
+}
+MAX_LEFT_OUT = 8  # buttons Telegram fits in one row
 
 
 def _count(n: int) -> str:
@@ -155,6 +169,17 @@ def build_report(
             f"🧠 যাচাই হয়েছে: {_count(checked)} নোটিশ (ভর্তির বাইরে বলে বাদ {_count(read.get('irrelevant', 0))})"
         )
 
+    stuck = session.scalars(
+        select(Document.title)
+        .where(Document.requested_at >= started - timedelta(days=1))
+        .where(
+            or_(Document.status == "needs_review", and_(Document.status == "error", Document.attempts >= 3))
+        )
+        .order_by(Document.id)
+    ).all()
+    if stuck:
+        block += ["✍️ আপনার চাওয়া পোস্ট বানানো যায়নি:", *_bullets(list(stuck))]
+
     channel = Post.kind != "alert"
     sent = session.scalars(
         select(Post)
@@ -191,3 +216,32 @@ def build_report(
     night = local.hour >= QUIET_FROM or local.hour < QUIET_UNTIL
     text = "\n\n".join("\n".join(part) for part in (head, block, posts, approval))
     return text, night or not problems
+
+
+def build_left_out(session: Session, started: datetime) -> tuple[str, ButtonRow] | None:
+    """The notices left out since `started`, each with its link and a "make a post" button; None if none."""
+    rows = session.execute(
+        select(Document, Source.name)
+        .join(Source, Document.source_id == Source.id)
+        .where(Document.status == "irrelevant", Document.updated_at >= started)
+        .where(or_(Document.baseline.is_(False), Document.error == TITLE_ONLY))
+        .order_by(Document.id)
+    ).all()
+    if not rows:
+        return None
+    lines, buttons = [], []
+    for n, (doc, source) in enumerate(rows[:MAX_LEFT_OUT], 1):
+        title = _fit_escaped(doc.title, 150)
+        href = _safe_http_href(doc.url)
+        why = DROP_LABELS.get(doc.error or "", "ভর্তির সাথে সম্পর্ক পাওয়া যায়নি")
+        lines.append(
+            f"<b>{to_bn_digits(n)}.</b> "
+            + (f'<a href="{href}">{title}</a>' if href and len(href) <= 200 else title)
+            + f"\n<i>{_fit_escaped(source, 50)}: {why}</i>"
+        )
+        buttons.append((f"📝 {to_bn_digits(n)}", f"mk:{doc.id}"))
+    parts = [f"🗂 <b>বট যেগুলো বাদ দিয়েছে: {_count(len(rows))}</b>", *lines]
+    if len(rows) > MAX_LEFT_OUT:
+        parts.append(f"আরও {_count(len(rows) - MAX_LEFT_OUT)} ড্যাশবোর্ডের “বাদ দেওয়া নোটিশ” পাতায় আছে।")
+    parts.append("কোনোটার পোস্ট চাইলে নিচে তার নম্বরে চাপ দিন। পোস্ট বানিয়ে আগে আপনার অনুমোদন চাইব।")
+    return "\n\n".join(parts), buttons

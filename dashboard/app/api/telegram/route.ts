@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { getDhakaTodayStartIso } from "@/lib/format";
+import { getDhakaTodayStartIso, requestPostText } from "@/lib/format";
 import {
   answerCallbackQuery,
   escapeTelegramHtml,
@@ -98,6 +98,19 @@ async function handleCallbackQuery(
   adminUserId: number,
 ): Promise<void> {
   const data = cb.data?.trim() ?? "";
+  const make = /^mk:(\d{1,15})$/.exec(data);
+  if (make) {
+    // The buttons stay: the same message lists other notices.
+    const { data: result, error } = await supabase.rpc("bot_request_post", { p_id: Number(make[1]) });
+    await answerCallbackQuery(
+      botToken,
+      cb.id,
+      error ? `ত্রুটি: ${error.message}` : requestPostText(String(result ?? "")),
+      true,
+    );
+    return;
+  }
+
   const match = /^(ap|rj|ed):(\d+)$/.exec(data);
   if (!match) {
     await answerCallbackQuery(botToken, cb.id, "অজানা অ্যাকশন");

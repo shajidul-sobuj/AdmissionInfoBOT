@@ -17,7 +17,7 @@ from admission_bot.db.models import (
     WorkerRun,
 )
 from admission_bot.db.session import make_engine
-from admission_bot.publish.report import build_report
+from admission_bot.publish.report import build_left_out, build_report
 from admission_bot.publish.telegram import FakeTelegram
 from admission_bot.workers import WORKER_NAMES, run_all
 
@@ -260,3 +260,69 @@ def test_a_check_that_was_killed_is_told_by_the_next_one(tmp_path):
     fns = {name: dict for name in WORKER_NAMES}
     run_all(settings=SETTINGS, session_factory=factory, now=NOW, worker_fns=fns, tg=tg)
     assert "আগের বারের কাজ মাঝপথে থেমে গিয়েছিল" in tg.admin_messages[0][0]
+
+
+# --- headings the bot left out ---
+
+
+def _left(db: Session, n: int, **kw) -> list[Document]:
+    source = Source(name="KU <x>", url="https://ku", kind="html", tier=1)
+    db.add(source)
+    db.flush()
+    docs = []
+    for i in range(n):
+        base = dict(
+            source_id=source.id, url=f"https://ku/{i}?a=1&b=2", title=f"heading {i} <b>", tier=1,
+            content_hash=f"{i}".ljust(64, "x"), status="irrelevant", error="not an admission notice",
+            updated_at=NOW + timedelta(minutes=1),
+        )  # fmt: skip
+        docs.append(Document(**(base | kw)))
+    db.add_all(docs)
+    db.commit()
+    return docs
+
+
+def test_left_out_headings_come_with_links_and_a_button_each(db: Session):
+    docs = _left(db, 2)
+    text, buttons = build_left_out(db, NOW)
+    assert '<a href="https://ku/0?a=1&amp;b=2">heading 0 &lt;b&gt;</a>' in text
+    assert "KU &lt;x&gt;" in text and "ভর্তির নোটিশ না" in text
+    assert buttons == [("📝 ১", f"mk:{docs[0].id}"), ("📝 ২", f"mk:{docs[1].id}")]
+
+
+def test_nothing_new_left_out_sends_nothing(db: Session):
+    assert build_left_out(db, NOW) is None
+    _left(db, 1, updated_at=NOW - timedelta(hours=1))
+    assert build_left_out(db, NOW) is None
+
+
+def test_the_old_backlog_is_not_listed_but_a_title_only_heading_is(db: Session):
+    _left(db, 1, baseline=True)
+    assert build_left_out(db, NOW) is None
+    db.query(Document).update({"error": "title only", "updated_at": NOW})
+    db.commit()
+    assert "শিরোনামে ভর্তির কথা নেই" in build_left_out(db, NOW)[0]
+
+
+def test_many_left_out_headings_fit_one_message_and_point_to_the_dashboard(db: Session):
+    _left(db, 20, title="ক" * 290)
+    text, buttons = build_left_out(db, NOW)
+    assert len(buttons) == 8 and "আরও ১২টি" in text and len(text) <= 4096
+
+
+def test_a_requested_post_that_could_not_be_made_is_said(db: Session):
+    _left(db, 1, status="error", requested_at=NOW - timedelta(hours=2), attempts=3)
+    text, _ = report(db)
+    assert "আপনার চাওয়া পোস্ট বানানো যায়নি" in text and "heading 0" in text
+
+
+def test_the_left_out_list_follows_the_report(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path}/r.db")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as s:
+        _left(s, 1)
+    tg = FakeTelegram()
+    fns = {name: dict for name in WORKER_NAMES}
+    run_all(settings=SETTINGS, session_factory=factory, now=NOW, worker_fns=fns, tg=tg)
+    assert [bool(b) for _, b in tg.admin_messages] == [False, True] and tg.silent_admin[1] is True

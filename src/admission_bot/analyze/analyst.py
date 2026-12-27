@@ -5,14 +5,14 @@ Decides what may be auto-published (`Extraction.publishable`); the Editor acts o
 
 import logging
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from pydantic import ValidationError
-from sqlalchemy import case, select
+from sqlalchemy import case, select, update
 from sqlalchemy.orm import Session
 
 from admission_bot.analyze.evidence import check_evidence
@@ -347,11 +347,12 @@ def _process(
     settings: Settings, today: date, stats: dict[str, Any],
 ) -> None:  # fmt: skip
     unreadable_pdf = bool(doc.storage_path) and pdf_text_unreadable(doc.text)
-    if not unreadable_pdf and not looks_admission_related(f"{doc.title}\n{doc.text or ''}"):
+    asked = doc.requested_at is not None  # by the admin: no filter, and never posted without approval
+    if not asked and not unreadable_pdf and not looks_admission_related(f"{doc.title}\n{doc.text or ''}"):
         doc.status = "irrelevant"
         stats["irrelevant"] += 1
         return
-    if reason := _not_worth_reading(doc, today):
+    if not asked and (reason := _not_worth_reading(doc, today)):
         doc.status, doc.error = "irrelevant", reason
         stats["irrelevant"] += 1
         return
@@ -400,6 +401,8 @@ def _process(
         problems.append("unverified_site")  # someone else could have answered: a person looks first
     if result.is_admission_notice and result.audience is None:
         problems.append("audience_unknown")
+    if asked:
+        problems.append("admin_requested")
     for_channel = result.is_admission_notice and result.audience in ("undergraduate", None)
     cycle = None
     if for_channel:
@@ -407,7 +410,7 @@ def _process(
             (doc.tier == 1 or confirmed)
             and not doc.baseline
             and not evidence_problems
-            and not {"unverified_site", "audience_unknown"} & set(problems)
+            and not {"unverified_site", "audience_unknown", "admin_requested"} & set(problems)
         )
         cycle = _find_cycle(session, inst, result, doc, problems, trusted)
     publishable = (
@@ -417,6 +420,12 @@ def _process(
         and not problems
         and not scanned
         and result.confidence >= settings.auto_post_min_confidence
+    )
+    # An earlier reading of this notice must not become a second post.
+    session.execute(
+        update(Extraction)
+        .where(Extraction.document_id == doc.id, Extraction.edited_at.is_(None))
+        .values(edited_at=datetime.now(UTC))
     )
     session.add(
         Extraction(
@@ -432,7 +441,7 @@ def _process(
             confirmed_official=confirmed,
         )
     )
-    if not for_channel:
+    if not for_channel and not asked:
         doc.status = "irrelevant"
         reason = f"audience: {result.audience}" if result.is_admission_notice else "not an admission notice"
         doc.error = reason

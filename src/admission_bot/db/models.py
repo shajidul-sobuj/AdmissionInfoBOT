@@ -186,6 +186,8 @@ class Document(TimestampMixin, Base):
     error: Mapped[str | None] = mapped_column(Text)
     attempts: Mapped[int] = mapped_column(Integer, default=0)  # body-fetch attempts
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The admin asked for a post about this left-out notice: read it whatever its title says.
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     source: Mapped[Source] = relationship()
 

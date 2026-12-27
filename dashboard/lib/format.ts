@@ -227,6 +227,7 @@ const REASON_LABELS: Record<string, string> = {
   no_facts: "কোনো তারিখ পাওয়া যায়নি",
   paused: "বট থামানো ছিল",
   needs_review: "দেখে নিন",
+  admin_requested: "আপনি বানাতে বলেছেন",
   audience_unknown: "কাদের জন্য নোটিশ, AI বলেনি",
 };
 
@@ -243,10 +244,42 @@ const DROP_LABELS: Record<string, string> = {
   "audience: current_students": "ভর্তি হয়ে যাওয়া শিক্ষার্থীদের জন্য",
   "audience: other": "অনার্স ভর্তির নোটিশ না",
   "not an admission notice": "ভর্তির নোটিশ না",
+  "title only": "শিরোনামে ভর্তির কথা নেই, তাই খুলে পড়া হয়নি",
   "menu label": "সাইটের মেনুর লেখা, নোটিশ না",
   "earlier session": "আগের শিক্ষাবর্ষের নোটিশ",
 };
 
 export function dropReasonText(error: string | null): string {
   return DROP_LABELS[error ?? ""] ?? error ?? "ভর্তির সাথে সম্পর্ক পাওয়া যায়নি";
+}
+
+/** A row of admin_left_out_page: a notice the bot left out, or one the admin asked a post for. */
+export type LeftOutRow = {
+  id: number;
+  title: string;
+  url: string;
+  error: string | null;
+  status: string;
+  attempts: number;
+  requested_at: string | null;
+  published_at: string | null;
+  created_at: string;
+  sources: { name: string } | null;
+  post: { id: number; status: string } | null;
+};
+
+/** What happened to a post the admin asked for. */
+export function requestedPostText(row: Pick<LeftOutRow, "status" | "attempts" | "post">): string {
+  if (row.post) return row.post.status === "pending_approval" ? "অনুমোদনের অপেক্ষায়:" : "পোস্ট বানানো হয়েছে:";
+  if (row.status === "needs_review" || (row.status === "error" && row.attempts >= 3))
+    return "পোস্ট বানানো যায়নি, পাতাটা পড়া যাচ্ছে না।";
+  return "পরের চেকে পোস্ট বানানো হবে।";
+}
+
+/** The answer of the request_post functions, in words. Also used by the Telegram webhook. */
+export function requestPostText(status: string): string {
+  if (status === "requested") return "ঠিক আছে। পরের চেকে পোস্ট বানিয়ে আপনার অনুমোদন চাইব।";
+  if (status === "already") return "এটার পোস্ট আগেই চাওয়া হয়েছে।";
+  if (status === "missing") return "নোটিশটা আর নেই।";
+  return "বট এটা এখন বাদ রাখেনি, তাই আলাদা করে বানানোর দরকার নেই।";
 }

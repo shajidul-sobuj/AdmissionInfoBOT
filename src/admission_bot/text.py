@@ -156,6 +156,20 @@ def has_mixed_letters(text: str | None) -> bool:
     return bool(_MIXED_RE.search(text or ""))
 
 
+# Notices no admission candidate acts on, whatever else their title says.
+_OFFICE_RE = re.compile(
+    r"নিয়োগ|দরপত্র|টেন্ডার|অনাপত্তি|পদোন্নতি|শ্রান্তি|নিলাম|কোটেশন|\b(?:e-?)?tender|\bNOC\b|recruitment|vacancy"
+    r"|\bquotation|\bauction|job circular|(?:office|leave) order",
+    re.IGNORECASE,
+)
+MIN_HEADING_CHARS = 20
+TITLE_ONLY = "title only"  # documents.error of a heading left out by its title, never opened
+
+
+def is_office_notice(title: str) -> bool:
+    return bool(_OFFICE_RE.search(normalize(title)))
+
+
 def matches_any(text: str, keywords: list[str]) -> bool:
     t = normalize(text)
     return any(normalize(k) in t for k in keywords)

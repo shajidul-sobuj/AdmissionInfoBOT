@@ -661,6 +661,7 @@ def render_post(
     session: str | None = None,
     details: list[tuple[str, str]] | None = None,
     unit_blocks: list[str] | None = None,
+    own_title: bool = False,
     footer: str = "",
 ) -> str:
     """Render a Bangla HTML Telegram post guaranteed <= 4096 characters.
@@ -674,7 +675,9 @@ def render_post(
     session_bn = _session_bn(session)
 
     warn = shows_date = False
-    if institution.slug == OTHER_SLUG:
+    if own_title:
+        shape = "title"  # not an admission notice: our admission headlines would be untrue
+    elif institution.slug == OTHER_SLUG:
         shape = "title"  # no institution name to build a headline around
     elif not unit_raw and _PROGRAMME_RE.search(title_bn or ""):
         shape = "title"  # the standard headline would hide which programme this is

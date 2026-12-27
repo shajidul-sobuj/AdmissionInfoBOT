@@ -30,11 +30,21 @@ from admission_bot.collect.parsers import (
     parse_json_links,
     parse_rss,
     rss_has_entries,
+    without_title_filters,
 )
 from admission_bot.config import Settings
 from admission_bot.db.models import AppSetting, Document, Post, Source
 from admission_bot.storage import Storage
-from admission_bot.text import content_hash, html_escape, normalize, strip_nul, to_bn_digits
+from admission_bot.text import (
+    MIN_HEADING_CHARS,
+    TITLE_ONLY,
+    content_hash,
+    html_escape,
+    is_office_notice,
+    normalize,
+    strip_nul,
+    to_bn_digits,
+)
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +59,8 @@ MAX_TEXT_CHARS = 50_000
 MAX_TITLE_CHARS = 300
 COLLECT_DEADLINE_SECONDS = 8 * 60.0
 PAGE_WATCH_BURST_LIMIT = 15
+LEFT_OUT_BURST_LIMIT = 15  # more new headings at once is a new page layout, not news
+MAX_SEEN_HEADINGS = 1500
 
 
 class NoLinksError(Exception):
@@ -230,19 +242,34 @@ class WatchLink(FoundLink):
 
 
 def _discover(
-    source: Source, client: httpx.Client, session: Session, settings: Settings
+    source: Source,
+    client: httpx.Client,
+    session: Session,
+    settings: Settings,
+    everything: list[FoundLink] | None = None,
 ) -> tuple[list[FoundLink], list[str] | None]:
-    """Candidate links of a source; for page_watch also the full current lines to persist after success."""
+    """Candidate links of a source; for page_watch also the full current lines to persist after success.
+
+    `everything`, when given, receives every heading, also those whose title says nothing about admission.
+    """
     cfg = source.parser_config or {}
+    everything = [] if everything is None else everything
+    open_cfg = without_title_filters(cfg, paper=source.kind == "rss")
     content, resp = _get_capped(
         client, source.url, settings, source.url, {"accept_statuses": cfg.get("accept_statuses", ())}
     )
     if source.kind == "rss":
         if not rss_has_entries(content):
             raise NoLinksError("feed has no entries")
+        everything += parse_rss(content, open_cfg)
         return parse_rss(content, cfg), None
     if cfg.get("json_items"):  # notice board served as a JSON API (JavaScript portals)
-        links = parse_json_links(content, source.url, cfg, lambda url: host_allowed(url, source.url, cfg))
+
+        def allowed(url: str) -> bool:
+            return host_allowed(url, source.url, cfg)
+
+        links = parse_json_links(content, source.url, cfg, allowed)
+        everything += parse_json_links(content, source.url, open_cfg, allowed)
         links.sort(key=lambda x: x.published_at or datetime.max.replace(tzinfo=UTC), reverse=True)
         if not links and not _json_has_items(content, cfg):
             raise NoLinksError("JSON API returned no items (format may have changed)")
@@ -257,6 +284,7 @@ def _discover(
             lines = [line for b in new for line in b.lines]
             new = [WatchBlock(source.name, "\n".join(b.text for b in new), lines)]
         page_url = cfg.get("page_url") or source.url  # what readers open, when we read a bare data file
+        everything += [FoundLink(page_url, line) for line in current]
         links = [
             WatchLink(
                 f"{page_url}#{hashlib.sha256(b.text.encode()).hexdigest()[:12]}",
@@ -271,7 +299,52 @@ def _discover(
     if not html_has_links(html):
         raise NoLinksError("page has no links (layout may have changed)")
     # Links all filtered out by keywords is a healthy run, not a failure.
+    everything += parse_html_links(html, source.url, open_cfg)
     return parse_html_links(html, source.url, cfg), None
+
+
+def _keep_left_out(
+    session: Session, source: Source, headings: list[FoundLink], kept: set[str], now: datetime
+) -> None:
+    """Record new headings the title filters dropped, so the admin can still ask for a post about one.
+
+    `headings` is all the page shows, `kept` the titles and lines that became notices. The first look at a
+    source only remembers what is there. Only the title and address are stored.
+    """
+    if source.kind != "page_watch":
+        cfg = source.parser_config or {}
+        headings = [x for x in headings if host_allowed(x.url, source.url, cfg)]
+    found: dict[str, FoundLink] = {}
+    for x in headings:
+        if len(x.title) < MIN_HEADING_CHARS or len(x.title.split()) < 3 or is_office_notice(x.title):
+            continue
+        # A line of a watched page may be a counter or a clock: its digits do not make it new.
+        title = re.sub(r"\d+", "#", normalize(x.title)) if source.kind == "page_watch" else x.title
+        found.setdefault(content_hash(x.url, title)[:16], x)
+    state = session.get(AppSetting, f"left_out:{source.id}")
+    seen = list(state.value) if state else []
+    known = set(seen)
+    fresh = [x for key, x in found.items() if key not in known and x.title not in kept]
+    if state is None:
+        session.add(AppSetting(key=f"left_out:{source.id}", value=list(found)[:MAX_SEEN_HEADINGS]))
+        return
+    if found.keys() - known:
+        state.value = list(dict.fromkeys([*found, *seen]))[:MAX_SEEN_HEADINGS]
+    if len(fresh) > LEFT_OUT_BURST_LIMIT:
+        return
+    for x in fresh:
+        chash = content_hash(x.url, x.title)
+        if session.scalar(select(Document.id).where(Document.content_hash == chash)):
+            continue
+        is_line = source.kind == "page_watch"  # the line is all there is to read
+        session.add(
+            Document(
+                source_id=source.id, institution_id=source.institution_id, url=x.url,
+                title=x.title[:MAX_TITLE_CHARS], published_at=x.published_at, content_hash=chash,
+                tier=source.tier, status="irrelevant", error=TITLE_ONLY, baseline=True,
+                text=x.title if is_line else None, fetched_at=now if is_line else None,
+            )
+        )  # fmt: skip
 
 
 def _collect_source(
@@ -282,7 +355,9 @@ def _collect_source(
     settings: Settings,
     now: datetime,
 ) -> tuple[int, int]:
-    links, watch_lines = _discover(source, client, session, settings)
+    everything: list[FoundLink] = []
+    links, watch_lines = _discover(source, client, session, settings, everything)
+    kept = {t for x in links for t in (x.title, *getattr(x, "lines", ()))}
     if source.kind != "page_watch":  # off-site / non-http links are skipped, never fetched
         links = [x for x in links if host_allowed(x.url, source.url, source.parser_config or {})]
     baseline = not source.baseline_done
@@ -354,6 +429,7 @@ def _collect_source(
             state.value = seen_lines
         else:
             session.add(AppSetting(key=f"page_watch:{source.id}", value=seen_lines))
+    _keep_left_out(session, source, everything, kept, now)
     source.fail_count, source.last_error = 0, None
     source.last_checked_at = source.last_success_at = now
     source.baseline_done = True

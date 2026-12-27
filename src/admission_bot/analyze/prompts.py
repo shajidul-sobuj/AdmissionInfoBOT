@@ -18,7 +18,7 @@ Rules:
 1. is_admission_notice: true only for student admission notices (applications, admit cards, exams, \
 results, merit/waiting lists, seat plans, circulars that change them). Set it to false for job \
 circulars, tenders, scholarships-only, events, routines, and anything unrelated; then keep other \
-fields minimal.
+fields minimal, but still write title_bn and summary_bn.
 1b. audience: who the notice is for; never null. "undergraduate": first-year honours/bachelor/\
 MBBS/BDS/nursing/engineering/degree(pass) admission after HSC, including its units, quotas and \
 waiting lists. \
