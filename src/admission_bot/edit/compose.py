@@ -2,7 +2,7 @@
 
 Each kind of news has its own shape (application, admit card, exam schedule, result, circular, ...):
 a headline that states the news, the key dates in a quote box, fee and exam rules, and the channel
-footer. Links are not written in the text: `post_buttons` gives them as buttons under the post.
+footer. `post_link_lines` writes the official links and our own page just above the footer.
 Headlines are built from the extracted event types and dates, not from model prose, so every post of
 one kind reads the same way. Every model-authored string is HTML-escaped; links are http(s) only.
 """
@@ -396,10 +396,10 @@ def cycle_details(cycle: AdmissionCycle | None, facts: list[ExtractedFact]) -> l
     return [(label, text.strip()) for label, text in rows if text and text.strip()]
 
 
-def post_buttons(
+def post_link_lines(
     facts: list[ExtractedFact], links: PostLinks, institution: Institution, site: str | None, today: date
-) -> list[list[str]] | None:
-    """What a reader does next: apply, get the admit card or see the result; then the details."""
+) -> str:
+    """What a reader does next (apply, get the admit card, see the result), the notice, and our page."""
     shape = _shape(facts)
     closed = any(f.event_type == "application_deadline" and f.date and closing_day(f) < today for f in facts)
     action = {
@@ -411,24 +411,36 @@ def post_buttons(
         "merit_list": ("মেধাতালিকা দেখো", links.result or links.notice),
         "waiting_list": ("তালিকা দেখো", links.result or links.notice),
     }.get(shape)
-    return button_list(
-        [*([action] if action else []), ("মূল বিজ্ঞপ্তি", links.notice), details_button(institution, site)]
-    )
+    official = [*([action] if action else []), ("মূল বিজ্ঞপ্তি", links.notice)]
+    return link_lines(official, institution, site, portal=links.apply)
 
 
-def details_button(institution: Institution, site: str | None) -> tuple[str, str | None]:
+def link_lines(
+    official: list[tuple[str, str | None]], institution: Institution, site: str | None, portal: str | None
+) -> str:
+    """The official links, then our page. Without a direct link: the admission portal, else the home page."""
     has_page = site and institution.slug != OTHER_SLUG
-    return "বিস্তারিত দেখো", f"{site.rstrip('/')}/u/{institution.slug}" if has_page else None
+    page = f"{site.rstrip('/')}/u/{institution.slug}" if has_page else None
+    first = (
+        anchors(official)
+        or anchors([("ভর্তির সাইট", portal)])
+        or anchors([("মূল সাইট", institution.official_url)])
+    )
+    return "\n".join(line for line in (f"🔗 অফিসিয়াল: {first}" if first else "", site_line(page)) if line)
 
 
-def button_list(items: list[tuple[str, str | None]]) -> list[list[str]] | None:
-    """Buttons with a usable link, each link once."""
-    out: list[list[str]] = []
+def site_line(url: str | None, label: str = "বিস্তারিত দেখো") -> str:
+    link = anchors([(label, url)])
+    return f"🌐 ওয়েবসাইট: {link}" if link else ""
+
+
+def anchors(items: list[tuple[str, str | None]]) -> str:
+    """'<a ...>label</a> | <a ...>label</a>' of the usable links, each address once."""
+    out: dict[str, str] = {}
     for label, url in items:
-        clean = safe_url(url)
-        if clean and clean not in [u for _, u in out]:
-            out.append([label, clean])
-    return out or None
+        if href := _safe_http_href(url):
+            out.setdefault(href, f'<a href="{href}">{html_escape(label)}</a>')
+    return " | ".join(out.values())
 
 
 # Programmes a reader would mistake for first-year undergraduate admission if the headline omitted them.

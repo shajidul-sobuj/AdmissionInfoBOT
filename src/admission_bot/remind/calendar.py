@@ -21,11 +21,12 @@ from admission_bot.edit.compose import (
     _safe_time,
     _safe_unit,
     _unit_phrase,
-    button_list,
+    anchors,
     channel_footer,
-    details_button,
     genitive,
+    link_lines,
     plain_name,
+    site_line,
 )
 from admission_bot.edit.editor import _trusted_url
 from admission_bot.text import BN_MONTHS, html_escape, to_bn_digits
@@ -72,11 +73,20 @@ class Entry:
         names = [u for u in self.units if u not in codes]
         return ", ".join([*names, *([f"{', '.join(codes)} ইউনিট"] if codes else [])])
 
-    def line(self) -> str:
-        parts = [plain_name(self.institution), self.unit_text, _safe_time(self.event.time_text)]
+    def line(self, *, linked: bool = False) -> str:
+        """`linked`: the name opens the official page for this event."""
+        parts = [self.unit_text, _safe_time(self.event.time_text)]
         if self.event.end_date and self.event.end_date != self.day:  # never true for a deadline
             parts.append(f"চলবে {day_bn(self.event.end_date)} পর্যন্ত")
-        return html_escape(", ".join(p for p in parts if p))
+        name = plain_name(self.institution)
+        first = anchors([(name, self.official_url)]) if linked else ""
+        return ", ".join([first or html_escape(name), *(html_escape(p) for p in parts if p)])
+
+    @property
+    def official_url(self) -> str | None:
+        column = {"exam": "admit_url", "admit_card": "admit_url", "result": "result_url"}
+        url = getattr(self.cycle, column.get(self.event.event_type, "apply_url"))
+        return _trusted_url(url, self.institution) or self.institution.official_url
 
 
 def day_bn(d: date) -> str:
@@ -163,11 +173,14 @@ def render_weekly(entries: list[Entry], footer: str = "") -> str:
 
 
 def render_daily(entries: list[Entry], today: date, footer: str = "") -> str:
+    several = len({e.institution.id for e in entries}) > 1  # one institution: its links are below the list
     blocks = []
     for offset, when in ((0, "আজ"), (1, "আগামীকাল"), (DEADLINE_WARNING_DAYS, "")):
         for kind, (_, heading) in SECTIONS.items():
             day = today + timedelta(days=offset)
-            rows = [f"• {e.line()}" for e in entries if e.day == day and e.event.event_type == kind]
+            rows = [
+                f"• {e.line(linked=several)}" for e in entries if e.day == day and e.event.event_type == kind
+            ]
             if not rows:
                 continue
             if when:
@@ -206,10 +219,10 @@ def render_exam_eve(entry: Entry, footer: str = "") -> str:
     )
 
 
-def _calendar_buttons(entries: list[Entry], site: str | None) -> list[list[str]] | None:
+def _calendar_links(entries: list[Entry], site: str | None) -> str:
     """One institution: its own next step. Several: the full routine."""
     if len({e.institution.id for e in entries}) != 1:
-        return button_list([("পুরো রুটিন দেখো", f"{site.rstrip('/')}/timeline" if site else None)])
+        return site_line(f"{site.rstrip('/')}/timeline" if site else None, "পুরো রুটিন দেখো")
     kinds = {e.event.event_type for e in entries}
     cycle, inst = entries[0].cycle, entries[0].institution
     items: list[tuple[str, str | None]] = []
@@ -219,15 +232,18 @@ def _calendar_buttons(entries: list[Entry], site: str | None) -> list[list[str]]
         items.append(("প্রবেশপত্র নামাও", _trusted_url(cycle.admit_url, inst)))
     if "result" in kinds:
         items.append(("ফলাফল দেখো", _trusted_url(cycle.result_url, inst)))
-    return button_list([*items, details_button(inst, site)])
+    return link_lines(items, inst, site, portal=_trusted_url(cycle.apply_url, inst))
 
 
 def create_calendar(session: Session, settings: Settings, now_utc: datetime) -> int:
     """Schedule the calendar posts that are due and not made yet. Returns how many."""
     now = now_utc.astimezone(settings.tz)
     today = now.date()
-    footer = channel_footer(settings.channel_name, settings.channel_link)
+    channel = channel_footer(settings.channel_name, settings.channel_link)
     made = 0
+
+    def footer(entries: list[Entry]) -> str:
+        return _join([_calendar_links(entries, settings.public_site_url), channel])
 
     def add(keys: list[str], text: str, entries: list[Entry], priority: str) -> None:
         nonlocal made
@@ -235,7 +251,6 @@ def create_calendar(session: Session, settings: Settings, now_utc: datetime) -> 
             Post(
                 kind="reminder",
                 text=text,
-                buttons=_calendar_buttons(entries, settings.public_site_url),
                 status="scheduled",
                 priority_level=priority,
                 timeline_event_id=entries[0].event.id if len(entries) == 1 else None,
@@ -255,13 +270,13 @@ def create_calendar(session: Session, settings: Settings, now_utc: datetime) -> 
         entries = upcoming(session, today, today + timedelta(days=1))
         entries += [e for e in upcoming(session, warned, warned) if e.closes]
         if entries:
-            add([key], render_daily(entries, today, footer), entries, "urgent")
+            add([key], render_daily(entries, today, footer(entries)), entries, "urgent")
 
     key = f"calendar:weekly:{today.isoformat()}"
     if today.weekday() == WEEKLY_WEEKDAY and due(key, WEEKLY_HOUR, MORNING_ENDS):
         entries = upcoming(session, today, today + timedelta(days=6))
         if entries:
-            add([key], render_weekly(entries, footer), entries, "normal")
+            add([key], render_weekly(entries, footer(entries)), entries, "normal")
 
     tomorrow = today + timedelta(days=1)
     if EVE_HOUR <= now.hour < QUIET_FROM:
@@ -274,7 +289,7 @@ def create_calendar(session: Session, settings: Settings, now_utc: datetime) -> 
                 continue
             add(
                 [f"{prefix}{i}{suffix}" for i in entry.event_ids],
-                render_exam_eve(entry, footer),
+                render_exam_eve(entry, footer([entry])),
                 [entry],
                 "urgent",
             )

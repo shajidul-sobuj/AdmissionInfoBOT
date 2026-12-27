@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     # Post footer: "🎓 <channel_name>" linking to the channel (t.me/<id> when the id is an @username).
     channel_name: str = "Admission Info Lagbe"
     channel_url: str | None = None
-    # The students' website: the "details" button of a post opens the university's page there.
+    # The students' website: the website link of a post opens the university's page there.
     public_site_url: str | None = "https://admission-info-bot.vercel.app"
 
     gemini_api_key: SecretStr | None = None

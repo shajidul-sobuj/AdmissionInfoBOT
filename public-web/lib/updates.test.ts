@@ -83,4 +83,20 @@ describe("buildUpdateFeed", () => {
     );
     expect(item).toMatchObject({ links: [{ label: "আবেদন করো", href: "https://x.test/apply" }] });
   });
+
+  it("takes the links out of the post text", () => {
+    const raw =
+      '📌 <b>খবর</b>\n\n🔗 অফিসিয়াল: <a href="https://x.test/n?a=1&amp;b=2">আবেদন করো</a> | <a href="javascript:alert(1)">খারাপ</a>\n🌐 ওয়েবসাইট: <a href="https://s.test/u/du">বিস্তারিত দেখো</a>\n\n🎓 <a href="https://t.me/x">Admission</a>';
+    const [item] = buildUpdateFeed(
+      { posts: [{ text: raw, posted_at: "2026-12-22T10:00:00Z" }], documents: [], changes: [] },
+      season,
+    );
+    expect(item).toMatchObject({
+      links: [
+        { label: "আবেদন করো", href: "https://x.test/n?a=1&b=2" },
+        { label: "বিস্তারিত দেখো", href: "https://s.test/u/du" },
+      ],
+    });
+    expect(item.kind === "post" && item.text).not.toContain("অফিসিয়াল");
+  });
 });

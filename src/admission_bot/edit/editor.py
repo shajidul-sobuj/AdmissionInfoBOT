@@ -27,10 +27,11 @@ from admission_bot.db.models import (
 )
 from admission_bot.edit.compose import (
     PostLinks,
+    _join,
     channel_footer,
     closing_day,
     cycle_details,
-    post_buttons,
+    post_link_lines,
     render_post,
 )
 from admission_bot.edit.priority import Priority, priority_for
@@ -730,7 +731,7 @@ def _edit_one(
                 post_summary = (
                     None if (auto_date_change and t2_confirmed) else (result.summary_bn if idx == 0 else None)
                 )
-                buttons = post_buttons([fact], post_links, inst, settings.public_site_url, today)
+                link_text = post_link_lines([fact], post_links, inst, settings.public_site_url, today)
                 body = render_post(
                     "date_change",
                     institution=inst,
@@ -741,12 +742,12 @@ def _edit_one(
                     summary_bn=post_summary,
                     today=today,
                     session=post_session,
-                    footer=footer,
+                    footer=_join([link_text, footer]),
                 )
                 if auto_date_change:
                     session.add(
                         Post(
-                            kind="date_change", text=body, buttons=buttons, status="scheduled",
+                            kind="date_change", text=body, status="scheduled",
                             priority_level=prio, document_id=doc.id, timeline_event_id=ev.id,
                             scheduled_for=None if prio == "low" else now, decided_by="auto",
                         )
@@ -766,7 +767,7 @@ def _edit_one(
                     )
                     session.add(
                         Post(
-                            kind="date_change", text=body, buttons=buttons, status="pending_approval",
+                            kind="date_change", text=body, status="pending_approval",
                             priority_level=prio, reason=reason, document_id=doc.id,
                             timeline_event_id=ev.id, scheduled_for=None,
                         )
@@ -783,7 +784,7 @@ def _edit_one(
                 and not profile_only
             )
             prio = _priority_for_facts(result.facts, inst, today)
-            buttons = post_buttons(result.facts, post_links, inst, settings.public_site_url, today)
+            link_text = post_link_lines(result.facts, post_links, inst, settings.public_site_url, today)
             body = render_post(
                 "new_notice",
                 institution=inst,
@@ -795,13 +796,13 @@ def _edit_one(
                 session=post_session,
                 # Checked facts from the database; the notice's own text only when the admin reads the post.
                 details=cycle_details(cycle, result.facts) or ([] if auto_ok else _post_details(result)),
-                footer=footer,
+                footer=_join([link_text, footer]),
             )
             primary_ev = new_or_upgraded[0][0] if new_or_upgraded else None
             if auto_ok:
                 session.add(
                     Post(
-                        kind="new_notice", text=body, buttons=buttons, status="scheduled",
+                        kind="new_notice", text=body, status="scheduled",
                         priority_level=prio, document_id=doc.id,
                         timeline_event_id=primary_ev.id if primary_ev else None,
                         scheduled_for=None if prio == "low" else now, decided_by="auto",
@@ -829,7 +830,7 @@ def _edit_one(
                 )
                 session.add(
                     Post(
-                        kind="new_notice", text=body, buttons=buttons, status="pending_approval",
+                        kind="new_notice", text=body, status="pending_approval",
                         priority_level=prio, reason=reason, document_id=doc.id,
                         timeline_event_id=primary_ev.id if primary_ev else None, scheduled_for=None,
                     )

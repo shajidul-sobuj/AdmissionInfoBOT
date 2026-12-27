@@ -153,10 +153,6 @@ def day_left(session: Session, settings: Settings, now_utc: datetime) -> int:
     return max(0, settings.posts_per_day - used)
 
 
-def _links(post: Post) -> ButtonRow | None:
-    return [(label, url) for label, url in post.buttons] if post.buttons else None
-
-
 def publish(
     session: Session,
     tg: Telegram,
@@ -261,13 +257,12 @@ def publish(
         if post is None:
             continue
         if dry_run:
-            print(f"[DRY-RUN channel] post#{post.id} ({post.kind}, {post.priority_level}):\n{post.text}")
-            print(*(f"[ {label}: {url} ]" for label, url in _links(post) or []), "\n")
+            print(f"[DRY-RUN channel] post#{post.id} ({post.kind}, {post.priority_level}):\n{post.text}\n")
             continue
         post.status = "sending"
         session.commit()
         try:
-            msg_id = tg.send_channel(post.text, _links(post))
+            msg_id = tg.send_channel(post.text)
         except Exception as e:  # noqa: BLE001 - classify chat-level, permanent, or transient
             err = _safe_error(e, settings)
             if _is_chat_unavailable(e):
@@ -359,7 +354,7 @@ def publish(
             print(f"[DRY-RUN admin-approval] post#{post.id} ({post.reason or ''}):\n{body}\n")
             continue
         try:
-            msg_id = tg.send_admin(body, buttons=buttons, links=_links(post))
+            msg_id = tg.send_admin(body, buttons=buttons)
         except Exception as e:  # noqa: BLE001 - keep pending_approval so admin still gets notified later
             err = _safe_error(e, settings)
             log.error("failed to notify admin for pending post %s: %s", post.id, err)
