@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from admission_bot.collect.http import make_http_client
 from admission_bot.collect.parsers import (
     FoundLink,
+    WatchBlock,
     embedded_file,
     html_has_links,
     page_watch_diff,
@@ -252,6 +253,9 @@ def _discover(
         new, current = page_watch_diff(html, list(state.value) if state else [], cfg)
         if not current:
             raise NoLinksError("page has no text")
+        if new and not source.baseline_done:  # the page as it stands is one text to read, not many news
+            lines = [line for b in new for line in b.lines]
+            new = [WatchBlock(source.name, "\n".join(b.text for b in new), lines)]
         page_url = cfg.get("page_url") or source.url  # what readers open, when we read a bare data file
         links = [
             WatchLink(

@@ -17,7 +17,7 @@ from admission_bot.analyze.schema import ExtractedFact
 from admission_bot.db.models import AdmissionCycle, Institution
 from admission_bot.edit.safety import _text_is_unsafe
 from admission_bot.registry.loader import OTHER_SLUG
-from admission_bot.text import bn_date, html_escape, to_bn_digits
+from admission_bot.text import bn_date, has_date, html_escape, to_bn_digits
 
 MAX_TELEGRAM_LEN = 4096
 MAX_DETAIL_LEN = 300
@@ -331,6 +331,10 @@ def _headline_phrase(shape: str, facts: list[ExtractedFact], today: date) -> tup
 
 def _fact_label(f: ExtractedFact) -> str:
     raw = (f.display_bn or "").strip()
+    if f.date and has_date(raw):  # the date is written after the label
+        raw = raw.split(":")[0].strip()
+        if has_date(raw):
+            raw = ""
     return raw if raw and not _text_is_unsafe(raw) else EVENT_LABELS_BN.get(f.event_type, "তথ্য")
 
 

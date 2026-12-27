@@ -60,11 +60,22 @@ def to_bn_digits(s: str | int) -> str:
     return str(s).translate(_TO_BN)
 
 
-def normalize(s: str) -> str:
-    """Lowercase, ASCII digits, unified whitespace, unified Bangla ya-phola forms."""
-    s = to_ascii_digits(s).replace("‌", "").replace("‍", "")
-    s = s.replace("য়", "য়")  # decomposed -> precomposed
+# য়, ড় and ঢ় exist as one code point and as letter + dot; sites use either, so compare one spelling.
+_ONE_SPELLING = {"\u09df": "\u09af\u09bc", "\u09dc": "\u09a1\u09bc", "\u09dd": "\u09a2\u09bc"}
+
+
+def _plain(s: str) -> str:
+    """Lowercase, ASCII digits, unified whitespace."""
+    s = to_ascii_digits(s).replace("\u200c", "").replace("\u200d", "")
     return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def normalize(s: str) -> str:
+    """Lowercase, ASCII digits, unified whitespace and one spelling of য়/ড়/ঢ়."""
+    s = _plain(s)
+    for single, pair in _ONE_SPELLING.items():
+        s = s.replace(single, pair)
+    return s
 
 
 def looks_admission_related(text: str) -> bool:
@@ -280,7 +291,8 @@ def canonical_url(url: str) -> str:
 
 
 def content_hash(url: str, title: str) -> str:
-    return hashlib.sha256(f"{canonical_url(url)}\n{normalize(title)}".encode()).hexdigest()
+    # _plain, not normalize: stored hashes were made this way, and a new one would make old notices news.
+    return hashlib.sha256(f"{canonical_url(url)}\n{_plain(title)}".encode()).hexdigest()
 
 
 def html_escape(s: str) -> str:
