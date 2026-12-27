@@ -1,9 +1,12 @@
 from datetime import UTC, date, datetime, timedelta
+from io import BytesIO
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import SecretStr
+from pypdf import PdfWriter
+from pypdf.generic import DictionaryObject, NameObject, StreamObject
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from telegram import InlineKeyboardMarkup, LinkPreviewOptions
@@ -539,9 +542,36 @@ def test_urgent_news_and_date_changes_ignore_the_daily_limit(db: Session):
 # --- the official PDF goes under the post ---
 
 
+def make_pdf(*pages: str) -> bytes:
+    writer = PdfWriter()
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    for text in pages:
+        page = writer.add_blank_page(width=595, height=842)
+        if text:
+            page[NameObject("/Resources")] = DictionaryObject(
+                {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+            )
+            stream = StreamObject()
+            stream.set_data(f"BT /F1 10 Tf 20 800 Td ({text}) Tj ET".encode())
+            page[NameObject("/Contents")] = writer._add_object(stream)
+    out = BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+CIRCULAR = "Admission circular, apply by 10 January 2027"
+ROLLS = " ".join(str(210000 + i) for i in range(40))
+
+
 class FakeStorage:
-    def __init__(self, data: bytes | Exception = b"%PDF-1.7 notice"):
-        self.data = data
+    def __init__(self, data: bytes | Exception | None = None):
+        self.data = make_pdf(CIRCULAR) if data is None else data
 
     def get(self, key: str) -> bytes:
         if isinstance(self.data, Exception):
@@ -557,6 +587,7 @@ def pdf_post(
     path="1/a.pdf",
     title: str = "ভর্তি বিজ্ঞপ্তি: ২০২৬/২৭",
     read_as: tuple[str, ...] | None = ("application_deadline",),
+    transcript: str | None = None,
     **kw,
 ):
     inst = Institution(slug="kuet", name_bn="খুলনা প্রকৌশল", name_en="KUET", category="engineering")
@@ -582,8 +613,9 @@ def pdf_post(
     db.add_all([doc, event])
     db.flush()
     if read_as is not None:
-        raw = {"facts": [{"event_type": t} for t in read_as]}
-        db.add(Extraction(document_id=doc.id, provider="fake", model="fake", raw=raw))
+        raw = {"facts": [{"event_type": t} for t in read_as], "transcript": transcript}
+        scanned = transcript is not None
+        db.add(Extraction(document_id=doc.id, provider="fake", model="fake", raw=raw, scanned=scanned))
     post = add_post(db, **kw)
     post.document_id, post.timeline_event_id = doc.id, event.id
     db.commit()
@@ -597,7 +629,7 @@ def test_the_official_pdf_is_sent_as_a_reply_to_its_post(db: Session, settings: 
     db.refresh(post)
     assert post.status == "posted" and stats["files_sent"] == 1
     [(data, filename, caption, reply_to)] = tg.channel_files
-    assert data == b"%PDF-1.7 notice" and reply_to == post.telegram_message_id
+    assert data == make_pdf(CIRCULAR) and reply_to == post.telegram_message_id
     assert filename == "ভর্তি বিজ্ঞপ্তি ২০২৬-২৭.pdf"
     assert "মূল বিজ্ঞপ্তি" in caption
 
@@ -723,3 +755,24 @@ def test_the_storage_key_never_reaches_the_log(db: Session, caplog):
     broken = FakeStorage(ValueError("Illegal header value b'Bearer sb_secret_value\\n'"))
     publish(db, FakeTelegram(), cfg, NOW, storage=broken)
     assert "Illegal header" in caplog.text and "sb_secret_value" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("pages", "transcript", "sent"),
+    [
+        ([CIRCULAR] * 5, None, 1),
+        ([CIRCULAR] * 5 + ["Names on a page the bot never read"], None, 0),
+        ([CIRCULAR, ROLLS], None, 0),
+        ([""], None, 0),  # no text and never read as a scan
+        ([""] * 7, "ভর্তি বিজ্ঞপ্তি", 1),  # a scan is read by the AI as a whole
+        ([""], "রোল: " + ROLLS, 0),
+        ([""] * 6 + [CIRCULAR], "ভর্তি বিজ্ঞপ্তি", 1),
+    ],
+)
+def test_only_a_fully_read_pdf_without_a_roll_list_is_sent(
+    db: Session, settings: Settings, pages, transcript, sent
+):
+    pdf_post(db, transcript=transcript)
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, storage=FakeStorage(make_pdf(*pages)))
+    assert len(tg.channel_files) == sent and stats.get("files_failed", 0) == 0
