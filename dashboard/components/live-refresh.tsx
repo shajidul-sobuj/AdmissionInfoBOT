@@ -2,14 +2,12 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { liveAction, readPulse } from "@/lib/live";
+import { editorOpen, liveAction, readPulse } from "@/lib/live";
 import { createClient } from "@/lib/supabase/client";
 
 const TICK_MS = 2_000;
 /** Lists with Approve buttons: rows must not move just before a click. */
 const MANUAL_PAGES = ["/posts", "/changes", "/extra-posts"];
-/** An open editor. The search form (method=get) is not one. */
-const EDITOR = "main textarea, main form:not([method=get])";
 
 type LiveState = "live" | "paused" | "offline";
 export type Live = { state: LiveState; updating: boolean; hasNew: boolean; refresh: () => void };
@@ -35,7 +33,7 @@ export function useLiveRefresh(): Live {
 
     async function tick() {
       if (busy) return;
-      const editing = document.querySelector(EDITOR) !== null;
+      const editing = editorOpen(document);
       setState(!online ? "offline" : editing ? "paused" : "live");
       const action = liveAction({
         now: Date.now(),

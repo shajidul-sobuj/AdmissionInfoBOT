@@ -6,6 +6,14 @@ const IDLE_MS = 2_000;
 /** A refresh follows a check this recent: when the server cannot be reached, a refresh reloads the whole page. */
 const FRESH_MS = 4_000;
 
+/** An open editor. The search form (method=get) is not one. */
+const EDITOR = "main textarea, main form:not([method=get])";
+
+/** Next.js keeps visited pages in the document with display:none; their forms are not open. */
+export function editorOpen(root: ParentNode): boolean {
+  return [...root.querySelectorAll(EDITOR)].some((el) => el.getClientRects().length > 0);
+}
+
 /** What the live updater should do now. */
 export function liveAction(s: {
   now: number;

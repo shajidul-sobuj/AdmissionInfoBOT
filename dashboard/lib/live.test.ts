@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { liveAction, readPulse } from "./live";
+import { editorOpen, liveAction, readPulse } from "./live";
 
 const base = {
   now: 100_000, hidden: false, editing: false, manual: false, online: true,
@@ -45,5 +45,16 @@ describe("readPulse", () => {
   });
   it("throws when the database refuses", async () => {
     await expect(readPulse(client({ data: null, count: null, error: { message: "403" } }).supabase)).rejects.toThrow("403");
+  });
+});
+
+describe("editorOpen", () => {
+  const page = (...shown: boolean[]) =>
+    ({ querySelectorAll: () => shown.map((s) => ({ getClientRects: () => (s ? [{}] : []) })) }) as unknown as ParentNode;
+
+  it("ignores forms on visited pages that Next.js keeps hidden", () => {
+    expect(editorOpen(page())).toBe(false);
+    expect(editorOpen(page(false, false))).toBe(false);
+    expect(editorOpen(page(false, true))).toBe(true);
   });
 });
