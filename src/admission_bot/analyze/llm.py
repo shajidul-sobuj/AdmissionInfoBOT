@@ -229,28 +229,50 @@ class LLMRouter:
         return frozenset(self._exhausted)
 
     def extract(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
+        """Ask the providers. An answer with foreign letters inside Bangla words is written again by the
+        next one; when none can (or the next one calls the notice irrelevant), the first such answer is
+        returned and validation keeps it from being auto-posted."""
+        mixed: list[tuple[LLMProvider, ExtractionResult]] = []
+        try:
+            result = self._extract_waiting(text, pdf, mixed)
+            if not mixed or result.is_admission_notice:
+                return result
+        except (QuotaExhausted, AllProvidersFailed):
+            if not mixed:
+                raise
+        self.last_provider, result = mixed[0]
+        return result
+
+    def _extract_waiting(
+        self, text: str | None, pdf: bytes | None, mixed: list[tuple[LLMProvider, ExtractionResult]]
+    ) -> ExtractionResult:
         """Try each provider; if only short rate limits stand in the way, wait them out and retry."""
         # Providers that already failed on this input: kept across waits, never tried twice.
         errors: dict[str, str] = {}
         hard_excs: list[Exception] = []  # failures other than UnsupportedInput
+        waited = False
         while True:
             try:
-                return self._extract_once(text, pdf, errors, hard_excs)
+                return self._extract_once(text, pdf, errors, hard_excs, mixed)
             except (QuotaExhausted, AllProvidersFailed):
                 if not self._cooling or self.calls_used >= self.max_calls:
                     raise
                 wait = max(min(self._cooling.values()) - self._clock(), 0) + 1
+                if mixed and (waited or self._waited + wait > MAX_TOTAL_WAIT_S):
+                    raise  # a rewrite is a bonus: one short wait, and later documents keep the provider
                 if self._waited + wait > MAX_TOTAL_WAIT_S:
                     self._exhausted.update(self._cooling)
                     self._cooling.clear()
                     raise
                 log.info("LLM rate limit: waiting %.0fs", wait)
                 self._waited += wait
+                waited = True
                 self._sleep(wait)
 
     def _extract_once(
-        self, text: str | None, pdf: bytes | None, errors: dict[str, str], hard_excs: list[Exception]
-    ) -> ExtractionResult:
+        self, text: str | None, pdf: bytes | None, errors: dict[str, str], hard_excs: list[Exception],
+        mixed: list[tuple[LLMProvider, ExtractionResult]],
+    ) -> ExtractionResult:  # fmt: skip
         if not self.providers:
             raise AllProvidersFailed("no LLM providers configured")
         capped = False
@@ -266,6 +288,11 @@ class LLMRouter:
             self.calls_used += 1
             try:
                 result = provider.extract(text, pdf)
+                if result.is_admission_notice and result.has_mixed_letters():
+                    mixed.append((provider, result))
+                    errors[provider.name] = "mixed letters in the text"
+                    log.warning("LLM provider %s mixed foreign letters into Bangla words", provider.name)
+                    continue
                 self.last_provider = provider
                 return result
             except QuotaExhausted as e:

@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from admission_bot.db.models import EVENT_TYPES
+from admission_bot.text import has_mixed_letters
 
 
 class ExtractedFact(BaseModel):
@@ -46,3 +47,10 @@ class ExtractionResult(BaseModel):
     @classmethod
     def _truncate_summary_bn(cls, value: str) -> str:
         return value[:400]
+
+    def has_mixed_letters(self) -> bool:
+        """Any text written by the AI (not copied evidence) with foreign letters inside Bangla words."""
+        written = [self.title_bn, self.summary_bn, self.fee_bn, self.eligibility_bn, self.exam_pattern_bn]
+        for fact in self.facts:
+            written += [fact.display_bn, fact.time_text, fact.unit]
+        return any(has_mixed_letters(t) for t in written)

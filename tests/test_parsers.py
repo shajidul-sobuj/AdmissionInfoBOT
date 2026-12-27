@@ -230,3 +230,17 @@ def test_one_malformed_url_does_not_fail_the_whole_api():
     assert [x.title for x in links] == ["ভর্তি ২"]
     bad = '<a href="http://[bad/a.pdf">x</a>'
     assert parse_json_links(_wp(bad), "https://x.edu.bd/api", WP_CFG)[0].url == "https://x.edu.bd/n/"
+
+
+def test_json_base_completes_bare_file_names():
+    """The agricultural cluster's API gives only a file name; the file is served from another path."""
+    cfg = {
+        "json_items": "data",
+        "json_title": "title",
+        "json_url": "download_link",
+        "json_date": "date",
+        "json_base": "https://acas.edu.bd/api/file/download/notice/",
+    }
+    content = '{"data": [{"title": "ভর্তি বিজ্ঞপ্তি", "date": "2026-11-23", "download_link": "c7e7.pdf"}]}'
+    links = parse_json_links(content, "https://acas.edu.bd/api/base-data/get-notice-list?limit=50", cfg)
+    assert [x.url for x in links] == ["https://acas.edu.bd/api/file/download/notice/c7e7.pdf"]

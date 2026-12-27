@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from admission_bot.collect.parsers import _passes_keywords
 from admission_bot.db.models import INSTITUTION_CATEGORIES, SOURCE_KINDS, Institution, Source
 from admission_bot.registry.loader import DEFAULT_SEED, resolve_institution, seed_registry
 
@@ -156,3 +157,39 @@ def test_seed_retires_a_source_but_never_switches_one_back_on(db: Session, tmp_p
     assert seed("").enabled is True
     assert seed(", enabled: false").enabled is False
     assert seed("").enabled is False
+
+
+def _passes(seeded: Session, slug: str, title: str) -> bool:
+    inst = seeded.scalar(select(Institution).where(Institution.slug == slug))
+    src = seeded.scalars(select(Source).where(Source.institution_id == inst.id)).one()
+    return _passes_keywords(title, src.parser_config)
+
+
+@pytest.mark.parametrize("slug", ["buet", "mist"])
+@pytest.mark.parametrize(
+    "line",
+    ["Admit card download has started", "Application deadline extended", "প্রবেশপত্র ডাউনলোড শুরু",
+     "আবেদনের সময়সীমা বৃদ্ধি", "Result of admission test"],
+)  # fmt: skip
+def test_portal_filters_keep_real_news(seeded: Session, slug: str, line: str) -> None:
+    assert _passes(seeded, slug, line)
+
+
+@pytest.mark.parametrize(
+    ("slug", "title", "keep"),
+    [
+        ("bou", "Time extension for admission of BA/BSS Program, 3 Years (January - June, Batch 2027)", True),
+        ("bou", "List of Eligible Applicants for Written Admission Test of B.Sc in CSE Program", True),
+        ("bou", "Finally Selected Applicant List for Admission of MBA (Bangla) Program (12th Batch)", False),
+        ("bou", "Time extension for admission of CLP Program, Term 271", False),
+        ("bou", "Extended Admission Time Notice of MA and MSS Program (Last Part: 1 Year)", False),
+        ("bou", "এমবিএ (বাংলা মাধ্যম) প্রোগ্রামের ১২তম ব্যাচের মৌখিক পরীক্ষা", False),
+        ("aaub", "২০২৬-২০২৭ শিক্ষাবর্ষে ১ম বর্ষ স্নাতক শ্রেণিতে ভর্তি বিজ্ঞপ্তি", True),
+        ("aaub", "২০২৬-২০২৭ শিক্ষাবর্ষে স্নাতকোত্তর শ্রেণিতে ভর্তি বিজ্ঞপ্তি", False),
+        ("aaub", "২০২৬-২৭ শিক্ষাবর্ষে মাস্টার্স প্রোগ্রামে ভর্তি পরীক্ষার ফলাফল", False),
+        ("bmu", "Admission Notice (Undergraduate Program) ›", True),
+        ("bmu", "Admission Notice (Master's Program) ›", False),
+    ],
+)
+def test_postgraduate_notices_stay_out_of_the_undergraduate_timeline(seeded, slug, title, keep) -> None:
+    assert _passes(seeded, slug, title) is keep

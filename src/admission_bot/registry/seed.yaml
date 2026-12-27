@@ -409,3 +409,80 @@ sources:
       json_file: content.rendered
       json_date: date
       require_keywords: [ভর্তি, admission, selected candidates]
+
+  # Institutions that had no source (checked 2026-12-27).
+  - name: বুয়েট (BUET) — স্নাতক ভর্তি পেজ
+    url: https://www.buet.ac.bd/web/angular_app/modules/ugAdmission/ugAdmission.tpl.html
+    kind: page_watch
+    trust_tier: 1
+    institution: buet
+    parser_config:
+      page_url: https://ugadmission.buet.ac.bd/  # the page readers see; it only loads the file above
+      # Everything but the FAQ: a line dropped here is never looked at again, so keep this list wide.
+      include_keywords:
+        ["2026", "2027", result, merit, waiting, seat plan, admit card, deadline, extend, postpone, reschedul,
+         ফলাফল, মেধা, অপেক্ষমাণ, আসন, প্রবেশপত্র, সময়সীমা, বর্ধিত, বৃদ্ধি, স্থগিত, পরিবর্তন, শেষ তারিখ]
+
+  - name: কৃষি গুচ্ছ (ACAS) — নোটিশ API
+    url: "https://acas.edu.bd/api/base-data/get-notice-list?limit=50&offset=0"
+    kind: html
+    trust_tier: 1
+    institution: agri
+    parser_config:
+      json_items: data
+      json_title: title
+      json_url: download_link
+      json_date: date
+      json_base: https://acas.edu.bd/api/file/download/notice/
+
+  - name: এমআইএসটি (MIST) — ভর্তি পোর্টাল
+    url: https://admission.mist.ac.bd/
+    kind: page_watch
+    trust_tier: 1
+    institution: mist
+    parser_config:
+      # Everything but the FAQ: a line dropped here is never looked at again, so keep this list wide.
+      include_keywords:
+        ["2026", "2027", result, merit, waiting, seat plan, admit card, deadline, extend, postpone, reschedul,
+         ফলাফল, মেধা, অপেক্ষমাণ, আসন, প্রবেশপত্র, সময়সীমা, বর্ধিত, বৃদ্ধি, স্থগিত, পরিবর্তন, শেষ তারিখ]
+
+  # Shows "will be published soon" with HTTP 503 until the 2026-27 admission opens: take that page as
+  # the starting point, so the opening itself is news.
+  - name: আইইউটি (IUT) — ভর্তি পোর্টাল
+    url: https://admission.iutoic-dhaka.edu/
+    kind: page_watch
+    trust_tier: 1
+    institution: iut
+    parser_config:
+      accept_statuses: [503]
+
+  # These three also list postgraduate notices, which would mix into the undergraduate dates.
+  - name: মেরিটাইম ইউনিভার্সিটি (BMU) — ভর্তি পোর্টাল
+    url: https://applyonline.bmu.edu.bd/Admission/Home
+    kind: html
+    trust_tier: 1
+    institution: bmu
+    parser_config:
+      link_contains: /ApplicationDocs/
+      exclude_keywords: [master, postgraduate, মাস্টার্স, স্নাতকোত্তর]
+
+  - name: এভিয়েশন ইউনিভার্সিটি (AAUB) — নোটিশ
+    url: https://aaub.edu.bd/notice
+    kind: html
+    trust_tier: 1
+    institution: aaub
+    parser_config:
+      link_contains: /notice-details/
+      require_keywords: [ভর্তি, admission]
+      exclude_keywords: [master, postgraduate, মাস্টার্স, স্নাতকোত্তর]
+      page_file: /notice-file/
+
+  - name: উন্মুক্ত বিশ্ববিদ্যালয় (BOU) — ভর্তি নোটিশ
+    url: https://bou.ac.bd/NoticeBoard/Admission
+    kind: html
+    trust_tier: 1
+    institution: bou
+    parser_config:
+      link_contains: /upload/notice/admission/
+      require_keywords: [BA/BSS, BA and BSS, BBA, B.Sc, BSc, BAgEd, BFSN, LLB, Hons, স্নাতক, সম্মান, বিএ/, বিবিএ, এলএলবি]
+      exclude_keywords: [master, postgraduate, post graduate, মাস্টার্স, স্নাতকোত্তর]
