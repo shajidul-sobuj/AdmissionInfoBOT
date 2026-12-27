@@ -1158,3 +1158,34 @@ def test_post_splits_checked_information_by_unit(world, settings):
     assert "🔹 <b>A ইউনিট (বিজ্ঞান)</b>\n✅ যোগ্যতা: মোট GPA ৮.০০\n🗓 পরীক্ষা: ১ ফেব্রুয়ারি ২০২৭\n" in text
     assert "🔹 <b>B ইউনিট</b>\n✅ যোগ্যতা: মোট GPA ৭.৫০\n" in text
     assert text.count("🗓 পরীক্ষা") == 1  # over, unchecked and about-to-change dates are left out
+
+
+@pytest.mark.parametrize("written", ["Unit B", "বি ইউনিট", "B"])
+def test_a_unit_written_another_way_is_not_created_again(world, settings, written):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+    world.add(Unit(cycle_id=cycle.id, code="B", name_bn="মানবিক"))
+    world.commit()
+    fact = make_result().facts[0].model_copy(update={"unit": written})
+    add_analyzed(world, make_result(facts=[fact]))
+    edit(world, settings, NOW)
+    assert world.scalars(select(Unit.code)).all() == ["B"]
+
+
+@pytest.mark.parametrize("stored", ["Unit A and D", "ক গ্রুপ", "Unit B"])
+def test_a_unit_stored_under_an_older_name_is_still_found(world, settings, stored):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+    world.add(Unit(cycle_id=cycle.id, code=stored, name_bn=stored))
+    world.commit()
+    fact = make_result().facts[0].model_copy(update={"unit": stored})
+    add_analyzed(world, make_result(facts=[fact]))
+    edit(world, settings, NOW)
+    assert world.scalars(select(Unit.code)).all() == [stored]
+
+
+def test_a_bare_word_is_not_taken_for_the_whole_admission(world, settings):
+    fact = make_result().facts[0].model_copy(update={"unit": "Unit"})
+    add_analyzed(world, make_result(facts=[fact]))
+    edit(world, settings, NOW)
+    assert world.scalars(select(TimelineEvent.unit_key)).all() != [0]

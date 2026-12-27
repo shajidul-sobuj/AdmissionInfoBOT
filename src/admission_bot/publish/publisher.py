@@ -10,10 +10,11 @@ from sqlalchemy.orm import Session
 from telegram.error import BadRequest, Forbidden, TimedOut
 
 from admission_bot.config import QUIET_FROM, QUIET_UNTIL, Settings
-from admission_bot.db.models import ExtraPost, Post, TimelineEvent
+from admission_bot.db.models import Document, EventDocument, Extraction, ExtraPost, Post, TimelineEvent
 from admission_bot.edit.compose import LAST_DAY_PHRASE, MAX_TELEGRAM_LEN, _fit_escaped
 from admission_bot.edit.editor import _is_paused
 from admission_bot.publish.telegram import ButtonRow, Telegram
+from admission_bot.storage import Storage
 from admission_bot.text import strip_nul
 
 log = logging.getLogger(__name__)
@@ -24,9 +25,8 @@ _BOT_TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
 
 def _safe_error(exc: Exception, settings: Settings) -> str:
     msg = f"{type(exc).__name__}: {exc}"
-    if settings.telegram_bot_token:
-        secret = settings.telegram_bot_token.get_secret_value()
-        if secret:
+    for value in (settings.telegram_bot_token, settings.supabase_service_key):
+        if value and (secret := value.get_secret_value().strip()):
             msg = msg.replace(secret, "<REDACTED>")
     msg = _BOT_TOKEN_RE.sub("bot<REDACTED>", msg)
     return strip_nul(msg)[:500]
@@ -123,6 +123,66 @@ def _is_result(session: Session, post: Post) -> bool:
     return ev is not None and ev.event_type in RESULT_TYPES
 
 
+# The PDF goes out only when everything in the notice is of these kinds: other files may list people.
+FILE_TYPES = {"application_start", "application_deadline", "registration", "admit_card", "exam"}
+_PEOPLE_LIST_RE = re.compile(
+    r"(?i)তালিকা|মেধা|ফলাফল|ফল প্রকাশ|আসন|উত্তীর্ণ|নির্বাচিত|"
+    r"\b(?:lists?|results?|merit|seat|selected|eligible|candidates?|waiting|shortlisted)\b"
+)
+
+
+def _official_file(session: Session, post: Post) -> Document | None:
+    """The official notice's PDF, when it may go under the post: never one that could name people."""
+    doc = session.get(Document, post.document_id) if post.document_id else None
+    if post.kind not in ("new_notice", "date_change") or doc is None or doc.tier != 1 or not doc.storage_path:
+        return None
+    linked = select(EventDocument.timeline_event_id).where(EventDocument.document_id == doc.id)
+    types = set(
+        session.scalars(
+            select(TimelineEvent.event_type).where(
+                or_(
+                    TimelineEvent.id == post.timeline_event_id,
+                    TimelineEvent.document_id == doc.id,
+                    TimelineEvent.id.in_(linked),
+                )
+            )
+        )
+    )
+    # What the AI read, too: a fact that was skipped or still waits for approval has no event.
+    read = [
+        fact.get("event_type")
+        for raw in session.scalars(select(Extraction.raw).where(Extraction.document_id == doc.id))
+        for fact in (raw or {}).get("facts") or []
+    ]
+    if not read or not types.union(read) <= FILE_TYPES or _PEOPLE_LIST_RE.search(doc.title):
+        return None
+    return doc
+
+
+def _send_file(
+    session: Session, tg: Telegram, storage: Storage, settings: Settings, post_id: int
+) -> str | None:
+    """Send the notice's PDF under its post, once. The post is already out, so a failure is only logged."""
+    try:
+        post = session.get(Post, post_id)
+        doc = _official_file(session, post)
+        if doc is None:
+            return None
+        title, path, reply_to = doc.title, doc.storage_path, post.telegram_message_id
+        session.commit()  # no open transaction while the file travels
+        data = storage.get(path)
+        if not data.startswith(b"%PDF"):
+            raise ValueError("the stored file is not a PDF")
+        title = re.sub(r"\s+", " ", re.sub(r'[\\:*?"<>|]', "", title.replace("/", "-"))).strip(" .›")
+        name = title[:60].strip() or "notice"
+        tg.send_channel_file(data, f"{name}.pdf", "📎 মূল বিজ্ঞপ্তি (PDF)", reply_to)
+    except Exception as e:  # noqa: BLE001 - never sent again: it may have been delivered
+        session.rollback()
+        log.warning("file for post %s not sent: %s", post_id, _safe_error(e, settings))
+        return "files_failed"
+    return "files_sent"
+
+
 def _is_last_day(session: Session, post: Post, today: date) -> bool:
     if LAST_DAY_PHRASE in post.text:
         return True
@@ -159,6 +219,7 @@ def publish(
     settings: Settings,
     now: datetime,
     dry_run: bool = False,
+    storage: Storage | None = None,
 ) -> dict[str, Any]:
     """Send due channel posts (capped by posts_per_hour), admin alerts, and new pending approvals."""
     stats: dict[str, Any] = {
@@ -252,6 +313,7 @@ def publish(
         to_send_ids.append(post_id)
     stats["skipped_rate_limit"] = len(live_due_ids) - len(to_send_ids)
 
+    sent_ids: list[int] = []
     for post_id in to_send_ids:
         post = session.get(Post, post_id)
         if post is None:
@@ -298,6 +360,7 @@ def publish(
         post.error = None
         session.commit()
         stats["channel_sent"] += 1
+        sent_ids.append(post_id)
 
     # 2. Due admin alerts (kind="alert").
     alert_ids = session.scalars(
@@ -366,5 +429,10 @@ def publish(
         post.error = None
         session.commit()
         stats["pending_notified"] += 1
+
+    # Last, so a slow file never holds up a post, an alert or an approval request.
+    for post_id in sent_ids if storage is not None else []:
+        if outcome := _send_file(session, tg, storage, settings, post_id):
+            stats[outcome] = stats.get(outcome, 0) + 1
 
     return stats

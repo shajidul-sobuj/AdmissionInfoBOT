@@ -198,6 +198,8 @@ def _safe_unit(unit: str) -> str:
 
 def _unit_phrase(unit: str) -> str:
     u = unit.strip()
+    if u in ("ক", "খ"):
+        return f"{u} গ্রুপ"  # the engineering universities' own word
     return f"{u} ইউনিট" if _UNIT_CODE_RE.match(u) else u
 
 
@@ -217,8 +219,10 @@ MAX_HEADLINE_UNITS = 4
 
 def unit_code(unit: str) -> str:
     """'Unit B', 'B ইউনিট' and 'বি ইউনিট' are all the "B" the database uses."""
-    u = re.sub(r"(?i)\bunit\b|ইউনিট", " ", unit or "").strip(" -")
-    return _UNIT_LETTERS.get(u, u)
+    u = " ".join(re.sub(r"(?i)\bunit\b|ইউনিট|(?<=^[কখ]) গ্রুপ$", " ", (unit or "").strip()).split()).strip(
+        " -:"
+    )
+    return _UNIT_LETTERS.get(u, u.upper() if len(u) == 1 else u)
 
 
 def _title_units(title: str) -> str:
@@ -488,6 +492,24 @@ def _same_text(a: str | None, b: str | None) -> bool:
     return unicodedata.normalize("NFC", a or "").strip() == unicodedata.normalize("NFC", b or "").strip()
 
 
+_STREAMS = {"science": "বিজ্ঞান", "humanities": "মানবিক", "business": "বাণিজ্য"}
+
+
+def _streams(rule: dict) -> str:
+    names = [_STREAMS[g] for g in rule["groups"]] + (["অন্যান্য"] if rule["other_groups"] == "maybe" else [])
+    return " ও ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+
+
+def _told_apart(unit_rules: list[dict]) -> bool:
+    """Several rules for one unit make sense only when each names its own streams."""
+    groups = [g for rule in unit_rules for g in rule["groups"]]
+    return len(unit_rules) == 1 or (
+        all(r["groups"] for r in unit_rules)
+        and len(groups) == len(set(groups))
+        and sum(r["other_groups"] == "maybe" for r in unit_rules) <= 1
+    )
+
+
 def unit_details(
     cycle: AdmissionCycle | None,
     facts: list[ExtractedFact],
@@ -509,41 +531,46 @@ def unit_details(
         return [], shared
     if not _same_text(rules.get("source_text"), cycle.eligibility_bn):
         return [], shared
-    named = [(code, rule) for rule in rules["units"] for code in rule.get("unit_codes") or []]
+    if not all(_rule_text(rule) for rule in rules["units"]):
+        return [], shared  # a unit without a condition would look as if it had none
+    named: dict[str, list[dict]] = {}
+    for rule in rules["units"]:
+        for code in rule["unit_codes"]:
+            named.setdefault(code, []).append(rule)
     wanted = {unit_code(f.unit) for f in facts}
     if wanted == {""}:
         wanted = {unit_code(u) for u in re.split(_AND, _title_units(title))}
     if "" in wanted:
         wanted = set()  # at least partly for everybody
-    by_unit = len({code for code, _ in named}) == len(named) and all(
-        rule.get("unit_codes") for rule in rules["units"]
+    by_unit = all(rule["unit_codes"] for rule in rules["units"]) and any(
+        set(rule["unit_codes"]) != set(named) for rule in rules["units"]
     )
-    if not by_unit:  # the rules differ by the student's group, not by unit
+    if not by_unit:  # the rules differ by the student's stream, not by unit
         if wanted or len(rules["units"]) < 2:
             return [], shared
-        named = [("", rule) for rule in rules["units"]]
-    elif len(named) < 2 or len(rules["units"]) < 2 or not wanted <= {code for code, _ in named}:
+        named = {f"{i}": [rule] for i, rule in enumerate(rules["units"])}
+        exams = {}
+    elif not wanted <= set(named) or not all(_told_apart(unit_rules) for unit_rules in named.values()):
         return [], shared
-    codes = {code for code, _ in named}
     fees = _fee_by_unit(cycle.application_fee_bn) if by_unit else {}
-    if codes != set(fees):
+    if set(named) != set(fees):
         fees = {}
     if any(f.event_type == "exam" for f in facts):
         exams = {}  # the notice's own dates are already in the box
 
     blocks = []
-    for code, rule in sorted(named, key=lambda pair: pair[0]):
+    for code, unit_rules in sorted(named.items()) if by_unit else named.items():
         if wanted and code not in wanted:
             continue
-        name = (unit_names.get(code) or "").strip()
-        heading = _unit_phrase(code) if code else rule["label"]
-        if code and name and name != code:
+        name = (unit_names.get(code) or "").strip() if by_unit else ""
+        heading = _unit_phrase(code) if by_unit else unit_rules[0]["label"]
+        if name and name != code:
             heading = f"{heading} ({name})"
         rows = [
-            ("✅ যোগ্যতা", _rule_text(rule)),
-            ("💳 ফি", fees.get(code, "")),
-            ("🗓 পরীক্ষা", "; ".join(exams.get(code, []))),
+            (f"✅ যোগ্যতা ({_streams(rule)})" if len(unit_rules) > 1 else "✅ যোগ্যতা", _rule_text(rule))
+            for rule in unit_rules
         ]
+        rows += [("💳 ফি", fees.get(code, "")), ("🗓 পরীক্ষা", "; ".join(exams.get(code, [])))]
         lines = [f"{label}: {html_escape(text)}" for label, text in rows if text]
         blocks.append("\n".join([f"🔹 <b>{html_escape(heading)}</b>", *lines]))
     split = {"✅ যোগ্যতা"} | ({"💳 ফি"} if fees else set())
@@ -680,7 +707,7 @@ def render_post(
         box = _quote(_box_lines(shape, facts, unit_raw, shows_date))
     detail_block = _detail_lines(details)
     if detail_block and len(unit_blocks or []) > 1:
-        by_unit = all("ইউনিট" in block.split("\n")[0] for block in unit_blocks)
+        by_unit = all(re.search("ইউনিট|গ্রুপ", block.split("\n")[0]) for block in unit_blocks)
         detail_block = f"<b>{'সব ইউনিটের জন্য' if by_unit else 'অন্যান্য তথ্য'}</b>\n{detail_block}"
     detail_block = _join([*(unit_blocks or []), detail_block])
     summary = "" if box or detail_block else _fit_escaped((summary_bn or "").strip(), MAX_DETAIL_LEN)
