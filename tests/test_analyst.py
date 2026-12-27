@@ -762,3 +762,10 @@ def test_pdf_text_unreadable_detects_broken_unicode_bangla():
     broken = "যেশারযেশার িব ািনব ান ও ুযিু িবিবদ্যালয় তািরখ ৫ পৗষ ১৪৩৩ িডেসর ২০২৬ িশাবেষ াতক ১ম বেষ ভিত " * 3
     assert pdf_text_unreadable(broken)
     assert not pdf_text_unreadable("খুলনা বিশ্ববিদ্যালয়ে ভর্তি পরীক্ষা ১০ জানুয়ারি ২০২৭ তারিখে অনুষ্ঠিত হবে। " * 4)
+
+
+def test_mixed_letters_never_publishable(world, settings, storage, client):
+    doc = add_doc(world)
+    run(world, [result(summary_bn="স্নাতক শ্রেণifying ভর্তি")], settings, storage, client)
+    ex = extraction_of(world, doc)
+    assert "mixed_letters" in ex.validation_problems and not ex.publishable

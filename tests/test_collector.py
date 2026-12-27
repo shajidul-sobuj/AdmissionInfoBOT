@@ -669,9 +669,9 @@ def test_json_api_source_collects_notice_pdfs(db, client, storage, settings):
     add_source(db, name="KU", url=KU_API, parser_config=KU_JSON_CFG)
     with respx.mock(assert_all_called=False) as router:
         router.get(KU_API).respond(200, text=(FIX / "ku_notices.json").read_text(encoding="utf-8"))
-        router.get(url__regex=r"https://admission\.ku\.ac\.bd/api/public/(notices/\d+/document|circulars/\w)").respond(
-            200, content=make_pdf("KU admission 2026-27"), headers={"content-type": "application/pdf"}
-        )
+        router.get(
+            url__regex=r"https://admission\.ku\.ac\.bd/api/public/(notices/\d+/document|circulars/\w)"
+        ).respond(200, content=make_pdf("KU admission 2026-27"), headers={"content-type": "application/pdf"})
         stats = collect(db, client, storage, settings, NOW)
     assert stats["sources_ok"] == 1 and stats["new_documents"] == 5  # capped at max_items_per_source
     d = db.scalars(select(Document).order_by(Document.id)).first()
@@ -807,3 +807,64 @@ def test_google_drive_error_page_is_not_saved_as_the_notice(db, settings, storag
     collect(db, client, storage, settings, NOW)
     doc = db.scalar(select(Document))
     assert doc.status == "error" and "Drive" in doc.error
+
+
+@respx.mock
+def test_page_watch_links_readers_to_page_url(db, client, storage, settings):
+    """BUET's text lives in a bare template file; readers must get the real page instead."""
+    raw = "https://www.buet.ac.bd/web/ug.tpl.html"
+    page = "https://ugadmission.buet.ac.bd/"
+    src = Source(name="BUET", url=raw, kind="page_watch", tier=1, parser_config={"page_url": page})
+    db.add(src)
+    db.commit()
+    respx.get(raw).respond(html="<p>UG Admission is open until 7 January 2027</p>")
+    collect(db, client, storage, settings, NOW)
+    doc = db.scalars(select(Document)).one()
+    assert doc.url.startswith(page + "#") and doc.baseline
+
+
+@respx.mock
+def test_page_watch_applies_keyword_filters(db, client, storage, settings):
+    """A portal's FAQ is full of admission words; only dated or result lines are worth an AI call."""
+    url = "https://admission.mist.test/"
+    cfg = {"include_keywords": ["2027", "result"]}
+    src = add_source(db, name="MIST", url=url, kind="page_watch", parser_config=cfg)
+    html = "<p>Fill up Application Form</p><p>Application ends on 14 January 2027</p><p>Result published</p>"
+    respx.get(url).respond(html=html)
+    collect(db, client, storage, settings, NOW)
+    titles = set(db.scalars(select(Document.title).where(Document.source_id == src.id)))
+    assert titles == {"Application ends on 14 January 2027", "Result published"}
+
+
+@respx.mock
+def test_page_file_reads_the_pdf_shown_inside_the_notice_page(db, client, storage, settings):
+    url, cfg = "https://aaub.test/notice", {"link_contains": "/notice-details/", "page_file": "/notice-file/"}
+    add_source(db, name="AAUB", url=url, kind="html", parser_config=cfg)
+    respx.get(url).respond(
+        html='<a href="/notice-details/a">ভর্তি বিজ্ঞপ্তি</a><a href="/notice-details/b">ভর্তি ফি</a>'
+    )
+    respx.get("https://aaub.test/notice-details/a").respond(
+        html='<img src="/logo.png"><iframe src="/storage/notice-file/Final Circular.pdf"></iframe>'
+    )
+    respx.get("https://aaub.test/notice-details/b").respond(html="<main>ভর্তি ফি ১০০০ টাকা</main>")
+    respx.get("https://aaub.test/storage/notice-file/Final%20Circular.pdf").respond(
+        content=make_pdf("Apply by 20 January 2027"), headers={"content-type": "application/pdf"}
+    )
+    collect(db, client, storage, settings, NOW)
+    a, b = db.scalars(select(Document).order_by(Document.url)).all()
+    assert a.url.endswith("/notice-details/a")  # readers still get the notice page
+    assert a.storage_path and "20 January 2027" in a.text
+    assert not b.storage_path and "১০০০" in b.text
+
+
+@respx.mock
+def test_page_file_on_another_host_is_ignored(db, client, storage, settings):
+    url, cfg = "https://aaub.test/notice", {"link_contains": "/notice-details/", "page_file": "/notice-file/"}
+    add_source(db, name="AAUB", url=url, kind="html", parser_config=cfg)
+    respx.get(url).respond(html='<a href="/notice-details/a">ভর্তি বিজ্ঞপ্তি</a>')
+    respx.get("https://aaub.test/notice-details/a").respond(
+        html='<main>ভর্তি চলছে</main><iframe src="https://evil.test/notice-file/x.pdf"></iframe>'
+    )
+    collect(db, client, storage, settings, NOW)
+    doc = db.scalars(select(Document)).one()
+    assert doc.status == "fetched" and not doc.storage_path and "ভর্তি চলছে" in doc.text

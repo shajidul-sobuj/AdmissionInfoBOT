@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from admission_bot.collect.http import make_http_client
 from admission_bot.collect.parsers import (
     FoundLink,
+    embedded_file,
     html_has_links,
     page_watch_diff,
     parse_html_links,
@@ -153,6 +154,11 @@ def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings:
     ctype = resp.headers.get("content-type", "").lower()
     if url != doc.url and "html" in ctype:
         raise ValueError("Google Drive returned a page instead of the file")
+    if cfg.get("page_file") and "html" in ctype:  # the page is only a frame around the notice's PDF
+        file_url = embedded_file(_decode(content, resp), str(resp.url), cfg["page_file"])
+        if file_url and host_allowed(file_url, doc.source.url, cfg):
+            content, resp = _get_capped(client, file_url, settings, doc.source.url, cfg)
+            ctype = resp.headers.get("content-type", "").lower()
     is_image = ctype.startswith("image/") or content.startswith(IMAGE_MAGIC)
     if is_image:
         content = _image_to_pdf(content)
@@ -228,12 +234,13 @@ def _discover(
     html = _decode(content, resp)
     if source.kind == "page_watch":
         state = session.get(AppSetting, f"page_watch:{source.id}")
-        new, current = page_watch_diff(html, list(state.value) if state else [])
+        new, current = page_watch_diff(html, list(state.value) if state else [], cfg)
         if not current:
             raise NoLinksError("page has no text")
+        page_url = cfg.get("page_url") or source.url  # what readers open, when we read a bare data file
         links = [
             FoundLink(
-                f"{source.url}#{hashlib.sha256(line.encode()).hexdigest()[:12]}", line[:MAX_TITLE_CHARS], None
+                f"{page_url}#{hashlib.sha256(line.encode()).hexdigest()[:12]}", line[:MAX_TITLE_CHARS], None
             )
             for line in new
         ]

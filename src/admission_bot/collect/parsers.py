@@ -165,6 +165,7 @@ def parse_json_links(
 
     cfg: json_items = top-level key holding the list; json_title / json_url = key or list of keys
     (first non-empty wins; dots reach into nested objects); json_date = key with an ISO date;
+    json_base = folder the addresses are relative to, when that is not the API's own address;
     json_file = key holding the post's HTML, whose attached file replaces the link
     when `allowed` accepts its address.
     Keyword filters apply as for HTML.
@@ -185,7 +186,7 @@ def parse_json_links(
         if not title or not href or not _passes_keywords(title, cfg):
             continue
         try:
-            url = urljoin(base_url, href)
+            url = urljoin(cfg.get("json_base") or base_url, href)
         except ValueError:
             continue
         if cfg.get("json_file"):
@@ -210,9 +211,30 @@ def page_lines(html: str) -> list[str]:
     return list(seen)[:MAX_WATCH_LINES]
 
 
-def page_watch_diff(html: str, previous_lines: list[str]) -> tuple[list[str], list[str]]:
-    """(new admission-related lines, all current lines)."""
+def embedded_file(html: str, page_url: str, path_part: str) -> str | None:
+    """Address of the PDF shown inside a notice page: the first one whose address contains `path_part`."""
+    for node in LexborHTMLParser(html).css("iframe[src], embed[src], object[data], a[href]"):
+        attrs = node.attributes
+        try:
+            link = attrs.get("src") or attrs.get("data") or attrs.get("href") or ""
+            url = urljoin(page_url, link.strip())
+            path = urlsplit(url).path
+        except ValueError:  # malformed link in the page
+            continue
+        if path_part in path and path.lower().endswith(".pdf"):
+            return url
+    return None
+
+
+def page_watch_diff(
+    html: str, previous_lines: list[str], cfg: dict[str, Any] | None = None
+) -> tuple[list[str], list[str]]:
+    """(new admission-related lines that pass the keyword filters, all current lines)."""
     current = page_lines(html)
     prev = {normalize(line) for line in previous_lines}
-    new = [line for line in current if normalize(line) not in prev and looks_admission_related(line)]
+    new = [
+        line
+        for line in current
+        if normalize(line) not in prev and looks_admission_related(line) and _passes_keywords(line, cfg or {})
+    ]
     return new, current

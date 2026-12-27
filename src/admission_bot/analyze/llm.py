@@ -229,13 +229,28 @@ class LLMRouter:
         return frozenset(self._exhausted)
 
     def extract(self, text: str | None, pdf: bytes | None) -> ExtractionResult:
+        """Ask the providers. An answer with foreign letters inside Bangla words is written again by the
+        next one; when none can, the first such answer is returned and validation keeps it from being
+        auto-posted."""
+        mixed: list[tuple[LLMProvider, ExtractionResult]] = []
+        try:
+            return self._extract_waiting(text, pdf, mixed)
+        except (QuotaExhausted, AllProvidersFailed):
+            if not mixed:
+                raise
+            self.last_provider, result = mixed[0]
+            return result
+
+    def _extract_waiting(
+        self, text: str | None, pdf: bytes | None, mixed: list[tuple[LLMProvider, ExtractionResult]]
+    ) -> ExtractionResult:
         """Try each provider; if only short rate limits stand in the way, wait them out and retry."""
         # Providers that already failed on this input: kept across waits, never tried twice.
         errors: dict[str, str] = {}
         hard_excs: list[Exception] = []  # failures other than UnsupportedInput
         while True:
             try:
-                return self._extract_once(text, pdf, errors, hard_excs)
+                return self._extract_once(text, pdf, errors, hard_excs, mixed)
             except (QuotaExhausted, AllProvidersFailed):
                 if not self._cooling or self.calls_used >= self.max_calls:
                     raise
@@ -249,8 +264,9 @@ class LLMRouter:
                 self._sleep(wait)
 
     def _extract_once(
-        self, text: str | None, pdf: bytes | None, errors: dict[str, str], hard_excs: list[Exception]
-    ) -> ExtractionResult:
+        self, text: str | None, pdf: bytes | None, errors: dict[str, str], hard_excs: list[Exception],
+        mixed: list[tuple[LLMProvider, ExtractionResult]],
+    ) -> ExtractionResult:  # fmt: skip
         if not self.providers:
             raise AllProvidersFailed("no LLM providers configured")
         capped = False
@@ -266,6 +282,11 @@ class LLMRouter:
             self.calls_used += 1
             try:
                 result = provider.extract(text, pdf)
+                if result.is_admission_notice and result.has_mixed_letters():
+                    mixed.append((provider, result))
+                    errors[provider.name] = "mixed letters in the text"
+                    log.warning("LLM provider %s mixed foreign letters into Bangla words", provider.name)
+                    continue
                 self.last_provider = provider
                 return result
             except QuotaExhausted as e:

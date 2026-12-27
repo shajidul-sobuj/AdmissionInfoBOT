@@ -30,6 +30,8 @@ def validate_extraction(
         add("unknown_institution")
     if result.session and result.session not in active_sessions:
         add("session_not_active")
+    if result.is_admission_notice and result.has_mixed_letters():
+        add("mixed_letters")
     oldest = today - timedelta(days=STALE_DAYS)
     latest = today + timedelta(days=MAX_AHEAD_DAYS)
     for fact in result.facts:

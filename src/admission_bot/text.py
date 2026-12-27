@@ -71,6 +71,20 @@ def looks_admission_related(text: str) -> bool:
     return bool(_ADMISSION_RE.search(text or ""))
 
 
+# A Bangla letter running straight into a Latin one ("শ্রেণifying"); the reverse is normal ("PDFটি").
+# Or any letter of a script our notices never use: Greek to Arabic, the other Indic scripts (not the
+# shared danda), Thai to Tibetan, Kana, CJK, Hangul; and the "unreadable character" mark.
+_MIXED_RE = re.compile(
+    r"[\u0980-\u09e3][A-Za-z]"
+    r"|[\u0370-\u06ff\u0900-\u0963\u0966-\u097f\u0a00-\u0fff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\ufffd]"
+)
+
+
+def has_mixed_letters(text: str | None) -> bool:
+    """True when AI-written Bangla has foreign letters inside its words (a known small-model fault)."""
+    return bool(_MIXED_RE.search(text or ""))
+
+
 def matches_any(text: str, keywords: list[str]) -> bool:
     t = normalize(text)
     return any(normalize(k) in t for k in keywords)
