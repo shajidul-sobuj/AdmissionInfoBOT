@@ -164,6 +164,8 @@ def _is_sitemap(content: bytes) -> bool:
 
 def _news_sitemap(content: bytes) -> list[FoundLink]:
     """Headlines of a Google News sitemap: the papers' own list of the last two days, newest first."""
+    if b"<!DOCTYPE" in content or b"<!ENTITY" in content:  # no paper needs one; entities can fill the memory
+        return []
     try:
         root = ET.fromstring(content)
     except ET.ParseError:

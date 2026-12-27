@@ -406,6 +406,7 @@ def _process(
         and not evidence_problems
         and not problems
         and not scanned
+        and not (doc.source.parser_config or {}).get("insecure_tls")  # the sender is not proven
         and result.confidence >= settings.auto_post_min_confidence
     )
     session.add(
@@ -465,7 +466,9 @@ def analyze(
         .order_by(
             Document.baseline.asc(),
             Document.attempts.asc(),
-            case((Document.baseline, -Document.id), else_=Document.id),  # newest of the backlog first
+            # Newest of the backlog first; notices without a date come after the dated ones.
+            case((Document.baseline, Document.published_at)).desc().nulls_last(),
+            case((Document.baseline, -Document.id), else_=Document.id),
         )
     ).all()
     baseline_from: int | None = None  # calls used when the baseline backlog began

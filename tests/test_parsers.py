@@ -1,6 +1,7 @@
 import json
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from admission_bot.collect.parsers import (
     FoundLink,
@@ -284,3 +285,10 @@ def test_bare_file_links_take_the_title_and_date_of_their_row():
         ("ডি-ইউনিটে ১ম বর্ষ ভর্তি বিজ্ঞপ্তি", "2026-12-26"),
         ("Eligible Candidates List", "2026-12-20"),
     ]
+
+
+def test_a_feed_with_entity_definitions_is_refused():
+    bomb = b'<!DOCTYPE x [<!ENTITY a "aaaa">]><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
+    with patch("admission_bot.collect.parsers.ET.fromstring") as parse:
+        assert parse_rss(bomb, {}) == []
+    parse.assert_not_called()

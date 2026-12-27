@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -806,3 +806,22 @@ def test_masters_notice_is_dropped_without_an_ai_call(world, settings, storage, 
     both = add_doc(world, title="Admission Notice: Bachelor's and Master's Programmes")
     _, provider = run(world, [result()], settings, storage, client)
     assert doc.status == "irrelevant" and both.status == "analyzed"
+
+
+def test_unverified_connection_needs_approval(world, settings, storage, client):
+    """A site read without checking its certificate could be someone else: a person looks first."""
+    source = world.scalar(select(Source).where(Source.tier == 1))
+    source.parser_config = {"insecure_tls": True}
+    doc = add_doc(world)
+    run(world, [result()], settings, storage, client)
+    assert doc.status == "analyzed" and not extraction_of(world, doc).publishable
+
+
+def test_dated_backlog_goes_newest_first(world, settings, storage, client):
+    old = add_doc(world, baseline=True, title="ভর্তি notice old")
+    new = add_doc(world, baseline=True, title="ভর্তি notice new")
+    undated = add_doc(world, baseline=True, title="ভর্তি notice undated")
+    old.published_at, new.published_at = datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 12, 1, tzinfo=UTC)
+    world.commit()
+    run(world, [result()], settings, storage, client, max_calls=1)
+    assert (old.status, new.status, undated.status) == ("fetched", "analyzed", "fetched")

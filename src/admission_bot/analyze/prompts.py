@@ -36,6 +36,8 @@ contain the date you extracted. If you cannot quote the date from the text, do n
 month is missing or ambiguous, omit the fact. If a field is not stated, leave it null - never guess. \
 Numeric dates are \
 day-month-year, never month-day-year: 24-01-27 means 24 January 2027. \
+On a scan read every digit of the year again (২০২৫ and ২০২৬ look alike) and compare it with the academic \
+session. If the printed weekday does not fit the printed date, keep the printed date. \
 Never infer a date from other dates, from today's date or from your own knowledge.
 5. session is the academic session in the form YYYY-YY written in Western digits (for example \
 2025-26, never ২০২৫-২৬), if stated, else null.
