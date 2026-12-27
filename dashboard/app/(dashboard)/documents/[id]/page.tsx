@@ -8,6 +8,7 @@ import {
   formatDateTimeBn,
   safeExternalUrl,
   dropReasonText,
+  readingFailed,
 } from "@/lib/format";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { MakePostButton } from "../../left-out/make-post-button";
@@ -143,11 +144,14 @@ async function DocumentDetailContent({ params }: DocumentDetailProps) {
         )}
 
         {doc.status === "irrelevant" && (
-          <div className="mt-3 space-y-3">
-          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
             <strong className="font-medium">কেন বাদ পড়ল (Why it was left out):</strong> {dropReasonText(doc.error)}
           </p>
-          <MakePostButton documentId={doc.id} />
+        )}
+
+        {(doc.status === "irrelevant" || readingFailed(doc)) && (
+          <div className="mt-3">
+            <MakePostButton documentId={doc.id} />
           </div>
         )}
 

@@ -1098,3 +1098,44 @@ def test_a_requested_heading_gets_its_page_read(db, client, storage, settings):
     _collect_pages(db, client, storage, settings, _home(MISSED))
     db.refresh(doc)
     assert doc.status == "fetched" and doc.text == "body" and doc.requested_at is not None
+
+
+def _link(title: str, url: str = "/n/1") -> str:
+    return f'<a href="{url}">{title}</a>'
+
+
+def test_a_heading_whose_number_keeps_changing_is_listed_once(db, client, storage, settings):
+    add_source(db, url=HOME, parser_config={})
+    pages = [_link(f"Vice Chancellor opens the library building {n} hours ago") for n in (1, 2, 3)]
+    _collect_pages(db, client, storage, settings, _home(OLD_TITLE), *pages)
+    assert len(_titles_only(db)) == 1
+
+
+def test_a_page_with_very_many_headings_gives_no_false_news(db, client, storage, settings):
+    add_source(db, url=HOME, parser_config={})
+    page = "".join(_link(f"Campus item {'x' * (n % 50 + 1)} of the archive", f"/n/{n}") for n in range(1510))
+    _collect_pages(db, client, storage, settings, page, page)
+    assert _titles_only(db) == []
+
+
+def test_a_heading_left_out_before_is_read_once_a_source_accepts_it(db, client, storage, settings):
+    source = add_source(db, url=HOME, parser_config={"require_keywords": ["admission"]})
+    _collect_pages(db, client, storage, settings, _home(OLD_TITLE), _home(MISSED))
+    [doc] = _titles_only(db)
+    source.parser_config = {"require_keywords": ["first year"]}  # the admin widens the filter
+    db.commit()
+    _collect_pages(db, client, storage, settings, _home(MISSED))
+    db.refresh(doc)
+    assert (doc.status, doc.error, doc.text, doc.baseline) == ("fetched", None, "body", False)
+    assert len(db.scalars(select(Document).where(Document.title == MISSED)).all()) == 1
+
+
+def test_trouble_with_left_out_headings_never_costs_a_real_notice(db, client, storage, settings):
+    cfg = {"json_items": "data", "require_keywords": ["admission"]}
+    source = add_source(db, url=HOME, parser_config=cfg)
+    broken = '{"title": "Annual picnic of the staff \\ud83d today", "url": "/n/1"}'
+    good = '{"title": "admission notice for honours 2026", "url": "/n/2"}'
+    _collect_pages(db, client, storage, settings, f'{{"data": [{broken}, {good}]}}')
+    db.refresh(source)
+    assert source.last_error is None
+    assert [d.title for d in db.scalars(select(Document))] == ["admission notice for honours 2026"]

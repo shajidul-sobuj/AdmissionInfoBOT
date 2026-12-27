@@ -238,6 +238,7 @@ async function handleStatsCommand(supabase: SupabaseClient): Promise<string> {
     supabase
       .from("documents")
       .select("*", { count: "exact", head: true })
+      .eq("baseline", false)
       .gte("created_at", todayStart),
     supabase
       .from("posts")

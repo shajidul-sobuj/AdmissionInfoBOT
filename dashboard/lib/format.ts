@@ -268,11 +268,21 @@ export type LeftOutRow = {
   post: { id: number; status: string } | null;
 };
 
+const REQUEST_WAIT_MS = 3 * 60 * 60 * 1000;
+
+/** The bot gave up on this notice; asking for a post starts it again. */
+export function readingFailed(doc: { status: string; attempts: number }): boolean {
+  return doc.status === "needs_review" || (doc.status === "error" && doc.attempts >= 3);
+}
+
 /** What happened to a post the admin asked for. */
-export function requestedPostText(row: Pick<LeftOutRow, "status" | "attempts" | "post">): string {
+export function requestedPostText(
+  row: Pick<LeftOutRow, "status" | "attempts" | "post" | "requested_at">,
+): string {
   if (row.post) return row.post.status === "pending_approval" ? "অনুমোদনের অপেক্ষায়:" : "পোস্ট বানানো হয়েছে:";
-  if (row.status === "needs_review" || (row.status === "error" && row.attempts >= 3))
-    return "পোস্ট বানানো যায়নি, পাতাটা পড়া যাচ্ছে না।";
+  if (readingFailed(row)) return "পোস্ট বানানো যায়নি, পাতাটা পড়া যাচ্ছে না।";
+  if (row.requested_at && Date.now() - Date.parse(row.requested_at) > REQUEST_WAIT_MS)
+    return "এখনো বানানো যায়নি, সাইটটা হয়তো খুলছে না। বট আবার চেষ্টা করবে।";
   return "পরের চেকে পোস্ট বানানো হবে।";
 }
 

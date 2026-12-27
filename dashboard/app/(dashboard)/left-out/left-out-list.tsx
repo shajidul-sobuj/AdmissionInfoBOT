@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { dropReasonText, formatDateTimeBn, requestedPostText, type LeftOutRow } from "@/lib/format";
+import {
+  dropReasonText,
+  formatDateTimeBn,
+  readingFailed,
+  requestedPostText,
+  type LeftOutRow,
+} from "@/lib/format";
 import { MakePostButton } from "./make-post-button";
 
 export function LeftOutList({ rows }: { rows: LeftOutRow[] }) {
@@ -35,8 +41,8 @@ export function LeftOutList({ rows }: { rows: LeftOutRow[] }) {
               বট যা পড়েছে (Details)
             </Link>
           </div>
-          <div className="shrink-0">
-            {row.requested_at ? (
+          <div className="shrink-0 space-y-2">
+            {row.requested_at && (
               <p className="max-w-52 text-xs text-zinc-700 dark:text-zinc-300">
                 {requestedPostText(row)}
                 {row.post && (
@@ -45,9 +51,8 @@ export function LeftOutList({ rows }: { rows: LeftOutRow[] }) {
                   </Link>
                 )}
               </p>
-            ) : (
-              <MakePostButton documentId={row.id} />
             )}
+            {(row.status === "irrelevant" || readingFailed(row)) && <MakePostButton documentId={row.id} />}
           </div>
         </li>
       ))}

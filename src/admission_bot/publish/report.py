@@ -2,15 +2,16 @@
 
 import re
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from admission_bot.config import QUIET_FROM, QUIET_UNTIL, Settings
 from admission_bot.db.models import Change, Document, ExtraPost, Post, ServiceHealth, Source, WorkerRun
-from admission_bot.edit.compose import _fit_escaped, _safe_http_href, bn_time
+from admission_bot.edit.compose import _fit_escaped, bn_time
 from admission_bot.publish.telegram import ButtonRow
-from admission_bot.text import TITLE_ONLY, bn_date, to_bn_digits
+from admission_bot.text import TITLE_ONLY, bn_date, html_escape, to_bn_digits
 
 MAX_LISTED = 5
 MAX_LINE = 100  # keeps the longest report under Telegram's 4096 characters
@@ -48,6 +49,7 @@ DROP_LABELS = {
     "earlier session": "আগের শিক্ষাবর্ষের নোটিশ",
 }
 MAX_LEFT_OUT = 8  # buttons Telegram fits in one row
+REQUEST_WAIT_HOURS = 3  # a post asked for longer ago than this is late (its site may not open)
 
 
 def _count(n: int) -> str:
@@ -173,12 +175,19 @@ def build_report(
         select(Document.title)
         .where(Document.requested_at >= started - timedelta(days=1))
         .where(
-            or_(Document.status == "needs_review", and_(Document.status == "error", Document.attempts >= 3))
+            or_(
+                Document.status == "needs_review",
+                and_(Document.status == "error", Document.attempts >= 3),
+                and_(
+                    Document.status.in_(("error", "fetched")),
+                    Document.requested_at < started - timedelta(hours=REQUEST_WAIT_HOURS),
+                ),
+            )
         )
         .order_by(Document.id)
     ).all()
     if stuck:
-        block += ["✍️ আপনার চাওয়া পোস্ট বানানো যায়নি:", *_bullets(list(stuck))]
+        block += ["✍️ আপনার চাওয়া পোস্ট এখনো বানানো যায়নি:", *_bullets(list(stuck))]
 
     channel = Post.kind != "alert"
     sent = session.scalars(
@@ -218,6 +227,13 @@ def build_report(
     return text, night or not problems
 
 
+def _notice_href(url: str) -> str | None:
+    """The address as it is, however long; unlike `safe_url`, which keeps channel posts short."""
+    if not re.match(r"https?://", url, re.IGNORECASE):
+        return None
+    return html_escape(quote(url, safe="%/:=&?~#+!$,;'@()*[]"))
+
+
 def build_left_out(session: Session, started: datetime) -> tuple[str, ButtonRow] | None:
     """The notices left out since `started`, each with its link and a "make a post" button; None if none."""
     rows = session.execute(
@@ -232,11 +248,11 @@ def build_left_out(session: Session, started: datetime) -> tuple[str, ButtonRow]
     lines, buttons = [], []
     for n, (doc, source) in enumerate(rows[:MAX_LEFT_OUT], 1):
         title = _fit_escaped(doc.title, 150)
-        href = _safe_http_href(doc.url)
+        href = _notice_href(doc.url)
         why = DROP_LABELS.get(doc.error or "", "ভর্তির সাথে সম্পর্ক পাওয়া যায়নি")
         lines.append(
             f"<b>{to_bn_digits(n)}.</b> "
-            + (f'<a href="{href}">{title}</a>' if href and len(href) <= 200 else title)
+            + (f'<a href="{href}">{title}</a>' if href else title)
             + f"\n<i>{_fit_escaped(source, 50)}: {why}</i>"
         )
         buttons.append((f"📝 {to_bn_digits(n)}", f"mk:{doc.id}"))

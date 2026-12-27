@@ -253,15 +253,23 @@ def _discover(
     `everything`, when given, receives every heading, also those whose title says nothing about admission.
     """
     cfg = source.parser_config or {}
-    everything = [] if everything is None else everything
     open_cfg = without_title_filters(cfg, paper=source.kind == "rss")
+
+    def note_all(parse: Callable[..., list[FoundLink]], *args: Any) -> None:
+        if everything is None:
+            return
+        try:
+            everything.extend(parse(*args))
+        except Exception as e:  # noqa: BLE001 - an extra list must not cost the real notices
+            log.warning("could not list all headings of source %s: %s", source.id, type(e).__name__)
+
     content, resp = _get_capped(
         client, source.url, settings, source.url, {"accept_statuses": cfg.get("accept_statuses", ())}
     )
     if source.kind == "rss":
         if not rss_has_entries(content):
             raise NoLinksError("feed has no entries")
-        everything += parse_rss(content, open_cfg)
+        note_all(parse_rss, content, open_cfg)
         return parse_rss(content, cfg), None
     if cfg.get("json_items"):  # notice board served as a JSON API (JavaScript portals)
 
@@ -269,7 +277,7 @@ def _discover(
             return host_allowed(url, source.url, cfg)
 
         links = parse_json_links(content, source.url, cfg, allowed)
-        everything += parse_json_links(content, source.url, open_cfg, allowed)
+        note_all(parse_json_links, content, source.url, open_cfg, allowed)
         links.sort(key=lambda x: x.published_at or datetime.max.replace(tzinfo=UTC), reverse=True)
         if not links and not _json_has_items(content, cfg):
             raise NoLinksError("JSON API returned no items (format may have changed)")
@@ -284,7 +292,7 @@ def _discover(
             lines = [line for b in new for line in b.lines]
             new = [WatchBlock(source.name, "\n".join(b.text for b in new), lines)]
         page_url = cfg.get("page_url") or source.url  # what readers open, when we read a bare data file
-        everything += [FoundLink(page_url, line) for line in current]
+        note_all(lambda: [FoundLink(page_url, line) for line in current])
         links = [
             WatchLink(
                 f"{page_url}#{hashlib.sha256(b.text.encode()).hexdigest()[:12]}",
@@ -299,7 +307,7 @@ def _discover(
     if not html_has_links(html):
         raise NoLinksError("page has no links (layout may have changed)")
     # Links all filtered out by keywords is a healthy run, not a failure.
-    everything += parse_html_links(html, source.url, open_cfg)
+    note_all(parse_html_links, html, source.url, open_cfg)
     return parse_html_links(html, source.url, cfg), None
 
 
@@ -318,18 +326,19 @@ def _keep_left_out(
     for x in headings:
         if len(x.title) < MIN_HEADING_CHARS or len(x.title.split()) < 3 or is_office_notice(x.title):
             continue
-        # A line of a watched page may be a counter or a clock: its digits do not make it new.
-        title = re.sub(r"\d+", "#", normalize(x.title)) if source.kind == "page_watch" else x.title
+        # "3 hours ago", a visitor counter: changed digits alone do not make a heading new.
+        title = re.sub(r"\d+", "#", normalize(x.title))
         found.setdefault(content_hash(x.url, title)[:16], x)
     state = session.get(AppSetting, f"left_out:{source.id}")
     seen = list(state.value) if state else []
     known = set(seen)
+    limit = max(MAX_SEEN_HEADINGS, len(found))  # never forget what the page still shows
     fresh = [x for key, x in found.items() if key not in known and x.title not in kept]
     if state is None:
-        session.add(AppSetting(key=f"left_out:{source.id}", value=list(found)[:MAX_SEEN_HEADINGS]))
+        session.add(AppSetting(key=f"left_out:{source.id}", value=list(found)))
         return
     if found.keys() - known:
-        state.value = list(dict.fromkeys([*found, *seen]))[:MAX_SEEN_HEADINGS]
+        state.value = list(dict.fromkeys([*found, *seen]))[:limit]
     if len(fresh) > LEFT_OUT_BURST_LIMIT:
         return
     for x in fresh:
@@ -400,16 +409,22 @@ def _collect_source(
     is_api = bool((source.parser_config or {}).get("json_items"))
     for link in links:
         chash = content_hash(link.url, link.title)
-        if session.scalar(select(Document.id).where(Document.content_hash == chash)):
+        doc = session.scalar(select(Document).where(Document.content_hash == chash))
+        if doc and not (doc.status == "irrelevant" and doc.error == TITLE_ONLY):
             continue
-        doc = Document(
-            source_id=source.id, institution_id=source.institution_id, url=strip_nul(link.url),
-            title=strip_nul(link.title), published_at=link.published_at, content_hash=chash,
-            tier=source.tier, status="new",
-            baseline=(baseline and not (link.published_at and link.published_at >= fresh_after))
-            or bool(is_api and link.published_at and link.published_at < old_before),
-        )  # fmt: skip
-        session.add(doc)
+        is_old = (baseline and not (link.published_at and link.published_at >= fresh_after)) or bool(
+            is_api and link.published_at and link.published_at < old_before
+        )
+        if doc:  # left out by its title before, wanted now (another source, or a changed filter)
+            doc.source_id, doc.institution_id, doc.tier = source.id, source.institution_id, source.tier
+            doc.status, doc.error, doc.baseline, doc.created_at = "new", None, is_old, now
+        else:
+            doc = Document(
+                source_id=source.id, institution_id=source.institution_id, url=strip_nul(link.url),
+                title=strip_nul(link.title), published_at=link.published_at, content_hash=chash,
+                tier=source.tier, status="new", baseline=is_old,
+            )  # fmt: skip
+            session.add(doc)
         session.flush()
         new_docs += 1
         if source.kind == "page_watch":
@@ -429,7 +444,11 @@ def _collect_source(
             state.value = seen_lines
         else:
             session.add(AppSetting(key=f"page_watch:{source.id}", value=seen_lines))
-    _keep_left_out(session, source, everything, kept, now)
+    try:
+        with session.begin_nested():
+            _keep_left_out(session, source, everything, kept, now)
+    except Exception as e:  # noqa: BLE001 - an extra list must not cost the real notices
+        log.warning("could not keep the left-out headings of source %s: %s", source.id, type(e).__name__)
     source.fail_count, source.last_error = 0, None
     source.last_checked_at = source.last_success_at = now
     source.baseline_done = True

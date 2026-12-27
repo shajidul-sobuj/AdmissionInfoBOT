@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -307,13 +308,14 @@ def test_the_old_backlog_is_not_listed_but_a_title_only_heading_is(db: Session):
 def test_many_left_out_headings_fit_one_message_and_point_to_the_dashboard(db: Session):
     _left(db, 20, title="ক" * 290)
     text, buttons = build_left_out(db, NOW)
-    assert len(buttons) == 8 and "আরও ১২টি" in text and len(text) <= 4096
+    visible = re.sub(r"<[^>]+>", "", text)  # Telegram counts the text without its tags
+    assert len(buttons) == 8 and "আরও ১২টি" in text and len(visible) <= 4096
 
 
 def test_a_requested_post_that_could_not_be_made_is_said(db: Session):
     _left(db, 1, status="error", requested_at=NOW - timedelta(hours=2), attempts=3)
     text, _ = report(db)
-    assert "আপনার চাওয়া পোস্ট বানানো যায়নি" in text and "heading 0" in text
+    assert "আপনার চাওয়া পোস্ট এখনো বানানো যায়নি" in text and "heading 0" in text
 
 
 def test_the_left_out_list_follows_the_report(tmp_path):
@@ -326,3 +328,20 @@ def test_the_left_out_list_follows_the_report(tmp_path):
     fns = {name: dict for name in WORKER_NAMES}
     run_all(settings=SETTINGS, session_factory=factory, now=NOW, worker_fns=fns, tg=tg)
     assert [bool(b) for _, b in tg.admin_messages] == [False, True] and tg.silent_admin[1] is True
+
+
+def test_a_left_out_heading_keeps_its_link_when_the_address_is_long_or_has_spaces(db: Session):
+    slug = "%E0%A6%AD" * 60
+    _left(db, 1, url=f"https://ku/{slug}/notice 1.pdf")
+    assert f'<a href="https://ku/{slug}/notice%201.pdf">' in build_left_out(db, NOW)[0]
+
+
+def test_an_unsafe_address_is_not_linked(db: Session):
+    _left(db, 1, url="javascript:alert(1)")
+    assert "<a " not in build_left_out(db, NOW)[0]
+
+
+@pytest.mark.parametrize(("hours", "said"), [(1, False), (5, True)])
+def test_a_request_that_keeps_waiting_is_said(db: Session, hours, said):
+    _left(db, 1, status="error", requested_at=NOW - timedelta(hours=hours), attempts=0)
+    assert ("আপনার চাওয়া পোস্ট" in report(db)[0]) is said

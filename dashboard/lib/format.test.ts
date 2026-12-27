@@ -19,12 +19,16 @@ describe("reasons in plain words", () => {
 });
 
 describe("posts the admin asked for", () => {
-  const row = { status: "fetched", attempts: 0, post: null };
+  const row = { status: "fetched", attempts: 0, post: null, requested_at: new Date().toISOString() };
   it("says where a request stands", () => {
     expect(requestedPostText(row)).toContain("পরের চেকে");
     expect(requestedPostText({ ...row, status: "error", attempts: 1 })).toContain("পরের চেকে");
     expect(requestedPostText({ ...row, status: "error", attempts: 3 })).toContain("বানানো যায়নি");
     expect(requestedPostText({ ...row, post: { id: 1, status: "pending_approval" } })).toContain("অনুমোদনের");
+  });
+  it("says when a request is taking too long", () => {
+    const requested_at = new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString();
+    expect(requestedPostText({ ...row, status: "error", requested_at })).toContain("এখনো বানানো যায়নি");
   });
   it("answers every result of the request", () => {
     const answers = ["requested", "already", "missing", "analyzed"].map(requestPostText);

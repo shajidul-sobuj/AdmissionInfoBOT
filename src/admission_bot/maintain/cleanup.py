@@ -19,7 +19,7 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from admission_bot.config import Settings
@@ -137,7 +137,12 @@ def cleanup(
             log.warning("could not delete stored file for document %s: %s", doc.id, type(e).__name__)
             stats["errors"] += 1
             continue
-        doc.storage_path = None
+        # The notice itself did not change: keep updated_at, or the admin would see it as newly left out.
+        session.execute(
+            update(Document)
+            .where(Document.id == doc.id)
+            .values(storage_path=None, updated_at=Document.updated_at)
+        )
         session.commit()
         stats["deleted"] += 1
 

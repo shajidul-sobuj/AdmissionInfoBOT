@@ -90,3 +90,14 @@ def test_cleanup_dry_run_prunes_no_worker_runs(db: Session, settings: Settings, 
     stats = cleanup(db, Storage(local_dir=tmp_path), settings, NOW, dry_run=True)
     assert db.query(WorkerRun).count() == 1
     assert stats["runs_would_prune"] == 1
+
+
+def test_removing_a_stored_file_does_not_make_the_notice_look_new(db: Session, settings: Settings, tmp_path):
+    storage = Storage(local_dir=tmp_path)
+    doc = _doc(db, storage, 1, "irrelevant", 60)
+    before = datetime(2026, 1, 1, tzinfo=UTC)
+    doc.updated_at = before
+    db.commit()
+    cleanup(db, storage, settings, NOW)
+    db.refresh(doc)
+    assert doc.storage_path is None and doc.updated_at.replace(tzinfo=UTC) == before
