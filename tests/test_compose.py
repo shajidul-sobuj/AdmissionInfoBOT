@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -14,6 +14,7 @@ from admission_bot.edit.compose import (
     render_digest,
     render_post,
 )
+from admission_bot.text import bn_date
 
 TODAY = date(2026, 12, 25)
 FOOTER = '🎓 <a href="https://t.me/Admission_Info_Lagbe">Admission Info Lagbe</a>'
@@ -135,8 +136,7 @@ def test_admit_card_post_is_short():
         summary_bn=None,
     )
     assert out == (
-        "📌 <b>জাহাঙ্গীরনগর বিশ্ববিদ্যালয়ের (জাবি) ২০২৬-২৭ শিক্ষাবর্ষের প্রবেশপত্র ডাউনলোড শুরু হয়েছে।</b>"
-        f"\n\n{FOOTER}"
+        f"📌 <b>জাহাঙ্গীরনগর বিশ্ববিদ্যালয়ের (জাবি) ২০২৬-২৭ শিক্ষাবর্ষের প্রবেশপত্র ডাউনলোড শুরু হয়েছে।</b>\n\n{FOOTER}"
     )
 
 
@@ -230,6 +230,14 @@ def test_a_moved_deadline_does_not_say_date_twice():
 def test_deadline_today_is_flagged():
     out = post([make_fact(event_type="application_deadline", date=TODAY)])
     assert out.startswith("⚠️ <b>")
+    assert "আজই আবেদনের শেষ দিন!" in out
+
+
+def test_a_deadline_range_closes_on_its_last_day():
+    last = TODAY + timedelta(days=15)
+    out = post([make_fact(event_type="application_deadline", date=TODAY, end_date=last)])
+    assert "আজই" not in out and f"আবেদনের শেষ তারিখ {bn_date(last)}" in out
+    out = post([make_fact(event_type="application_deadline", date=TODAY - timedelta(days=9), end_date=TODAY)])
     assert "আজই আবেদনের শেষ দিন!" in out
 
 

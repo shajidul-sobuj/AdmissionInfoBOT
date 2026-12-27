@@ -120,8 +120,9 @@ _POSTGRAD_RE = re.compile(
     re.IGNORECASE,
 )
 _UNDERGRAD_RE = re.compile(
-    r"স্নাতক(?!োত্তর)|সম্মান|১ম বর্ষ|প্রথম বর্ষ|এমবিবিএস|বিডিএস"
-    r"|undergraduate|bachelor|honours|\bB\.?\s?Sc\b|MBBS|\bBDS\b",
+    r"স্নাতক(?!োত্তর)|সম্মান|অনার্স|১ম বর্ষ|প্রথম বর্ষ|এমবিবিএস|বিডিএস|বিবিএ|বিএসসি|বি\.?\s?ফার্ম|এলএলবি"
+    r"|undergraduate|bachelor|honou?rs|\bHons\b|MBBS|\bB(?:DS|BA|BS|SS|FA)\b"
+    r"|\bB\.?\s?(?:Sc|A|Pharm|Arch|Eng|Engg)\b|\bLL\.?B\b",
     re.IGNORECASE,
 )
 

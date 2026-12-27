@@ -5,13 +5,13 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session
 from telegram.error import BadRequest, Forbidden, TimedOut
 
 from admission_bot.config import QUIET_FROM, QUIET_UNTIL, Settings
-from admission_bot.db.models import Post, TimelineEvent
-from admission_bot.edit.compose import MAX_TELEGRAM_LEN, _fit_escaped
+from admission_bot.db.models import ExtraPost, Post, TimelineEvent
+from admission_bot.edit.compose import LAST_DAY_PHRASE, MAX_TELEGRAM_LEN, _fit_escaped
 from admission_bot.edit.editor import _is_paused
 from admission_bot.publish.telegram import ButtonRow, Telegram
 from admission_bot.text import strip_nul
@@ -73,6 +73,7 @@ REASON_LABELS = {
     "no_facts": "কোনো তারিখ পাওয়া যায়নি",
     "paused": "বট থামানো ছিল",
     "needs_review": "দেখে নিন",
+    "audience_unknown": "কাদের জন্য নোটিশ, AI বলেনি",
 }
 
 
@@ -102,7 +103,9 @@ def _is_chat_unavailable(exc: Exception) -> bool:
 
 
 def _is_stale(post: Post, today: date, settings: Settings) -> bool:
-    """Calendar and extra posts say "today" or "tomorrow": they are wrong on any later day."""
+    """Posts that say "today" or "tomorrow" are wrong on any later day."""
+    if LAST_DAY_PHRASE in post.text:  # an approval resets scheduled_for, so go by when it was written
+        return _to_utc(post.created_at).astimezone(settings.tz).date() < today
     if post.kind not in ("reminder", "extra"):
         return False
     return _to_utc(post.scheduled_for).astimezone(settings.tz).date() < today
@@ -121,8 +124,33 @@ def _is_result(session: Session, post: Post) -> bool:
 
 
 def _is_last_day(session: Session, post: Post, today: date) -> bool:
+    if LAST_DAY_PHRASE in post.text:
+        return True
     ev = _event(session, post)
     return ev is not None and ev.event_type == "application_deadline" and (ev.end_date or ev.date) == today
+
+
+def _counts_for_the_day(session: Session, post: Post, today: date) -> bool:
+    """The day's limit is for routine news: calendar posts and anything urgent always go."""
+    if post.kind in ("reminder", "digest", "date_change", "correction") or post.priority_level == "urgent":
+        return False
+    return not _is_result(session, post) and not _is_last_day(session, post, today)
+
+
+def day_left(session: Session, settings: Settings, now_utc: datetime) -> int:
+    """How many more routine posts fit into the channel today."""
+    local = now_utc.astimezone(settings.tz)
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    posted = session.scalars(
+        select(Post).where(
+            Post.status == "posted",
+            Post.kind != "alert",
+            Post.telegram_message_id.is_not(None),
+            Post.posted_at >= midnight,
+        )
+    ).all()
+    used = sum(_counts_for_the_day(session, p, local.date()) for p in posted)
+    return max(0, settings.posts_per_day - used)
 
 
 def _links(post: Post) -> ButtonRow | None:
@@ -197,6 +225,11 @@ def publish(
         if _is_stale(post, today, settings):
             if not dry_run:
                 post.status = "expired"
+                post.error = "not sent in time: the text was about an earlier day"
+                if post.kind == "extra":  # never sent, so the text can be used again
+                    session.execute(
+                        update(ExtraPost).where(ExtraPost.used_at == post.scheduled_for).values(used_at=None)
+                    )
                 session.commit()
                 stats["expired"] = stats.get("expired", 0) + 1
             continue
@@ -210,26 +243,16 @@ def publish(
             stats["waiting_for_morning"] = len(live_due_ids) - len(awake)
         live_due_ids = awake
 
-    # The day's limit keeps the channel readable. Results, the calendar and the digest always go.
-    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
-    posted_today = session.scalar(
-        select(func.count(Post.id)).where(
-            Post.status == "posted",
-            Post.kind != "alert",
-            Post.telegram_message_id.is_not(None),
-            Post.posted_at >= midnight,
-        )
-    )
-    day_left = max(0, settings.posts_per_day - (posted_today or 0))
+    room = day_left(session, settings, now_utc)
     to_send_ids = []
     for post_id in live_due_ids:
         post = session.get(Post, post_id)
         if len(to_send_ids) >= remaining_cap:
             break
-        if post.kind not in ("reminder", "digest") and not _is_result(session, post):
-            if day_left == 0:
+        if _counts_for_the_day(session, post, today):
+            if room == 0:
                 continue
-            day_left -= 1
+            room -= 1
         to_send_ids.append(post_id)
     stats["skipped_rate_limit"] = len(live_due_ids) - len(to_send_ids)
 

@@ -19,8 +19,9 @@ Rules:
 results, merit/waiting lists, seat plans, circulars that change them). Set it to false for job \
 circulars, tenders, scholarships-only, events, routines, and anything unrelated; then keep other \
 fields minimal.
-1b. audience: who the notice is for. "undergraduate": first-year honours/bachelor/MBBS/BDS/nursing/\
-engineering/degree(pass) admission after HSC, including its units, quotas and waiting lists. \
+1b. audience: who the notice is for; never null. "undergraduate": first-year honours/bachelor/\
+MBBS/BDS/nursing/engineering/degree(pass) admission after HSC, including its units, quotas and \
+waiting lists. \
 "postgraduate": Masters, MBA, M.Phil, PhD, PGD, B.Ed/M.Ed or any programme that needs a degree first. \
 "current_students": people already enrolled (semester or final exam seat plans and routines, course \
 registration, form fill-up, convocation, hall seats). "other": school or college class admission, \

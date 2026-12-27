@@ -398,14 +398,16 @@ def _process(
 
     if (doc.source.parser_config or {}).get("insecure_tls") or not doc.url.startswith("https://"):
         problems.append("unverified_site")  # someone else could have answered: a person looks first
-    for_channel = result.is_admission_notice and result.audience == "undergraduate"
+    if result.is_admission_notice and result.audience is None:
+        problems.append("audience_unknown")
+    for_channel = result.is_admission_notice and result.audience in ("undergraduate", None)
     cycle = None
     if for_channel:
         trusted = (
             (doc.tier == 1 or confirmed)
             and not doc.baseline
             and not evidence_problems
-            and "unverified_site" not in problems
+            and not {"unverified_site", "audience_unknown"} & set(problems)
         )
         cycle = _find_cycle(session, inst, result, doc, problems, trusted)
     publishable = (
@@ -430,7 +432,7 @@ def _process(
             confirmed_official=confirmed,
         )
     )
-    if not result.is_admission_notice or result.audience != "undergraduate":
+    if not for_channel:
         doc.status = "irrelevant"
         reason = f"audience: {result.audience}" if result.is_admission_notice else "not an admission notice"
         doc.error = reason

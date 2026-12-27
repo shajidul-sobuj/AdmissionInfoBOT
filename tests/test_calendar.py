@@ -171,3 +171,31 @@ def test_a_test_run_uses_nothing_up(db: Session):
     event(db, uni(db, "ru", "রাবি"), "exam", 0)
     assert run(db, at(8), dry_run=True) == []
     assert len(run(db, at(8))) == 1
+
+
+def test_a_deadline_with_a_range_closes_on_its_last_day(db: Session):
+    event(db, uni(db, "du", "ঢাবি"), "application_deadline", 0, end_date=DAY + timedelta(days=15))
+    assert run(db, at(8)) == []
+    (post,) = run(db, at(8, DAY + timedelta(days=15)))
+    assert "আজ আবেদনের শেষ দিন</b>\n• ঢাবি" in post.text and "চলবে" not in post.text
+
+
+def test_exam_eve_is_not_repeated_when_the_group_changes(db: Session):
+    cycle = uni(db, "ju", "জাবি")
+    first, _ = event(db, cycle, "exam", 1, unit="A"), event(db, cycle, "exam", 1, unit="B")
+    assert len(run(db, at(19))) == 1
+    db.add(Change(entity="timeline_event", entity_id=first.id, cycle_id=cycle.id, field="date"))
+    db.commit()
+    assert run(db, at(19, minute=40)) == []
+    event(db, cycle, "exam", 1, unit="C")  # found later the same evening: only this one is new
+    (post,) = run(db, at(20))
+    assert "C ইউনিট" in post.text and "B" not in post.text
+
+
+def test_a_very_full_week_still_fits_one_message(db: Session):
+    saturday = DAY + timedelta(days=5)
+    for i in range(100):
+        event(db, uni(db, f"u{i}", "একটি লম্বা নামের বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয় " + str(i)), "exam", 5)
+    daily, weekly = run(db, at(9, saturday))
+    for post in (daily, weekly):
+        assert len(post.text) <= 4096 and "… আরও " in post.text

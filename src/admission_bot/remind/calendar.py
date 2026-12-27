@@ -9,12 +9,13 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import exists, select
+from sqlalchemy import case, exists, func, select
 from sqlalchemy.orm import Session
 
 from admission_bot.config import QUIET_FROM, Settings
 from admission_bot.db.models import AdmissionCycle, AppSetting, Change, Institution, Post, TimelineEvent, Unit
 from admission_bot.edit.compose import (
+    MAX_TELEGRAM_LEN,
     _fit_escaped,
     _join,
     _safe_time,
@@ -54,10 +55,16 @@ class Entry:
     cycle: AdmissionCycle
     institution: Institution
     units: list[str] = field(default_factory=list)
+    event_ids: list[int] = field(default_factory=list)
+
+    @property
+    def closes(self) -> bool:
+        return self.event.event_type == "application_deadline"
 
     @property
     def day(self) -> date:
-        return self.event.date
+        """The day to announce: a deadline written as a range closes at its end."""
+        return (self.event.end_date if self.closes else None) or self.event.date
 
     @property
     def unit_text(self) -> str:
@@ -67,7 +74,7 @@ class Entry:
 
     def line(self) -> str:
         parts = [plain_name(self.institution), self.unit_text, _safe_time(self.event.time_text)]
-        if self.event.end_date and self.event.end_date != self.day:
+        if self.event.end_date and self.event.end_date != self.day:  # never true for a deadline
             parts.append(f"চলবে {day_bn(self.event.end_date)} পর্যন্ত")
         return html_escape(", ".join(p for p in parts if p))
 
@@ -76,8 +83,15 @@ def day_bn(d: date) -> str:
     return f"{to_bn_digits(d.day)} {BN_MONTHS[d.month - 1]}"
 
 
-def upcoming(session: Session, first: date, last: date) -> list[Entry]:
-    """Checked events that start between the two days. One with a date change waiting is left out."""
+def upcoming(session: Session, first: date, last: date, skip: set[int] = frozenset()) -> list[Entry]:
+    """Checked events between the two days. One with a date change waiting is left out, as are `skip` ids."""
+    day = case(
+        (
+            TimelineEvent.event_type == "application_deadline",
+            func.coalesce(TimelineEvent.end_date, TimelineEvent.date),
+        ),
+        else_=TimelineEvent.date,
+    )
     waiting = exists().where(
         Change.entity == "timeline_event",
         Change.entity_id == TimelineEvent.id,
@@ -92,20 +106,44 @@ def upcoming(session: Session, first: date, last: date) -> list[Entry]:
         .where(
             TimelineEvent.verification.in_(VERIFIED_STATES),
             TimelineEvent.event_type.in_(SECTIONS),
-            TimelineEvent.date.between(first, last),
+            day.between(first, last),
             AdmissionCycle.active.is_(True),
             ~waiting,
         )
-        .order_by(TimelineEvent.date, Institution.popularity_tier, Institution.id, TimelineEvent.id)
+        .order_by(day, Institution.popularity_tier, Institution.id, TimelineEvent.id)
     ).all()
     entries: dict[tuple, Entry] = {}
     for ev, cycle, inst, unit in rows:
+        if ev.id in skip:
+            continue
         key = (cycle.id, ev.event_type, ev.date, ev.end_date, ev.time_text)
         entry = entries.setdefault(key, Entry(ev, cycle, inst))
+        entry.event_ids.append(ev.id)
         code = _safe_unit(unit.code) if unit else ""
         if code and code not in entry.units:
             entry.units.append(code)
     return list(entries.values())
+
+
+def _fit(blocks: list[tuple[str, list[str]]], *, header: str = "", footer: str = "") -> str:
+    """Titled lists joined into one message; whole lines that would not fit are counted instead."""
+    budget = MAX_TELEGRAM_LEN - len(header) - len(footer) - 40  # room for the "more" line and gaps
+    left = sum(len(rows) for _, rows in blocks)
+    parts: list[str] = [header]
+    for title, rows in blocks:
+        lines = [f"<b>{title}</b>"]
+        budget -= len(lines[0]) + 2
+        for row in rows:
+            budget -= len(row) + 1
+            if budget < 0:
+                break
+            lines.append(row)
+            left -= 1
+        if len(lines) > 1:
+            parts.append("\n".join(lines))
+        if budget < 0:
+            break
+    return _join([*parts, f"… আরও {to_bn_digits(left)}টি" if left else "", footer])
 
 
 def render_weekly(entries: list[Entry], footer: str = "") -> str:
@@ -115,12 +153,13 @@ def render_weekly(entries: list[Entry], footer: str = "") -> str:
         for n, label in ((counts["exam"], "পরীক্ষা"), (counts["application_deadline"], "আবেদনের শেষ দিন"))
         if n
     ]
-    blocks = [f"📅 <b>এই সপ্তাহে {' ও '.join(news)}</b>" if news else "📅 <b>এই সপ্তাহের ভর্তি ক্যালেন্ডার</b>"]
+    header = f"📅 <b>এই সপ্তাহে {' ও '.join(news)}</b>" if news else "📅 <b>এই সপ্তাহের ভর্তি ক্যালেন্ডার</b>"
+    blocks = []
     for kind in sorted(SECTIONS, key=lambda k: k != "exam"):  # exams first: they are what the week is about
         rows = [f"{day_bn(e.day)}: {e.line()}" for e in entries if e.event.event_type == kind]
         if rows:
-            blocks.append("\n".join([f"<b>{SECTIONS[kind][0]}</b>", *rows]))
-    return _join([*blocks, footer])
+            blocks.append((SECTIONS[kind][0], rows))
+    return _fit(blocks, header=header, footer=footer)
 
 
 def render_daily(entries: list[Entry], today: date, footer: str = "") -> str:
@@ -135,8 +174,8 @@ def render_daily(entries: list[Entry], today: date, footer: str = "") -> str:
                 title = heading.format(when=when)
             else:
                 title = f"⏳ আর {to_bn_digits(offset)} দিন: আবেদনের শেষ দিন {day_bn(day)}"
-            blocks.append("\n".join([f"<b>{title}</b>", *rows]))
-    return _join([*blocks, footer])
+            blocks.append((title, rows))
+    return _fit(blocks, footer=footer)
 
 
 NO_NEGATIVE = re.compile(r"(নেই|প্রযোজ্য নয়)(\s|\(|।|$)")
@@ -190,7 +229,7 @@ def create_calendar(session: Session, settings: Settings, now_utc: datetime) -> 
     footer = channel_footer(settings.channel_name, settings.channel_link)
     made = 0
 
-    def add(key: str, text: str, entries: list[Entry], priority: str) -> None:
+    def add(keys: list[str], text: str, entries: list[Entry], priority: str) -> None:
         nonlocal made
         session.add(
             Post(
@@ -204,7 +243,7 @@ def create_calendar(session: Session, settings: Settings, now_utc: datetime) -> 
                 decided_by="auto",
             )
         )
-        session.add(AppSetting(key=key, value=now_utc.isoformat()))
+        session.add_all(AppSetting(key=key, value=now_utc.isoformat()) for key in keys)
         made += 1
 
     def due(key: str, start: int, end: int) -> bool:
@@ -214,21 +253,29 @@ def create_calendar(session: Session, settings: Settings, now_utc: datetime) -> 
     if due(key, DAILY_HOUR, MORNING_ENDS):
         warned = today + timedelta(days=DEADLINE_WARNING_DAYS)
         entries = upcoming(session, today, today + timedelta(days=1))
-        entries += [
-            e for e in upcoming(session, warned, warned) if e.event.event_type == "application_deadline"
-        ]
+        entries += [e for e in upcoming(session, warned, warned) if e.closes]
         if entries:
-            add(key, render_daily(entries, today, footer), entries, "urgent")
+            add([key], render_daily(entries, today, footer), entries, "urgent")
 
     key = f"calendar:weekly:{today.isoformat()}"
     if today.weekday() == WEEKLY_WEEKDAY and due(key, WEEKLY_HOUR, MORNING_ENDS):
         entries = upcoming(session, today, today + timedelta(days=6))
         if entries:
-            add(key, render_weekly(entries, footer), entries, "normal")
+            add([key], render_weekly(entries, footer), entries, "normal")
 
     tomorrow = today + timedelta(days=1)
-    for entry in upcoming(session, tomorrow, tomorrow) if now.hour >= EVE_HOUR else ():
-        key = f"calendar:eve:{entry.event.id}:{tomorrow.isoformat()}"
-        if entry.event.event_type == "exam" and due(key, EVE_HOUR, QUIET_FROM):
-            add(key, render_exam_eve(entry, footer), [entry], "urgent")
+    if EVE_HOUR <= now.hour < QUIET_FROM:
+        # One key per event, not per post: the units in a post can change between two runs.
+        prefix, suffix = "calendar:eve:", f":{tomorrow.isoformat()}"
+        done = session.scalars(select(AppSetting.key).where(AppSetting.key.like(f"{prefix}%{suffix}"))).all()
+        announced = {int(k.removeprefix(prefix).removesuffix(suffix)) for k in done}
+        for entry in upcoming(session, tomorrow, tomorrow, skip=announced):
+            if entry.event.event_type != "exam":
+                continue
+            add(
+                [f"{prefix}{i}{suffix}" for i in entry.event_ids],
+                render_exam_eve(entry, footer),
+                [entry],
+                "urgent",
+            )
     return made

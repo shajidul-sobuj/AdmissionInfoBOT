@@ -12,6 +12,7 @@ from telegram.error import BadRequest
 
 from admission_bot.config import Settings
 from admission_bot.db.models import AdmissionCycle, Institution, Post, TimelineEvent
+from admission_bot.edit.compose import LAST_DAY_PHRASE
 from admission_bot.publish.publisher import publish
 from admission_bot.publish.telegram import FakeTelegram, TelegramClient
 
@@ -480,3 +481,44 @@ def test_timed_out_send_is_not_resent(db: Session, settings: Settings):
     tg = FakeTelegram()
     publish(db, tg, settings, NOW, dry_run=False)
     assert tg.channel_messages == []
+
+
+LAST_DAY_TEXT = f"📌 <b>রাবির {LAST_DAY_PHRASE}</b>"
+
+
+def test_last_day_news_ignores_the_daily_limit_and_quiet_hours(db: Session):
+    settings = Settings(_env_file=None, posts_per_day=1)
+    add_post(db, text="earlier", status="posted", posted_at=NOW - timedelta(hours=2), telegram_message_id=2)
+    add_post(db, text=LAST_DAY_TEXT).created_at = NOW
+    night = NOW + timedelta(hours=7, minutes=30)  # 23:30 in Dhaka
+    late = add_post(db, text=LAST_DAY_TEXT + "2", scheduled_for=night)
+    late.created_at = night
+    db.commit()
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    publish(db, tg, settings, night)
+    assert tg.channel_messages == [LAST_DAY_TEXT, LAST_DAY_TEXT + "2"]
+
+
+def test_last_day_news_is_never_sent_on_a_later_day(db: Session, settings: Settings):
+    # Approved the next morning: scheduled_for is new, the text still says "today".
+    post = add_post(db, text=LAST_DAY_TEXT, scheduled_for=NOW + timedelta(days=1))
+    post.created_at = NOW
+    db.commit()
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW + timedelta(days=1))
+    assert tg.channel_messages == [] and post.status == "expired" and post.error
+
+
+def test_urgent_news_and_date_changes_ignore_the_daily_limit(db: Session):
+    settings = Settings(_env_file=None, posts_per_day=1)
+    for i, kind in enumerate(["reminder", "digest", "date_change"]):  # these use up nothing
+        posted = NOW - timedelta(hours=2)
+        add_post(db, kind=kind, status="posted", posted_at=posted, telegram_message_id=i + 1)
+    add_post(db, text="news")
+    add_post(db, text="held")
+    add_post(db, text="postponed", kind="date_change")
+    add_post(db, text="admit card", priority_level="urgent")
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    assert sorted(tg.channel_messages) == ["admit card", "news", "postponed"]

@@ -13,6 +13,7 @@ from admission_bot.config import Settings
 from admission_bot.db.models import AdmissionCycle, AppSetting, ExtraPost, Institution, Post, TimelineEvent
 from admission_bot.extra.posts import DEFAULT_EXTRA, seed_extra
 from admission_bot.publish.publisher import publish
+from admission_bot.publish.telegram import FakeTelegram
 from admission_bot.remind.reminder import remind
 
 DHAKA = ZoneInfo("Asia/Dhaka")
@@ -179,3 +180,21 @@ def test_the_60_posts_are_clean_telegram_html():
         assert [t for c, t in tags if not c] == [t for c, t in tags if c], r["key"]
         assert len(r["text"]) < 1000
         assert ("<tg-spoiler>" in r["text"]) == (r["kind"] == "question")
+
+
+def test_nothing_is_used_up_when_the_day_is_full(db: Session):
+    row = add(db)
+    for i in range(SETTINGS.posts_per_day):
+        db.add(
+            Post(kind="new_notice", text="x", status="posted", posted_at=at(5, 9), telegram_message_id=i + 1)
+        )
+    db.commit()
+    assert run(db, at(5, 18)) == [] and row.used_at is None
+
+
+def test_an_unsent_post_can_be_used_again(db: Session):
+    row = add(db)
+    (sent,) = run(db, at(5, 22))
+    publish(db, FakeTelegram(), SETTINGS, at(6, 9))
+    assert row.used_at is None
+    assert run(db, at(6, 18)) == [sent]

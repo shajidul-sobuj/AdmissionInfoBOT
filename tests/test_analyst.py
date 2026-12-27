@@ -31,6 +31,7 @@ from admission_bot.db.models import (
     Unit,
 )
 from admission_bot.storage import Storage
+from admission_bot.text import is_postgraduate_only
 from tests.test_collector import fake_resolver
 
 TODAY = date(2026, 12, 22)
@@ -74,7 +75,8 @@ def world(db: Session):
 
 def result(**kw) -> ExtractionResult:
     base = dict(
-        is_admission_notice=True, institution_name="University of Dhaka", session="2026-27",
+        is_admission_notice=True, audience="undergraduate",
+        institution_name="University of Dhaka", session="2026-27",
         title_bn="ভর্তি", summary_bn="সারসংক্ষেপ",
         facts=[
             ExtractedFact(
@@ -842,3 +844,27 @@ def test_dated_backlog_goes_newest_first(world, settings, storage, client):
     world.commit()
     run(world, [result()], settings, storage, client, max_calls=1)
     assert (old.status, new.status, undated.status) == ("fetched", "analyzed", "fetched")
+
+
+def test_unknown_audience_waits_for_the_admin(world, settings, storage, client):
+    doc = add_doc(world)
+    run(world, [result(audience=None)], settings, storage, client)
+    assert doc.status == "analyzed"
+    ex = extraction_of(world, doc)
+    assert not ex.publishable and "audience_unknown" in ex.validation_problems
+
+
+@pytest.mark.parametrize(
+    ("title", "skipped"),
+    [
+        ("BBA & MBA Admission Spring 2027", False),
+        ("B.Pharm and M.Pharm admission", False),
+        ("LL.B (Hons) & LL.M Admission", False),
+        ("বিবিএ ও এমবিএ ভর্তি বিজ্ঞপ্তি", False),
+        ("MBA Admission Spring 2027", True),
+        ("এমবিএ ভর্তি বিজ্ঞপ্তি", True),
+        ("LL.M Admission", True),
+    ],
+)
+def test_combined_bachelor_and_master_notices_are_read(title, skipped):
+    assert is_postgraduate_only(title) is skipped

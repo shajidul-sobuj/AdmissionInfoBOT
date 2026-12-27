@@ -52,6 +52,7 @@ FACT_EMOJI: dict[str, str] = {
 
 # "registration" is not here: in notices it is mostly enrolment of already selected students.
 APPLICATION_TYPES = frozenset({"application_start", "application_deadline"})
+LAST_DAY_PHRASE = "আজই আবেদনের শেষ দিন!"  # true for one day only: the publisher looks for it
 NICKNAME_CATEGORIES = frozenset({"public", "engineering"})  # private aliases are name fragments
 
 
@@ -268,6 +269,11 @@ def _one_window(facts: list[ExtractedFact]) -> bool:
     return len(types) == len(set(types))
 
 
+def closing_day(fact: ExtractedFact | None) -> date | None:
+    """The last day of a deadline; one written as a range closes at its end."""
+    return (fact.end_date or fact.date) if fact else None
+
+
 def _headline_phrase(shape: str, facts: list[ExtractedFact], today: date) -> tuple[str, bool, bool]:
     """(phrase after the subject, deadline-today warning, whether the phrase states the date)."""
     if shape == "application" and not _one_window(facts):
@@ -275,17 +281,18 @@ def _headline_phrase(shape: str, facts: list[ExtractedFact], today: date) -> tup
     if shape == "application":
         deadline = _first(facts, {"application_deadline"})
         start = _first(facts, {"application_start"})
-        if deadline and deadline.date == today:
-            return "আজই আবেদনের শেষ দিন!", True, True
-        closes = (deadline.date if deadline else None) or (start.end_date if start else None)
+        last = closing_day(deadline)
+        if last == today:
+            return LAST_DAY_PHRASE, True, True
+        closes = last or (start.end_date if start else None)
         if closes and closes < today:
             return "আবেদনের সময় শেষ হয়েছে।", False, False
         if start and start.date:
             if start.date > today:
                 return f"ভর্তি আবেদন শুরু হবে {bn_date(start.date)}।", False, True
             return "ভর্তি আবেদন শুরু হয়েছে।", False, start.date == today
-        if deadline and deadline.date and not start:
-            return f"আবেদনের শেষ তারিখ {bn_date(deadline.date)}।", False, True
+        if last and not start:
+            return f"আবেদনের শেষ তারিখ {bn_date(last)}।", False, True
         return "ভর্তি আবেদনের সময়সূচি প্রকাশিত।", False, False
     if shape == "registration":
         f = facts[0] if len(facts) == 1 else None
@@ -338,7 +345,7 @@ def _box_lines(shape: str, facts: list[ExtractedFact], post_unit: str, headline_
         start = _first(app, {"application_start"})
         deadline = _first(app, {"application_deadline"})
         s = start.date if start else None
-        e = (deadline.date if deadline else None) or (start.end_date if start else None)
+        e = closing_day(deadline) or (start.end_date if start else None)
         time = html_escape(_safe_time((deadline or start).time_text if (deadline or start) else None))
         if s and e and s != e:
             until = f" ({time})" if time else ""
@@ -390,9 +397,7 @@ def post_buttons(
 ) -> list[list[str]] | None:
     """What a reader does next: apply, get the admit card or see the result; then the details."""
     shape = _shape(facts)
-    closed = any(
-        f.event_type == "application_deadline" and f.date and (f.end_date or f.date) < today for f in facts
-    )
+    closed = any(f.event_type == "application_deadline" and f.date and closing_day(f) < today for f in facts)
     action = {
         "application": ("আবেদন করো", None if closed else links.apply),
         "circular": ("আবেদন করো", None if closed else links.apply),

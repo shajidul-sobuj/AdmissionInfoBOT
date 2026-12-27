@@ -15,6 +15,7 @@ from admission_bot.config import QUIET_FROM, Settings
 from admission_bot.db.models import EXTRA_KINDS, AppSetting, ExtraPost, Post, TimelineEvent
 from admission_bot.edit.compose import channel_footer
 from admission_bot.edit.editor import _is_paused
+from admission_bot.publish.publisher import day_left
 
 DEFAULT_EXTRA = Path(__file__).with_name("posts.yaml")
 
@@ -77,7 +78,11 @@ def create_extra(session: Session, settings: Settings, now_utc: datetime) -> int
     if not (SEASON_HOUR if season else OFF_SEASON_HOUR) <= now.hour < QUIET_FROM:  # never sent at night
         return 0
 
-    last = session.scalar(select(func.max(Post.scheduled_for)).where(Post.kind == "extra"))
+    if day_left(session, settings, now_utc) == 0:
+        return 0
+    last = session.scalar(
+        select(func.max(Post.scheduled_for)).where(Post.kind == "extra", Post.status != "expired")
+    )
     if last is not None:
         last = last if last.tzinfo else last.replace(tzinfo=UTC)
         if (today - last.astimezone(settings.tz).date()).days < (SEASON_GAP_DAYS if season else 1):

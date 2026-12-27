@@ -28,6 +28,7 @@ from admission_bot.db.models import (
 from admission_bot.edit.compose import (
     PostLinks,
     channel_footer,
+    closing_day,
     cycle_details,
     post_buttons,
     render_post,
@@ -169,7 +170,16 @@ def _record_change(
 def _priority_for_facts(facts: list[ExtractedFact], inst: Institution, today: date) -> Priority:
     if not facts:
         return priority_for("other", None, inst.popularity_tier, inst.category, today)
-    prios = [priority_for(f.event_type, f.date, inst.popularity_tier, inst.category, today) for f in facts]
+    prios = [
+        priority_for(
+            f.event_type,
+            closing_day(f) if f.event_type == "application_deadline" else f.date,
+            inst.popularity_tier,
+            inst.category,
+            today,
+        )
+        for f in facts
+    ]
     return min(prios, key=lambda p: _PRIORITY_RANK[p])
 
 
