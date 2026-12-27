@@ -1114,3 +1114,47 @@ def test_trusted_url_keeps_official_and_portal_links_only():
     bad_urls = ["https://evilgov.bd/x", "https://x.gov.bd.evil.com/", "ftp://du.ac.bd/x", "http://[x", ""]
     for bad in [*bad_urls, None, "https://du-ac-bd.com/"]:
         assert _trusted_url(bad, du) is None
+
+
+def test_post_splits_checked_information_by_unit(world, settings):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+    cycle.eligibility_bn = "বিজ্ঞান (A): ৮.০০; মানবিক (B): ৭.৫০"
+    cycle.eligibility_rules = {
+        "version": 1,
+        "source_text": cycle.eligibility_bn,
+        "units": [
+            {"label": "বিজ্ঞান (A)", "unit_codes": ["A"], "total": 8.0},
+            {"label": "মানবিক (B)", "unit_codes": ["B"], "total": 7.5},
+        ],
+    }
+    a, b = Unit(cycle_id=cycle.id, code="A", name_bn="বিজ্ঞান"), Unit(cycle_id=cycle.id, code="B")
+    world.add_all([a, b])
+    world.flush()
+
+    def exam(unit, day, verification="admin_approved"):
+        ev = TimelineEvent(
+            cycle_id=cycle.id, unit_id=unit.id, event_type="exam", date=day, verification=verification
+        )
+        world.add(ev)
+        world.flush()
+        return ev
+
+    exam(a, date(2027, 2, 1))
+    exam(a, date(2026, 12, 1))  # over
+    exam(b, date(2027, 2, 9), "unverified")
+    moving = exam(b, date(2027, 2, 5))
+    world.add(
+        Change(
+            entity="timeline_event", entity_id=moving.id, cycle_id=cycle.id,
+            field="date", new_value="2027-02-06", status="pending",
+        )
+    )  # fmt: skip
+    fact = make_result().facts[0].model_copy(update={"unit": ""})
+    add_analyzed(world, make_result(facts=[fact]))
+    edit(world, settings, NOW)
+
+    text = world.scalars(select(Post)).one().text
+    assert "🔹 <b>A ইউনিট (বিজ্ঞান)</b>\n✅ যোগ্যতা: মোট GPA ৮.০০\n🗓 পরীক্ষা: ১ ফেব্রুয়ারি ২০২৭\n" in text
+    assert "🔹 <b>B ইউনিট</b>\n✅ যোগ্যতা: মোট GPA ৭.৫০\n" in text
+    assert text.count("🗓 পরীক্ষা") == 1  # over, unchecked and about-to-change dates are left out

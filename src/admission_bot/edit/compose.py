@@ -13,9 +13,12 @@ from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urlsplit, urlunsplit
 
+from pydantic import ValidationError
+
 from admission_bot.analyze.schema import ExtractedFact
 from admission_bot.db.models import AdmissionCycle, Institution
 from admission_bot.edit.safety import _text_is_unsafe
+from admission_bot.registry.eligibility import RuleSet
 from admission_bot.registry.loader import OTHER_SLUG
 from admission_bot.text import bn_date, has_date, html_escape, to_bn_digits
 
@@ -198,6 +201,52 @@ def _unit_phrase(unit: str) -> str:
     return f"{u} ইউনিট" if _UNIT_CODE_RE.match(u) else u
 
 
+_UNIT_LETTERS = {"এ": "A", "বি": "B", "সি": "C", "ডি": "D", "ই": "E", "এফ": "F"}
+_LETTER = rf"(?:[A-Za-z]\d?|{'|'.join(_UNIT_LETTERS)})"
+_AND = r"\s*(?:,|/|-|ও|এবং)\s*"
+_TITLE_UNIT_RE = re.compile(
+    rf"(?<![\u0980-\u09ffA-Za-z0-9])({_LETTER}(?:{_AND}{_LETTER})*)[\s-]*ইউনিট", re.ASCII
+)
+# What comes before or after "C ইউনিট" when it is an exclusion or part of a longer list.
+_LIST_BEFORE_RE = re.compile(r"(?:[,/&+–—-]|(?<!\S)(?:ও|এবং|আর|থেকে|হতে))\s*$")
+_NOT_ALONE_AFTER_RE = re.compile(
+    unicodedata.normalize("NFC", r"\s*(?:[,/&+–—-]|(?:ও|এবং|আর|থেকে|হতে|ছাড়া|ব্যতীত|বাদে|বাদ)(?!\S))")
+)
+MAX_HEADLINE_UNITS = 4
+
+
+def unit_code(unit: str) -> str:
+    """'Unit B', 'B ইউনিট' and 'বি ইউনিট' are all the "B" the database uses."""
+    u = re.sub(r"(?i)\bunit\b|ইউনিট", " ", unit or "").strip(" -")
+    return _UNIT_LETTERS.get(u, u)
+
+
+def _title_units(title: str) -> str:
+    """'A ও C' from a title plainly about those units; "" when it says anything less clear."""
+    title = unicodedata.normalize("NFC", title or "")
+    found = list(_TITLE_UNIT_RE.finditer(title))
+    if len(found) != 1 or title.count("ইউনিট") != 1:
+        return ""
+    before, after = title[: found[0].start()], title[found[0].end() :]
+    return "" if _LIST_BEFORE_RE.search(before) or _NOT_ALONE_AFTER_RE.match(after) else found[0][1]
+
+
+def _headline_units(shape: str, facts: list[ExtractedFact], title: str) -> str:
+    """The units a notice is about when no single one was given: 'A ও C ইউনিট', or the title's own words."""
+    units = list(dict.fromkeys(_safe_unit(f.unit) for f in facts))
+    if len(units) <= 1:
+        named = _title_units(title)
+        return f"{named} ইউনিট" if named else ""
+    # The headline states one date, so it may name several units only when they share it. A schedule
+    # lists its units below; news that is partly for everybody names none.
+    same = len({(f.event_type, f.date, f.end_date) for f in facts}) == 1
+    if shape == "exam" or not same or len(units) > MAX_HEADLINE_UNITS:
+        return ""
+    if not all(_UNIT_CODE_RE.match(u) for u in units):
+        return ""
+    return f"{', '.join(units[:-1])} ও {units[-1]} ইউনিট"
+
+
 def _date_text(start: date | None, end: date | None) -> str:
     if start and end and end != start:
         return f"{bn_date(start)} থেকে {bn_date(end)}"
@@ -342,6 +391,9 @@ def _box_lines(shape: str, facts: list[ExtractedFact], post_unit: str, headline_
     one_plain = len(facts) == 1 and not facts[0].end_date and not _safe_time(facts[0].time_text)
     if one_plain and (headline_has_date or not facts[0].date):
         return []  # the headline already says it
+    undated = not any(_when(f.date, f.end_date, f.time_text) for f in facts)
+    if undated and len({_fact_label(f) for f in facts}) == 1 and _headline_units(shape, facts, ""):
+        return []  # "A ও C ইউনিটের ফলাফল" is all there is to say
     lines: list[str] = []
     rest = facts
     app = [f for f in facts if f.event_type in APPLICATION_TYPES]
@@ -394,6 +446,108 @@ def cycle_details(cycle: AdmissionCycle | None, facts: list[ExtractedFact]) -> l
     if shape != "exam":
         rows = [("💳 ফি", cycle.application_fee_bn), ("✅ যোগ্যতা", cycle.eligibility_bn), *rows]
     return [(label, text.strip()) for label, text in rows if text and text.strip()]
+
+
+_FEE_PART_RE = re.compile(
+    r"\s*([A-Z][A-Z0-9]*(?:\s*,\s*[A-Z][A-Z0-9]*)*)\s*[-–:]\s*([০-৯0-9,]+ টাকা)\s*(?:[;,]|$)"
+)
+
+
+def _fee_by_unit(fee: str | None) -> dict[str, str]:
+    """'A,B - ১০০০ টাকা; C - ১২০০ টাকা' by unit, or nothing when any part of it reads differently."""
+    out: dict[str, str] = {}
+    pos, text = 0, (fee or "").strip()
+    while pos < len(text):
+        m = _FEE_PART_RE.match(text, pos)
+        if m is None:
+            return {}
+        for code in (c.strip() for c in m[1].split(",")):
+            if code in out:
+                return {}
+            out[code] = m[2]
+        pos = m.end()
+    return out
+
+
+def _rule_text(rule: dict) -> str:
+    def gpa(key: str) -> str:
+        return to_bn_digits(f"{rule[key]:.2f}") if rule.get(key) else ""
+
+    total = " থেকে ".join(v for v in (gpa("total"), gpa("total_hi")) if v)
+    parts = [
+        f"মোট GPA {total}" if total else "",
+        f"SSC ও HSC আলাদাভাবে {gpa('each')}" if gpa("each") else "",
+        f"SSC GPA {gpa('ssc')}" if gpa("ssc") else "",
+        f"HSC GPA {gpa('hsc')}" if gpa("hsc") else "",
+        (rule.get("condition") or "").strip(),
+    ]
+    return ", ".join(p for p in parts if p)
+
+
+def _same_text(a: str | None, b: str | None) -> bool:
+    return unicodedata.normalize("NFC", a or "").strip() == unicodedata.normalize("NFC", b or "").strip()
+
+
+def unit_details(
+    cycle: AdmissionCycle | None,
+    facts: list[ExtractedFact],
+    unit_names: dict[str, str | None],
+    exams: dict[str, list[str]],
+    title: str = "",
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """(one HTML block per unit, the rows that are the same for every unit).
+
+    No blocks unless the checked rules cover several units and still match the official text. `exams`
+    holds the exam times by unit code.
+    """
+    shared = cycle_details(cycle, facts)
+    try:
+        rules = RuleSet.model_validate(cycle.eligibility_rules).model_dump() if cycle else {}
+    except ValidationError:  # none yet, or edited by hand
+        rules = {}
+    if _shape(facts) not in ("application", "circular") or not rules.get("units"):
+        return [], shared
+    if not _same_text(rules.get("source_text"), cycle.eligibility_bn):
+        return [], shared
+    named = [(code, rule) for rule in rules["units"] for code in rule.get("unit_codes") or []]
+    wanted = {unit_code(f.unit) for f in facts}
+    if wanted == {""}:
+        wanted = {unit_code(u) for u in re.split(_AND, _title_units(title))}
+    if "" in wanted:
+        wanted = set()  # at least partly for everybody
+    by_unit = len({code for code, _ in named}) == len(named) and all(
+        rule.get("unit_codes") for rule in rules["units"]
+    )
+    if not by_unit:  # the rules differ by the student's group, not by unit
+        if wanted or len(rules["units"]) < 2:
+            return [], shared
+        named = [("", rule) for rule in rules["units"]]
+    elif len(named) < 2 or len(rules["units"]) < 2 or not wanted <= {code for code, _ in named}:
+        return [], shared
+    codes = {code for code, _ in named}
+    fees = _fee_by_unit(cycle.application_fee_bn) if by_unit else {}
+    if codes != set(fees):
+        fees = {}
+    if any(f.event_type == "exam" for f in facts):
+        exams = {}  # the notice's own dates are already in the box
+
+    blocks = []
+    for code, rule in sorted(named, key=lambda pair: pair[0]):
+        if wanted and code not in wanted:
+            continue
+        name = (unit_names.get(code) or "").strip()
+        heading = _unit_phrase(code) if code else rule["label"]
+        if code and name and name != code:
+            heading = f"{heading} ({name})"
+        rows = [
+            ("✅ যোগ্যতা", _rule_text(rule)),
+            ("💳 ফি", fees.get(code, "")),
+            ("🗓 পরীক্ষা", "; ".join(exams.get(code, []))),
+        ]
+        lines = [f"{label}: {html_escape(text)}" for label, text in rows if text]
+        blocks.append("\n".join([f"🔹 <b>{html_escape(heading)}</b>", *lines]))
+    split = {"✅ যোগ্যতা"} | ({"💳 ফি"} if fees else set())
+    return blocks, [row for row in shared if row[0] not in split]
 
 
 def post_link_lines(
@@ -479,12 +633,13 @@ def render_post(
     today: date | None = None,
     session: str | None = None,
     details: list[tuple[str, str]] | None = None,
+    unit_blocks: list[str] | None = None,
     footer: str = "",
 ) -> str:
     """Render a Bangla HTML Telegram post guaranteed <= 4096 characters.
 
-    `details` are (trusted HTML label, text) pairs. The summary is shown only when the post would
-    otherwise be a bare headline.
+    `details` are (trusted HTML label, text) pairs, `unit_blocks` trusted HTML
+    from `unit_details`. The summary is shown only when the post would otherwise be a bare headline.
     """
     today = today or date.today()
     shape = _shape(facts)
@@ -511,8 +666,8 @@ def render_post(
         parts = [_subject(institution, possessive=True)]
         if session_bn:
             parts.append(f"{session_bn} শিক্ষাবর্ষের")
-        if unit_raw:
-            parts.append(html_escape(genitive(_unit_phrase(unit_raw))))
+        if about := _unit_phrase(unit_raw) if unit_raw else _headline_units(shape, facts, title_bn):
+            parts.append(html_escape(genitive(about)))
         parts.append(phrase)
         headline_text = " ".join(parts)
     if kind == "correction":
@@ -524,6 +679,10 @@ def render_post(
     else:
         box = _quote(_box_lines(shape, facts, unit_raw, shows_date))
     detail_block = _detail_lines(details)
+    if detail_block and len(unit_blocks or []) > 1:
+        by_unit = all("ইউনিট" in block.split("\n")[0] for block in unit_blocks)
+        detail_block = f"<b>{'সব ইউনিটের জন্য' if by_unit else 'অন্যান্য তথ্য'}</b>\n{detail_block}"
+    detail_block = _join([*(unit_blocks or []), detail_block])
     summary = "" if box or detail_block else _fit_escaped((summary_bn or "").strip(), MAX_DETAIL_LEN)
 
     out = _join([headline, box, detail_block, summary, footer])

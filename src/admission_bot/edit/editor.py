@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from admission_bot.analyze.analyst import is_official_host
@@ -28,11 +28,12 @@ from admission_bot.db.models import (
 from admission_bot.edit.compose import (
     PostLinks,
     _join,
+    _when,
     channel_footer,
     closing_day,
-    cycle_details,
     post_link_lines,
     render_post,
+    unit_details,
 )
 from admission_bot.edit.priority import Priority, priority_for
 from admission_bot.edit.safety import _text_is_unsafe
@@ -227,6 +228,40 @@ def _post_details(result: ExtractionResult) -> list[tuple[str, str]]:
 def _common_unit(facts: list[ExtractedFact]) -> str:
     units = {f.unit.strip() for f in facts if f.unit.strip()}
     return next(iter(units)) if len(units) == 1 else ""
+
+
+def _unit_exams(session: Session, cycle: AdmissionCycle | None, today: date) -> dict[str, list[str]]:
+    """Checked exam times still to come, by unit code. One with a date change waiting is left out."""
+    if cycle is None:
+        return {}
+    waiting = exists().where(
+        Change.entity == "timeline_event",
+        Change.entity_id == TimelineEvent.id,
+        Change.field.in_(("date", "end_date")),
+        Change.status == "pending",
+    )
+    rows = session.execute(
+        select(Unit.code, TimelineEvent)
+        .join(Unit, Unit.id == TimelineEvent.unit_id)
+        .where(
+            TimelineEvent.cycle_id == cycle.id,
+            TimelineEvent.event_type == "exam",
+            TimelineEvent.verification.in_(("official", "admin_approved")),
+            TimelineEvent.date >= today,
+            ~waiting,
+        )
+        .order_by(TimelineEvent.date, TimelineEvent.id)
+    ).all()
+    out: dict[str, list[str]] = {}
+    for code, ev in rows:
+        out.setdefault(code, []).append(_when(ev.date, ev.end_date, ev.time_text))
+    return out
+
+
+def _unit_names(session: Session, cycle: AdmissionCycle | None) -> dict[str, str | None]:
+    if cycle is None:
+        return {}
+    return dict(session.execute(select(Unit.code, Unit.name_bn).where(Unit.cycle_id == cycle.id)).all())
 
 
 def _build_reason(
@@ -785,6 +820,13 @@ def _edit_one(
             )
             prio = _priority_for_facts(result.facts, inst, today)
             link_text = post_link_lines(result.facts, post_links, inst, settings.public_site_url, today)
+            unit_blocks, checked = unit_details(
+                cycle,
+                result.facts,
+                _unit_names(session, cycle),
+                _unit_exams(session, cycle, today),
+                result.title_bn,
+            )
             body = render_post(
                 "new_notice",
                 institution=inst,
@@ -795,7 +837,8 @@ def _edit_one(
                 today=today,
                 session=post_session,
                 # Checked facts from the database; the notice's own text only when the admin reads the post.
-                details=cycle_details(cycle, result.facts) or ([] if auto_ok else _post_details(result)),
+                details=checked or ([] if auto_ok or unit_blocks else _post_details(result)),
+                unit_blocks=unit_blocks,
                 footer=_join([link_text, footer]),
             )
             primary_ev = new_or_upgraded[0][0] if new_or_upgraded else None
