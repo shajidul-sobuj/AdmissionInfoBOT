@@ -13,6 +13,7 @@ from admission_bot.edit.compose import (
     post_link_lines,
     render_digest,
     render_post,
+    unit_code,
     unit_details,
 )
 from admission_bot.text import bn_date
@@ -680,3 +681,78 @@ def test_units_are_in_order_even_when_rules_group_them():
     rules = [rule("A, C", ["A", "C"], 8.0), rule("B", ["B"], 7.0)]
     blocks, _ = unit_details(unit_cycle(rules), [make_fact()], UNITS, {})
     assert [b.split("<b>")[1][0] for b in blocks] == ["A", "B", "C"]
+
+
+STREAMS = [
+    rule("A ইউনিট", ["A"], 7.5),
+    {**rule("B ইউনিট (বিজ্ঞান শাখা)", ["B"], 7.5), "groups": ["science"]},
+    {
+        **rule("B ইউনিট (মানবিক, ব্যবসায় ও অন্যান্য শাখা)", ["B"], 6.5),
+        "groups": ["humanities", "business"],
+        "other_groups": "maybe",
+    },
+]
+
+
+def test_a_unit_whose_rule_depends_on_the_stream_stays_one_block():
+    cycle = unit_cycle(STREAMS, application_fee_bn="A - ৮০০ টাকা; B - ৭০০ টাকা")
+    blocks, _ = unit_details(cycle, [make_fact()], UNITS, {"B": ["১ ফেব্রুয়ারি ২০২৭"]})
+    assert len(blocks) == 2
+    assert blocks[1].split("\n")[1:] == [
+        "✅ যোগ্যতা (বিজ্ঞান): মোট GPA ৭.৫০",
+        "✅ যোগ্যতা (মানবিক, বাণিজ্য ও অন্যান্য): মোট GPA ৬.৫০",
+        "💳 ফি: ৭০০ টাকা",
+        "🗓 পরীক্ষা: ১ ফেব্রুয়ারি ২০২৭",
+    ]
+
+
+def test_stream_rules_are_kept_when_the_post_is_about_one_unit():
+    blocks, _ = unit_details(unit_cycle(STREAMS), [make_fact(unit="B")], UNITS, {})
+    assert len(blocks) == 1 and "৭.৫০" in blocks[0] and "৬.৫০" in blocks[0]
+
+
+def test_rules_that_repeat_every_unit_are_still_shown_by_stream():
+    rules = [
+        {**rule("মানবিক শাখা", ["A", "B"], 6.5), "groups": ["humanities"]},
+        {**rule("বিজ্ঞান শাখা", ["A", "B"], 7.5), "groups": ["science"]},
+    ]
+    blocks, _ = unit_details(unit_cycle(rules), [make_fact()], UNITS, {})
+    assert [b.split("</b>")[0] for b in blocks] == ["🔹 <b>মানবিক শাখা", "🔹 <b>বিজ্ঞান শাখা"]
+
+
+def test_two_rules_for_one_unit_that_no_stream_tells_apart_are_not_split():
+    rules = [rule("A", ["A"], 7.5), rule("A", ["A"], 6.5), rule("B", ["B"], 7.0)]
+    blocks, shared = unit_details(unit_cycle(rules), [make_fact()], UNITS, {})
+    assert blocks == [] and any(label == "✅ যোগ্যতা" for label, _ in shared)
+
+
+def test_engineering_groups_are_called_groups():
+    rules = [rule("ক গ্রুপ", ["ক"], 8.0), rule("খ গ্রুপ", ["খ"], 8.0)]
+    blocks, _ = unit_details(unit_cycle(rules), [make_fact()], {}, {})
+    assert "<b>ক গ্রুপ</b>" in blocks[0] and "<b>খ গ্রুপ</b>" in blocks[1]
+
+
+def test_two_minimums_for_the_other_streams_fall_back_to_the_full_text():
+    rules = [{**r, "other_groups": "maybe"} if r["groups"] else r for r in STREAMS]
+    blocks, shared = unit_details(unit_cycle(rules), [make_fact()], UNITS, {})
+    assert blocks == [] and any(label == "✅ যোগ্যতা" for label, _ in shared)
+
+
+def test_a_rule_that_says_nothing_falls_back_to_the_full_text():
+    rules = [*STREAMS[:2], {**STREAMS[2], "total": None}]
+    blocks, shared = unit_details(unit_cycle(rules), [make_fact()], UNITS, {})
+    assert blocks == [] and any(label == "✅ যোগ্যতা" for label, _ in shared)
+
+
+def test_stream_blocks_never_take_a_units_exam_date():
+    rules = [rule("মানবিক শাখা", ["1", "2"], 6.5), rule("বিজ্ঞান শাখা", ["1", "2"], 7.5)]
+    blocks, _ = unit_details(unit_cycle(rules), [make_fact()], {}, {"1": ["১ জানুয়ারি ২০২৭"]})
+    assert len(blocks) == 2 and not any("পরীক্ষা" in b for b in blocks)
+
+
+@pytest.mark.parametrize(
+    ("written", "code"),
+    [("Unit: A", "A"), ("unit b", "B"), ("ক গ্রুপ", "ক"), ("Science Group", "Science Group"), ("Unit", "")],
+)
+def test_unit_code_is_the_plain_code(written, code):
+    assert unit_code(written) == code

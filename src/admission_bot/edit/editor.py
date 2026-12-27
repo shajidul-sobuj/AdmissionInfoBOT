@@ -33,6 +33,7 @@ from admission_bot.edit.compose import (
     closing_day,
     post_link_lines,
     render_post,
+    unit_code,
     unit_details,
 )
 from admission_bot.edit.priority import Priority, priority_for
@@ -128,10 +129,13 @@ def _resolve_unit(
     session: Session, cycle: AdmissionCycle, raw_unit: str, *, create: bool
 ) -> tuple[int | None, int | None]:
     """Return (unit_id, unit_key). When create=False and unit is missing, returns (None, None)."""
-    code = strip_nul(raw_unit).strip()[:32]
+    raw = strip_nul(raw_unit).strip()
+    code = (unit_code(raw) or raw)[:32]
     if not code:
         return None, 0
-    unit = session.scalar(select(Unit).where(Unit.cycle_id == cycle.id, Unit.code == code))
+    units = session.scalars(select(Unit).where(Unit.cycle_id == cycle.id).order_by(Unit.id)).all()
+    unit = next((u for u in units if u.code == code), None)
+    unit = unit or next((u for u in units if unit_code(u.code) == code), None)  # stored as "Unit B"
     if unit is None:
         if not create:
             return None, None
