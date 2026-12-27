@@ -203,6 +203,6 @@ export function buildConfig(form: AppConfig): Result<AppConfig> {
 
 /** The table or function is not there until migration 0007 has run. */
 export function appDbError(error: { code?: string; message: string }): string {
-  if (["PGRST202", "PGRST205", "42P01"].includes(error.code ?? "")) return "ডেটাবেজ এখনো তৈরি নয়। আগে মাইগ্রেশন 0007 চালাতে হবে।";
+  if (["PGRST202", "PGRST205", "42P01"].includes(error.code ?? "")) return "ডেটাবেজ এখনো তৈরি নয়। আগে ডেটাবেজ মাইগ্রেশন চালাতে হবে।";
   return `কাজটা হয়নি: ${error.message}`;
 }

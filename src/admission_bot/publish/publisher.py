@@ -2,7 +2,7 @@
 
 import logging
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import case, func, or_, select
@@ -71,7 +71,10 @@ def _is_chat_unavailable(exc: Exception) -> bool:
     return isinstance(exc, RuntimeError) and "not configured" in str(exc).lower()
 
 
-def _is_stale_reminder(session: Session, post: Post, today) -> bool:
+def _is_stale(session: Session, post: Post, today: date, settings: Settings) -> bool:
+    """A reminder for a day that is over, or an extra post ("exam tomorrow") left from an earlier day."""
+    if post.kind == "extra":
+        return _to_utc(post.scheduled_for).astimezone(settings.tz).date() < today
     if post.kind != "reminder" or post.timeline_event_id is None:
         return False
     ev = session.get(TimelineEvent, post.timeline_event_id)
@@ -146,7 +149,7 @@ def publish(
         post = session.get(Post, post_id)
         if post is None:
             continue
-        if _is_stale_reminder(session, post, today):
+        if _is_stale(session, post, today, settings):
             if not dry_run:
                 post.status = "expired"
                 session.commit()

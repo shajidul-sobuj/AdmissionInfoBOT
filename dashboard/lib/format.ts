@@ -154,6 +154,7 @@ export const POST_KIND_LABELS: Record<PostKind, string> = {
   digest: "ডেইলি ডাইজেস্ট",
   manual: "ম্যানুয়াল",
   alert: "অ্যালার্ট",
+  extra: "মোটিভেশন ও টিপস",
 };
 
 export const POST_PRIORITY_LABELS: Record<PostPriority, string> = {

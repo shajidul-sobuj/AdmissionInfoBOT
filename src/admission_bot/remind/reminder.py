@@ -22,6 +22,7 @@ from admission_bot.db.models import (
 )
 from admission_bot.edit.compose import PostLinks, _fit_escaped, channel_footer, render_digest, render_reminder
 from admission_bot.edit.editor import _trusted_url
+from admission_bot.extra.posts import create_extra
 from admission_bot.registry.loader import OTHER_SLUG
 from admission_bot.text import to_bn_digits
 
@@ -285,8 +286,8 @@ def _realert_urgent_pending(session: Session, settings: Settings, now_utc: datet
     return realerts
 
 
-def remind(session: Session, settings: Settings, now: datetime) -> dict[str, Any]:
-    """Create 24h reminders, build the daily digest, expire stale approvals, and re-alert urgent ones."""
+def remind(session: Session, settings: Settings, now: datetime, dry_run: bool = False) -> dict[str, Any]:
+    """Create reminders, the daily digest and extra posts; expire stale approvals, re-alert urgent ones."""
     now_utc = _to_utc(now)
     now_local = now_utc.astimezone(settings.tz)
     today = now_local.date()
@@ -298,11 +299,15 @@ def remind(session: Session, settings: Settings, now: datetime) -> dict[str, Any
     expired = _expire_pending(session, settings, now_utc, today)
     realerts_created = _realert_urgent_pending(session, settings, now_utc)
     session.commit()
+    # A test run sends nothing, so it must not use a text up.
+    extra_created = 0 if dry_run else create_extra(session, settings, now_utc)
+    session.commit()
 
     return {
         "reminders_created": reminders_created,
         "digest_created": digest_created,
         "digest_items": digest_items,
+        "extra_created": extra_created,
         "realerts_created": realerts_created,
         "expired": expired,
     }

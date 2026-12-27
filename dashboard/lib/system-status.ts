@@ -29,6 +29,9 @@ export interface SystemData {
   stuckPosts: number;
   /** In the last 24 hours. */
   failedPosts: number;
+  /** Motivation, tips and practice questions: switched off, and how many approved ones are left. */
+  extraOff: boolean;
+  extraLeft: number;
   publicSite: PublicSiteStatus;
   /** What could not be read; the rest of the data is then incomplete. */
   readErrors: string[];
@@ -42,6 +45,8 @@ export interface Issue {
   href: string;
 }
 
+/** Below this many approved extra posts the admin is told to approve more. */
+const EXTRA_LOW = 5;
 const LEVEL_ORDER = { error: 0, warn: 1, info: 2 };
 /** The same limit after which the bot alerts about a source (SOURCE_FAIL_ALERT_THRESHOLD). */
 const SOURCE_FAIL_LIMIT = 3;
@@ -157,6 +162,10 @@ export function findIssues(d: SystemData, now: Date): Issue[] {
   const few = failing.filter((s) => s.fail_count < SOURCE_FAIL_LIMIT);
   if (few.length > 0) add("sources-few", "info", `${few.length}টি সোর্স শেষবার পড়া যায়নি, আবার চেষ্টা হবে`, few.map((s) => s.name).join(", "), "/sources");
 
+  if (!d.extraOff && d.extraLeft < EXTRA_LOW) {
+    add("extra-left", "info", `মোটিভেশন ও টিপস পোস্ট আছে ${d.extraLeft}টি`, "আরও অনুমোদন করুন, না হলে এগুলো যাওয়া বন্ধ হয়ে যাবে।", "/extra-posts");
+  }
+
   const newest = Math.max(...d.sources.map((s) => (s.last_success_at ? Date.parse(s.last_success_at) : 0)));
   const old = d.sources.filter(
     (s) => s.enabled && s.fail_count === 0 && newest - (s.last_success_at ? Date.parse(s.last_success_at) : 0) > SOURCE_OLD_MS,
@@ -169,6 +178,7 @@ export function findIssues(d: SystemData, now: Date): Issue[] {
 export function offItems(d: SystemData): { label: string; href: string }[] {
   const off: { label: string; href: string }[] = [];
   if (d.paused) off.push({ label: "অটো-পোস্ট (পজ করা)", href: "/settings" });
+  if (d.extraOff) off.push({ label: "মোটিভেশন ও টিপস পোস্ট", href: "/extra-posts" });
   if (d.maintenance) off.push({ label: "পুরো পাবলিক অ্যাপ (রক্ষণাবেক্ষণ মোড)", href: "/public-app" });
   for (const a of AGENTS) if (!d.enabled(a.key)) off.push({ label: `এজেন্ট: ${a.nameBn}`, href: "/agents" });
   if (d.hiddenParts > 0) off.push({ label: `পাবলিক অ্যাপের ${d.hiddenParts}টি অংশ লুকানো`, href: "/public-app" });

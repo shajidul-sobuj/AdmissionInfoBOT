@@ -41,15 +41,16 @@ export async function loadSystem(supabase: SupabaseClient, now: Date): Promise<{
       .rpc("admin_documents_page", { p_status: status, p_offset: 0, p_limit: 1 })
       .then(({ data, error }) => ({ count: (data as { total: number } | null)?.total ?? 0, error }));
 
-  const [overview, publicSite, health, sources, settings, overdue, stuck, failed, ...queue] = await Promise.all([
+  const [overview, publicSite, health, sources, settings, overdue, stuck, failed, extra, ...queue] = await Promise.all([
     loadAgentOverview(supabase, 70), // about ten cycles
     checkPublicSite(now),
     supabase.from("service_health").select("service,status,detail,latency_ms,checked_at"),
     supabase.from("sources").select("id,name,enabled,fail_count,last_error,last_success_at").order("fail_count", { ascending: false }),
-    supabase.from("settings").select("key,value").in("key", ["paused", "public_app"]),
+    supabase.from("settings").select("key,value").in("key", ["paused", "public_app", "extra_posts"]),
     count("posts").eq("status", "scheduled").lt("scheduled_for", before(CRON_DEGRADED_MIN)),
     count("posts").eq("status", "sending").lt("updated_at", before(30)),
     count("posts").eq("status", "failed").gte("updated_at", before(24 * 60)),
+    count("extra_posts").eq("status", "approved").is("used_at", null),
     count("posts").eq("status", "pending_approval"),
     count("changes").eq("status", "pending"),
     count("posts").eq("status", "scheduled"),
@@ -63,7 +64,7 @@ export async function loadSystem(supabase: SupabaseClient, now: Date): Promise<{
 
   const setting = new Map((settings.data ?? []).map((r) => [r.key as string, r.value as unknown]));
   const app = configToForm(setting.get("public_app"));
-  const readErrors = [overview, health, sources, settings, overdue, stuck, failed, ...queue].flatMap((r) =>
+  const readErrors = [overview, health, sources, settings, overdue, stuck, failed, extra, ...queue].flatMap((r) =>
     r.error ? [r.error.message || "ডেটাবেজ থেকে উত্তর আসেনি"] : [],
   );
   const [pendingPosts, pendingChanges, scheduledPosts, unreadDocuments, reviewDocuments, liveNotices] = queue.map((r) => r.count ?? 0);
@@ -80,6 +81,8 @@ export async function loadSystem(supabase: SupabaseClient, now: Date): Promise<{
       overduePosts: overdue.count ?? 0,
       stuckPosts: stuck.count ?? 0,
       failedPosts: failed.count ?? 0,
+      extraOff: setting.get("extra_posts") === false,
+      extraLeft: extra.count ?? 0,
       publicSite,
       readErrors: [...new Set(readErrors)],
     },

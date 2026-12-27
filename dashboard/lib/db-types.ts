@@ -30,6 +30,7 @@ export const POST_KINDS = [
   "digest",
   "manual",
   "alert",
+  "extra",
 ] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 
