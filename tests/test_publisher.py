@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
@@ -8,10 +8,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from telegram import InlineKeyboardMarkup, LinkPreviewOptions
 from telegram.constants import ParseMode
-from telegram.error import BadRequest
+from telegram.error import BadRequest, TimedOut
 
 from admission_bot.config import Settings
-from admission_bot.db.models import AdmissionCycle, Institution, Post, TimelineEvent
+from admission_bot.db.models import (
+    AdmissionCycle,
+    Document,
+    EventDocument,
+    Institution,
+    Post,
+    Source,
+    TimelineEvent,
+)
 from admission_bot.edit.compose import LAST_DAY_PHRASE
 from admission_bot.publish.publisher import publish
 from admission_bot.publish.telegram import FakeTelegram, TelegramClient
@@ -525,3 +533,132 @@ def test_urgent_news_and_date_changes_ignore_the_daily_limit(db: Session):
     tg = FakeTelegram()
     publish(db, tg, settings, NOW)
     assert sorted(tg.channel_messages) == ["admit card", "news", "postponed"]
+
+
+# --- the official PDF goes under the post ---
+
+
+class FakeStorage:
+    def __init__(self, data: bytes | Exception = b"%PDF-1.7 notice"):
+        self.data = data
+
+    def get(self, key: str) -> bytes:
+        if isinstance(self.data, Exception):
+            raise self.data
+        return self.data
+
+
+def pdf_post(db: Session, *, event_type: str = "application_deadline", tier: int = 1, path="1/a.pdf", **kw):
+    inst = Institution(slug="kuet", name_bn="খুলনা প্রকৌশল", name_en="KUET", category="engineering")
+    db.add(inst)
+    db.flush()
+    cycle = AdmissionCycle(institution_id=inst.id, session="2026-27")
+    source = Source(name="KUET", url="https://kuet.ac.bd", kind="html", tier=1)
+    db.add_all([cycle, source])
+    db.flush()
+    doc = Document(
+        source_id=source.id,
+        institution_id=inst.id,
+        url="https://kuet.ac.bd/notice.pdf",
+        title="ভর্তি বিজ্ঞপ্তি: ২০২৬/২৭",
+        content_hash="a" * 64,
+        storage_path=path,
+        tier=tier,
+        status="analyzed",
+    )
+    event = TimelineEvent(
+        cycle_id=cycle.id, event_type=event_type, date=date(2027, 1, 10), verification="official"
+    )
+    db.add_all([doc, event])
+    db.flush()
+    post = add_post(db, **kw)
+    post.document_id, post.timeline_event_id = doc.id, event.id
+    db.commit()
+    return post
+
+
+def test_the_official_pdf_is_sent_as_a_reply_to_its_post(db: Session, settings: Settings):
+    post = pdf_post(db)
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, storage=FakeStorage())
+    db.refresh(post)
+    assert post.status == "posted" and stats["files_sent"] == 1
+    [(data, filename, caption, reply_to)] = tg.channel_files
+    assert data == b"%PDF-1.7 notice" and reply_to == post.telegram_message_id
+    assert filename == "ভর্তি বিজ্ঞপ্তি ২০২৬-২৭.pdf"
+    assert "মূল বিজ্ঞপ্তি" in caption
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        {"event_type": "result"},  # lists of people stay on the university's own site
+        {"event_type": "merit_list"},
+        {"event_type": "waiting_list"},
+        {"tier": 2},  # a newspaper's file is not the official notice
+        {"path": None},
+        {"kind": "reminder"},
+    ],
+)
+def test_no_file_is_sent_for(db: Session, settings: Settings, case):
+    post = pdf_post(db, **case)
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW, storage=FakeStorage())
+    db.refresh(post)
+    assert post.status == "posted" and tg.channel_files == []
+
+
+def test_a_document_that_also_announced_a_result_is_not_attached(db: Session, settings: Settings):
+    post = pdf_post(db)
+    first = db.get(TimelineEvent, post.timeline_event_id)
+    result = TimelineEvent(
+        cycle_id=first.cycle_id, event_type="result", date=date(2027, 1, 20), verification="official"
+    )
+    db.add(result)
+    db.flush()
+    db.add(EventDocument(timeline_event_id=result.id, document_id=post.document_id))
+    db.commit()
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW, storage=FakeStorage())
+    assert tg.channel_files == []
+
+
+@pytest.mark.parametrize("data", [OSError("storage is down"), b"<html>not a pdf</html>"])
+def test_a_file_problem_never_touches_the_post(db: Session, settings: Settings, data):
+    post = pdf_post(db)
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW, storage=FakeStorage(data))
+    db.refresh(post)
+    assert post.status == "posted" and post.error is None
+    assert stats["channel_sent"] == 1 and stats["files_failed"] == 1 and tg.channel_files == []
+
+
+def test_a_failed_upload_is_not_tried_again(db: Session, settings: Settings):
+    post = pdf_post(db)
+
+    class NoUploads(FakeTelegram):
+        def send_channel_file(self, *args) -> int:
+            raise TimedOut("slow")
+
+    assert publish(db, NoUploads(), settings, NOW, storage=FakeStorage())["files_failed"] == 1
+    db.refresh(post)
+    assert post.status == "posted"
+    again = FakeTelegram()
+    publish(db, again, settings, NOW + timedelta(minutes=30), storage=FakeStorage())
+    assert again.channel_messages == [] and again.channel_files == []
+
+
+def test_client_sends_a_quiet_document_under_the_post():
+    sent = {}
+
+    class StubBot:
+        async def send_document(self, **kw):
+            sent.update(kw)
+            return SimpleNamespace(message_id=21)
+
+    client = TelegramClient(Settings(_env_file=None, telegram_channel_id="@test_channel"), bot=StubBot())
+    assert client.send_channel_file(b"%PDF", "notice.pdf", "caption", 7) == 21
+    assert (sent["chat_id"], sent["document"], sent["filename"]) == ("@test_channel", b"%PDF", "notice.pdf")
+    assert sent["disable_notification"] is True
+    assert sent["reply_parameters"].message_id == 7
+    assert sent["reply_parameters"].allow_sending_without_reply is True

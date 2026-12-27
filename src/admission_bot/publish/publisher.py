@@ -10,10 +10,11 @@ from sqlalchemy.orm import Session
 from telegram.error import BadRequest, Forbidden, TimedOut
 
 from admission_bot.config import QUIET_FROM, QUIET_UNTIL, Settings
-from admission_bot.db.models import ExtraPost, Post, TimelineEvent
+from admission_bot.db.models import Document, EventDocument, ExtraPost, Post, TimelineEvent
 from admission_bot.edit.compose import LAST_DAY_PHRASE, MAX_TELEGRAM_LEN, _fit_escaped
 from admission_bot.edit.editor import _is_paused
 from admission_bot.publish.telegram import ButtonRow, Telegram
+from admission_bot.storage import Storage
 from admission_bot.text import strip_nul
 
 log = logging.getLogger(__name__)
@@ -123,6 +124,47 @@ def _is_result(session: Session, post: Post) -> bool:
     return ev is not None and ev.event_type in RESULT_TYPES
 
 
+def _official_file(session: Session, post: Post) -> Document | None:
+    """The official notice's PDF, when it may go under the post.
+
+    Results and merit lists name people, so those stay on the university's own site.
+    """
+    doc = session.get(Document, post.document_id) if post.document_id else None
+    if post.kind not in ("new_notice", "date_change") or doc is None or doc.tier != 1 or not doc.storage_path:
+        return None
+    types = set(
+        session.scalars(
+            select(TimelineEvent.event_type)
+            .join(EventDocument, EventDocument.timeline_event_id == TimelineEvent.id)
+            .where(EventDocument.document_id == doc.id)
+        )
+    )
+    event = _event(session, post)
+    if event is None or types.union({event.event_type}) & set(RESULT_TYPES):
+        return None
+    return doc
+
+
+def _send_file(
+    session: Session, tg: Telegram, storage: Storage, settings: Settings, post: Post
+) -> str | None:
+    """Send the notice's PDF under its post, once. The post is already out, so a failure is only logged."""
+    doc = _official_file(session, post)
+    if doc is None:
+        return None
+    try:
+        data = storage.get(doc.storage_path)
+        if not data.startswith(b"%PDF"):
+            raise ValueError("the stored file is not a PDF")
+        title = re.sub(r"\s+", " ", re.sub(r'[\\:*?"<>|]', "", doc.title.replace("/", "-"))).strip(" .›")
+        name = title[:60].strip() or "notice"
+        tg.send_channel_file(data, f"{name}.pdf", "📎 মূল বিজ্ঞপ্তি (PDF)", post.telegram_message_id)
+    except Exception as e:  # noqa: BLE001 - never sent again: it may have been delivered
+        log.warning("file for post %s not sent: %s", post.id, _safe_error(e, settings))
+        return "files_failed"
+    return "files_sent"
+
+
 def _is_last_day(session: Session, post: Post, today: date) -> bool:
     if LAST_DAY_PHRASE in post.text:
         return True
@@ -159,6 +201,7 @@ def publish(
     settings: Settings,
     now: datetime,
     dry_run: bool = False,
+    storage: Storage | None = None,
 ) -> dict[str, Any]:
     """Send due channel posts (capped by posts_per_hour), admin alerts, and new pending approvals."""
     stats: dict[str, Any] = {
@@ -298,6 +341,8 @@ def publish(
         post.error = None
         session.commit()
         stats["channel_sent"] += 1
+        if storage is not None and (outcome := _send_file(session, tg, storage, settings, post)):
+            stats[outcome] = stats.get(outcome, 0) + 1
 
     # 2. Due admin alerts (kind="alert").
     alert_ids = session.scalars(
