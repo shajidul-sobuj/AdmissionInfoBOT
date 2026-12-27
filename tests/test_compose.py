@@ -3,15 +3,16 @@ from datetime import date
 import pytest
 
 from admission_bot.analyze.schema import ExtractedFact
-from admission_bot.db.models import Institution, TimelineEvent
+from admission_bot.db.models import AdmissionCycle, Institution
 from admission_bot.edit.compose import (
     PostLinks,
     bn_time,
+    cycle_details,
     genitive,
     nickname,
+    post_buttons,
     render_digest,
     render_post,
-    render_reminder,
 )
 
 TODAY = date(2026, 12, 25)
@@ -49,9 +50,6 @@ def post(facts, **kw) -> str:
         unit="",
         title_bn="ভর্তি বিজ্ঞপ্তি",
         facts=facts,
-        link=None,
-        tier_label="official",
-        priority="normal",
         today=TODAY,
         session="2026-27",
         footer=FOOTER,
@@ -59,6 +57,13 @@ def post(facts, **kw) -> str:
     args.update(kw)
     kind = args.pop("kind", "new_notice")
     return render_post(kind, **args)
+
+
+SITE = "https://site.test"
+
+
+def buttons(facts, inst=None, **links) -> list[list[str]] | None:
+    return post_buttons(facts, PostLinks(**links), inst or make_inst(), SITE, TODAY)
 
 
 # --- helpers -------------------------------------------------------------------------------------
@@ -90,9 +95,9 @@ def test_nickname_only_when_one_short_bangla_alias():
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ("11:00 am", "সকাল ১১:০০টা"),
+        ("11:00 am", "সকাল ১১টা"),
         ("2:30 PM", "দুপুর ২:৩০টা"),
-        ("5:00 pm", "বিকাল ৫:০০টা"),
+        ("5:00 pm", "বিকাল ৫টা"),
         ("সকাল ১০টা", "সকাল ১০টা"),
         ("10:00-11:20", "১০:০০-১১:২০"),
     ],
@@ -110,14 +115,10 @@ def test_application_post_headline_window_link_and_footer():
             make_fact(event_type="application_start", date=date(2026, 12, 23), display_bn="আবেদন শুরু"),
             make_fact(event_type="application_deadline", date=date(2027, 1, 15)),
         ],
-        links=PostLinks(apply="https://admission.du.ac.bd/apply", notice="https://du.ac.bd/n.pdf"),
     )
     assert out.startswith("📌 <b>ঢাকা বিশ্ববিদ্যালয়ের (ঢাবি) ২০২৬-২৭ শিক্ষাবর্ষের ভর্তি আবেদন শুরু হয়েছে।</b>")
     assert "<blockquote>⏰ আবেদনের সময়সীমা: ২৩ ডিসেম্বর ২০২৬ থেকে ১৫ জানুয়ারি ২০২৭ পর্যন্ত।</blockquote>" in out
-    assert (
-        '🖇 আবেদন লিংক: <a href="https://admission.du.ac.bd/apply">https://admission.du.ac.bd/apply</a>' in out
-    )
-    assert '• বিস্তারিত: <a href="https://du.ac.bd/n.pdf">ভর্তি বিজ্ঞপ্তি</a>' in out
+    assert "http" not in out.removesuffix(FOOTER)  # links are buttons, not text
     assert out.endswith(FOOTER)
     assert "#" not in out.replace("&#", "") and "সূত্র" not in out and "জরুরি" not in out
 
@@ -130,13 +131,11 @@ def test_application_starting_later_says_when():
 def test_admit_card_post_is_short():
     out = post(
         [make_fact(event_type="admit_card", date=date(2026, 12, 25), display_bn="প্রবেশপত্র ডাউনলোড")],
-        links=PostLinks(admit="https://juadmission.org"),
         institution=make_inst(name_bn="জাহাঙ্গীরনগর বিশ্ববিদ্যালয়", aliases=["জাবি", "JU"]),
         summary_bn=None,
     )
     assert out == (
         "📌 <b>জাহাঙ্গীরনগর বিশ্ববিদ্যালয়ের (জাবি) ২০২৬-২৭ শিক্ষাবর্ষের প্রবেশপত্র ডাউনলোড শুরু হয়েছে।</b>"
-        '\n\n🪪 প্রবেশপত্র ডাউনলোড: <a href="https://juadmission.org">https://juadmission.org</a>'
         f"\n\n{FOOTER}"
     )
 
@@ -150,10 +149,8 @@ def test_result_post():
     out = post(
         [make_fact(event_type="result", date=date(2026, 12, 24), display_bn="ফলাফল প্রকাশ", unit="IBA")],
         unit="IBA",
-        links=PostLinks(result="https://admission.eis.du.ac.bd/"),
     )
     assert "ঢাকা বিশ্ববিদ্যালয়ের (ঢাবি) ২০২৬-২৭ শিক্ষাবর্ষের IBA ইউনিটের ভর্তি পরীক্ষার ফলাফল প্রকাশিত!" in out
-    assert "🔗 ফলাফল দেখুন: " in out
 
 
 def test_exam_schedule_lists_each_unit():
@@ -170,7 +167,7 @@ def test_exam_schedule_lists_each_unit():
         ]
     )  # fmt: skip
     assert "ভর্তি পরীক্ষার সময়সূচি প্রকাশিত!" in out
-    assert "• A ইউনিট: ২ জানুয়ারি ২০২৭, সকাল ১১:০০টা" in out
+    assert "• A ইউনিট: ২ জানুয়ারি ২০২৭, সকাল ১১টা" in out
     assert "• B ইউনিট: ৭ জানুয়ারি ২০২৭" in out
 
 
@@ -186,7 +183,7 @@ def test_single_exam_with_time():
     assert "<blockquote>📝 ভর্তি পরীক্ষা: ২০ মার্চ ২০২৭, সকাল ১০:০০টা</blockquote>" in out
 
 
-def test_circular_with_rules_and_expandable_summary():
+def test_circular_with_rules_leaves_the_summary_out():
     out = post(
         [
             make_fact(
@@ -206,12 +203,13 @@ def test_circular_with_rules_and_expandable_summary():
     assert "📝 ভর্তি পরীক্ষা: ২০ মার্চ ২০২৭" in out
     assert "🔎 <u>ভর্তি পরীক্ষার নিয়ম ও মানবণ্টন</u>:\n২০০ নম্বর, ১০০টি MCQ" in out
     assert "💳 আবেদন ফি: ৮০০ টাকা" in out
-    assert "<blockquote expandable>📄 বিস্তারিত\nবিস্তারিত সারাংশ।</blockquote>" in out
+    assert "সারাংশ" not in out  # the facts are already there
 
 
 def test_unclassified_notice_uses_ai_title():
     out = post([], title_bn="ভর্তি বাতিল সংক্রান্ত বিজ্ঞপ্তি", summary_bn="সারাংশ")
     assert out.startswith("📌 <b>ঢাকা বিশ্ববিদ্যালয় (ঢাবি): ভর্তি বাতিল সংক্রান্ত বিজ্ঞপ্তি</b>")
+    assert "\n\nসারাংশ\n\n" in out  # nothing else to say, so the summary stays
 
 
 def test_date_change_shows_before_and_after():
@@ -230,46 +228,60 @@ def test_deadline_today_is_flagged():
     assert "আজই আবেদনের শেষ দিন!" in out
 
 
-def test_same_url_for_apply_and_admit_is_shown_once():
+def test_first_button_is_what_the_reader_does_next():
+    links = {"apply": "https://a.test/", "admit": "https://b.test/", "result": "https://c.test/"}
+    page = ["বিস্তারিত দেখো", "https://site.test/u/du"]
+    for event_type, first in (
+        ("application_start", ["আবেদন করো", "https://a.test/"]),
+        ("admit_card", ["প্রবেশপত্র নামাও", "https://b.test/"]),
+        ("result", ["ফলাফল দেখো", "https://c.test/"]),
+    ):
+        assert buttons([make_fact(event_type=event_type)], **links) == [first, page]
+    assert buttons([make_fact(event_type="exam")], **links) == [page]
+
+
+def test_no_apply_button_after_the_last_day():
+    past = make_fact(event_type="application_deadline", date=date(2026, 12, 24))
+    assert buttons([past], apply="https://a.test/") == [["বিস্তারিত দেখো", "https://site.test/u/du"]]
+
+
+def test_each_link_is_one_button_and_bad_links_are_none():
     url = "https://admission.du.ac.bd/"
-    out = post(
-        [make_fact(event_type="admit_card", date=date(2026, 12, 20), display_bn="প্রবেশপত্র")],
-        links=PostLinks(apply=url, admit=url, notice=url),
-    )
-    assert out.count(f'href="{url}"') == 1
-    assert "🪪 প্রবেশপত্র ডাউনলোড" in out
+    out = buttons([make_fact()], apply=url, notice=url)
+    assert [u for _, u in out] == [url, "https://site.test/u/du"]
+    other = make_inst(slug="other")
+    assert buttons([make_fact()], other, apply="javascript:alert(1)", notice="ftp://x") is None
+    # The collector's own "#hash" for one block of a watched page is not part of the address.
+    assert buttons([], other, notice="https://a.test/p#0123456789ab") == [["মূল বিজ্ঞপ্তি", "https://a.test/p"]]
+
+
+def test_checked_facts_are_added_only_where_they_help():
+    cycle = AdmissionCycle(application_fee_bn="৮০০ টাকা", exam_pattern_bn="MCQ ১০০", eligibility_bn=" ")
+    labels = [label for label, _ in cycle_details(cycle, [make_fact()])]
+    assert labels == ["💳 ফি", "📝 পরীক্ষা"]
+    assert cycle_details(cycle, [make_fact(event_type="exam")]) == [("📝 পরীক্ষা", "MCQ ১০০")]
+    assert cycle_details(cycle, [make_fact(event_type="result")]) == []
+    assert cycle_details(None, [make_fact()]) == []
 
 
 def test_escapes_model_text():
     out = post(
-        [make_fact(display_bn="<b>আবেদন</b> & শেষ", time_text="<img src=x>")],
+        [],
         institution=make_inst(name_bn="ঢাকা <script>alert(1)</script>", aliases=[]),
         unit="<script>u</script>",
         title_bn="<script>evil()</script>",
         summary_bn="সারাংশ <script>bad</script> & তথ্য",
-        links=PostLinks(notice="https://www.du.ac.bd/notice?a=1&b=2"),
     )
     assert "<script>" not in out and "<img" not in out
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in out
     assert "&lt;script&gt;bad&lt;/script&gt; &amp; তথ্য" in out
-    assert 'href="https://www.du.ac.bd/notice?a=1&amp;b=2"' in out
+    out = post([make_fact(display_bn="<b>আবেদন</b> & শেষ", time_text="<img src=x>")])
+    assert "<b>আবেদন" not in out and "<img" not in out
 
 
 def test_unsafe_detail_text_is_dropped():
     out = post([], details=[("💳 আবেদন ফি", "বিকাশ ০১৭১২৩৪৫৬৭৮ নম্বরে")])
     assert "০১৭১২" not in out and "আবেদন ফি" not in out
-
-
-def test_non_http_links_are_ignored():
-    out = post([make_fact()], links=PostLinks(apply="javascript:alert(1)"), link="ftp://x")
-    assert "javascript" not in out and "ftp" not in out
-
-
-def test_max_length_truncates_summary_only():
-    out = post([make_fact()], summary_bn="ক" * 9000, links=PostLinks(apply="https://du.ac.bd/a"))
-    assert len(out) <= 4096
-    assert "আবেদনের শেষ তারিখ" in out and "https://du.ac.bd/a" in out and out.endswith(FOOTER)
-    assert out.count("<blockquote expandable>") == out.count("</blockquote>") - out.count("<blockquote>")
 
 
 def test_without_session_or_footer():
@@ -278,47 +290,7 @@ def test_without_session_or_footer():
     assert out == "📌 <b>ঢাকা বিশ্ববিদ্যালয়ের (ঢাবি) ভর্তি পরীক্ষার ফলাফল প্রকাশিত!</b>"
 
 
-# --- reminders and digest ------------------------------------------------------------------------
-
-
-def make_event(**kw) -> TimelineEvent:
-    base = dict(
-        cycle_id=1,
-        event_type="exam",
-        date=date(2026, 12, 26),
-        display_bn="ভর্তি পরীক্ষা",
-        verification="admin_approved",
-    )
-    base.update(kw)
-    return TimelineEvent(**base)  # fmt: skip
-
-
-def test_reminder_deadline_today_links_to_apply_page():
-    inst = make_inst(
-        name_bn="শাহজালাল বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়", aliases=["শাবিপ্রবি"], official_url="https://www.sust.edu"
-    )
-    ev = make_event(event_type="application_deadline", date=TODAY, display_bn="আবেদনের শেষ তারিখ")
-    out = render_reminder(
-        ev, inst, today=TODAY, links=PostLinks(apply="https://admission.sust.edu.bd"), footer=FOOTER
-    )
-    assert out.startswith("⚠️ <b>আজই শাহজালাল বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়ের (শাবিপ্রবি) আবেদনের শেষ দিন!</b>")
-    assert '🖇 আবেদন লিংক: <a href="https://admission.sust.edu.bd">' in out
-    assert out.endswith(FOOTER)
-
-
-def test_reminder_exam_tomorrow_with_time():
-    ev = make_event(time_text="11:00 am")
-    out = render_reminder(ev, make_inst(), today=TODAY, links=PostLinks(), footer="")
-    assert out.startswith("⏰ <b>মনে করিয়ে দিচ্ছি: আগামীকাল ঢাকা বিশ্ববিদ্যালয়ের (ঢাবি) ভর্তি পরীক্ষা।</b>")
-    assert "<blockquote>📝 ভর্তি পরীক্ষা: ২৬ ডিসেম্বর ২০২৬, সকাল ১১:০০টা</blockquote>" in out
-    assert '🌐 অফিসিয়াল ওয়েবসাইট: <a href="https://www.du.ac.bd">' in out
-
-
-def test_reminder_sanitizes_unsafe_display_and_time():
-    ev = make_event(time_text="কল করুন ০১৭১২-৩৪৫৬৭৮", display_bn="ভর্তি পরীক্ষা evil.com এ দেখুন <script>")
-    out = render_reminder(ev, make_inst(), today=TODAY, footer="")
-    assert "evil.com" not in out and "০১৭১২" not in out and "<script>" not in out
-    assert "ভর্তি পরীক্ষা" in out and "২৬ ডিসেম্বর ২০২৬" in out
+# --- evening digest -------------------------------------------------------------------------------
 
 
 def test_digest_lists_items_and_caps_length():
@@ -370,10 +342,10 @@ def test_past_date_missing_from_headline_goes_in_the_box():
     assert "<blockquote>🪑 আসনবিন্যাস প্রকাশ: ২০ ডিসেম্বর ২০২৬</blockquote>" in out
 
 
-def test_oversized_unit_and_link_stay_within_limit():
-    out = post([make_fact()], unit="&" * 2000, links=PostLinks(apply="https://du.ac.bd/" + "a" * 5000))
-    assert len(out) <= 4096
-    assert "a" * 600 not in out
+def test_oversized_text_stays_within_limit():
+    out = post([make_fact()], unit="&" * 2000, details=[("💳 ফি", "&" * 5000)] * 30)
+    assert len(out) <= 4096 and out.endswith(FOOTER)
+    assert len(post([], summary_bn="ক" * 9000)) < 1000
 
 
 def test_unresolved_institution_uses_title_only():
@@ -390,17 +362,8 @@ def test_private_university_has_no_nickname():
     assert nickname(make_inst(category="private", aliases=["ড্যাফোডিল"])) is None
 
 
-def test_reminder_names_the_unit():
-    ev = make_event()
-    out = render_reminder(ev, make_inst(), today=TODAY, unit="A", footer="")
-    assert "আগামীকাল ঢাকা বিশ্ববিদ্যালয়ের (ঢাবি) A ইউনিটের ভর্তি পরীক্ষা।" in out
-
-
-def test_unsafe_unit_text_is_dropped_from_reminder_and_post():
+def test_unsafe_unit_text_is_dropped():
     for bad in ("join t.me/spam", "@spamchannel", "01712345678", "evil.com"):
-        rem = render_reminder(make_event(), make_inst(), today=TODAY, unit=bad, footer="")
-        assert "spam" not in rem and "01712345678" not in rem and "evil.com" not in rem
-        assert "আগামীকাল ঢাকা বিশ্ববিদ্যালয়ের (ঢাবি) ভর্তি পরীক্ষা।" in rem
         out = post([make_fact()], unit=bad)
         assert "spam" not in out and "01712345678" not in out and "evil.com" not in out
 
@@ -475,14 +438,7 @@ def test_application_deadline_time_is_kept():
             make_fact(event_type="application_deadline", date=date(2027, 1, 9), time_text="5:00 pm"),
         ]
     )
-    assert "১ জানুয়ারি ২০২৭ থেকে ৯ জানুয়ারি ২০২৭ (বিকাল ৫:০০টা) পর্যন্ত।" in out
-
-
-def test_enrolment_reminder_does_not_offer_the_application_link():
-    ev = make_event(event_type="registration", display_bn="ভর্তি গ্রহণ")
-    links = PostLinks(apply="https://admission.du.ac.bd/apply")
-    out = render_reminder(ev, make_inst(), today=TODAY, links=links, footer="")
-    assert "আবেদন লিংক" not in out and "অফিসিয়াল ওয়েবসাইট" in out
+    assert "১ জানুয়ারি ২০২৭ থেকে ৯ জানুয়ারি ২০২৭ (বিকাল ৫টা) পর্যন্ত।" in out
 
 
 def test_headline_never_hides_the_programme_named_in_the_title():

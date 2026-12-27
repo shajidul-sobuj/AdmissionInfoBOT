@@ -146,7 +146,7 @@ def test_partial_channel_unavailable_marks_partial_and_alerts_once(tmp_path):
         s.commit()
 
     class ForbiddenTelegram(FakeTelegram):
-        def send_channel(self, text: str) -> int:
+        def send_channel(self, text: str, links=None) -> int:
             raise Forbidden("bot kicked")
 
     def run_pub():

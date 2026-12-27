@@ -288,6 +288,7 @@ class Post(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(IdType, primary_key=True, autoincrement=True)
     kind: Mapped[str] = mapped_column(String(16))
     text: Mapped[str] = mapped_column(Text)
+    buttons: Mapped[list[list[str]] | None] = mapped_column(JsonType)  # [label, url] pairs
     status: Mapped[str] = mapped_column(String(20))
     priority_level: Mapped[str] = mapped_column(String(8), default="normal")
     reason: Mapped[str | None] = mapped_column(Text)

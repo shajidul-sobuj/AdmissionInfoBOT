@@ -11,7 +11,7 @@ from telegram.constants import ParseMode
 from telegram.error import BadRequest
 
 from admission_bot.config import Settings
-from admission_bot.db.models import Post
+from admission_bot.db.models import AdmissionCycle, Institution, Post, TimelineEvent
 from admission_bot.publish.publisher import publish
 from admission_bot.publish.telegram import FakeTelegram, TelegramClient
 
@@ -20,7 +20,7 @@ NOW = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(_env_file=None, posts_per_hour=8)
+    return Settings(_env_file=None, posts_per_hour=8, posts_per_day=100)
 
 
 def add_post(
@@ -195,10 +195,10 @@ def test_send_error_marks_failed(db: Session, settings: Settings):
     p2 = add_post(db, text="ok-post", scheduled_for=NOW - timedelta(minutes=1))
 
     class FlakyTelegram(FakeTelegram):
-        def send_channel(self, text: str) -> int:
+        def send_channel(self, text: str, links=None) -> int:
             if text == "boom-post":
                 raise BadRequest("Telegram 400 Bad Request")
-            return super().send_channel(text)
+            return super().send_channel(text, links)
 
     tg = FlakyTelegram()
     stats = publish(db, tg, settings, NOW, dry_run=False)
@@ -305,7 +305,7 @@ def test_send_error_redacts_bot_token(db: Session):
     p = add_post(db, text="x", scheduled_for=NOW)
 
     class LeakyTelegram(FakeTelegram):
-        def send_channel(self, text: str) -> int:
+        def send_channel(self, text: str, links=None) -> int:
             raise RuntimeError("POST https://api.telegram.org/bot987654:SECRET_TOKEN_ABC/sendMessage failed")
 
     publish(db, LeakyTelegram(), cfg, NOW, dry_run=False)
@@ -322,7 +322,7 @@ def test_transient_send_error_keeps_post_scheduled_and_stops(db: Session, settin
     p2 = add_post(db, text="next", scheduled_for=NOW - timedelta(minutes=1))
 
     class DownTelegram(FakeTelegram):
-        def send_channel(self, text: str) -> int:
+        def send_channel(self, text: str, links=None) -> int:
             raise NetworkError("connection reset")
 
     stats = publish(db, DownTelegram(), settings, NOW, dry_run=False)
@@ -347,49 +347,74 @@ def test_paused_holds_channel_posts_but_sends_alerts(db: Session, settings: Sett
     assert a.status == "posted"
 
 
-def test_stale_reminder_expires_without_sending(db: Session, settings: Settings):
-    from datetime import date
+def test_calendar_post_from_yesterday_expires_without_sending(db: Session, settings: Settings):
+    stale = add_post(db, kind="reminder", text="stale", scheduled_for=NOW - timedelta(days=1))
+    add_post(db, kind="reminder", text="fresh")
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    db.refresh(stale)
+    assert stale.status == "expired" and tg.channel_messages == ["fresh"]
 
-    from admission_bot.db.models import AdmissionCycle, Institution, TimelineEvent
 
-    inst = Institution(slug="du", name_bn="ঢাবি", name_en="DU", category="public")
+def event_post(db: Session, event_type: str, day, **kw) -> Post:
+    inst = Institution(slug=f"i-{event_type}", name_bn="ঢাবি", name_en="DU", category="public")
     db.add(inst)
     db.flush()
     cycle = AdmissionCycle(institution_id=inst.id, session="2026-27", active=True)
     db.add(cycle)
     db.flush()
-    ev_past = TimelineEvent(
-        cycle_id=cycle.id, event_type="exam", date=date(2026, 12, 21), verification="official"
-    )
-    ev_today = TimelineEvent(
-        cycle_id=cycle.id, event_type="result", date=date(2026, 12, 22), verification="official"
-    )
-    db.add_all([ev_past, ev_today])
+    ev = TimelineEvent(cycle_id=cycle.id, event_type=event_type, date=day, verification="official")
+    db.add(ev)
     db.flush()
-
-    p_stale = Post(
-        kind="reminder",
-        text="stale-rem",
-        status="scheduled",
-        scheduled_for=NOW,
-        timeline_event_id=ev_past.id,
-    )
-    p_fresh = Post(
-        kind="reminder",
-        text="fresh-rem",
-        status="scheduled",
-        scheduled_for=NOW,
-        timeline_event_id=ev_today.id,
-    )
-    db.add_all([p_stale, p_fresh])
+    post = add_post(db, text=event_type, **kw)
+    post.timeline_event_id = ev.id
     db.commit()
+    return post
 
+
+def test_at_night_only_results_and_last_day_news_go_out(db: Session, settings: Settings):
+    night = datetime(2026, 12, 22, 19, 0, tzinfo=UTC)  # 01:00 on the 23rd in Dhaka
+    event_post(db, "result", night.date())
+    event_post(db, "application_deadline", night.date() + timedelta(days=1))
+    event_post(db, "exam", night.date() + timedelta(days=5))
+    add_post(db, text="plain")
     tg = FakeTelegram()
-    stats = publish(db, tg, settings, NOW, dry_run=False)
-    db.refresh(p_stale), db.refresh(p_fresh)
-    assert p_stale.status == "expired" and p_fresh.status == "posted"
-    assert tg.channel_messages == ["fresh-rem"]
-    assert stats["channel_sent"] == 1
+    stats = publish(db, tg, settings, night)
+    assert sorted(tg.channel_messages) == ["application_deadline", "result"]
+    assert stats["waiting_for_morning"] == 2
+    publish(db, tg, settings, night + timedelta(hours=6))  # 07:00
+    assert sorted(tg.channel_messages[2:]) == ["exam", "plain"]
+
+
+def test_daily_limit_holds_news_but_not_results_or_the_calendar(db: Session):
+    settings = Settings(_env_file=None, posts_per_day=2)
+    add_post(db, text="yesterday", status="posted", posted_at=NOW - timedelta(days=1), telegram_message_id=1)
+    add_post(db, text="earlier", status="posted", posted_at=NOW - timedelta(hours=2), telegram_message_id=2)
+    add_post(db, text="first")
+    second = add_post(db, text="second")
+    add_post(db, kind="reminder", text="calendar")
+    event_post(db, "result", NOW.date())
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    assert sorted(tg.channel_messages) == ["calendar", "first", "result"]
+    db.refresh(second)
+    assert second.status == "scheduled"
+    publish(db, tg, settings, NOW + timedelta(hours=21))  # 07:00 next morning
+    assert tg.channel_messages[-1] == "second"
+
+
+def test_links_are_sent_as_buttons_to_the_channel_and_the_admin(db: Session, settings: Settings):
+    links = [["আবেদন করো", "https://a.test/"], ["বিস্তারিত দেখো", "https://b.test/"]]
+    add_post(db).buttons = links
+    db.commit()
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    assert tg.channel_links == [[tuple(pair) for pair in links]]
+
+    markup = TelegramClient._markup(None, [("Approve", "approve:1")], [("a", "https://a.test/")] * 3)
+    rows = markup.inline_keyboard
+    assert [len(row) for row in rows] == [2, 1, 1]
+    assert rows[0][0].url == "https://a.test/" and rows[2][0].callback_data == "approve:1"
 
 
 @pytest.mark.parametrize(
@@ -407,7 +432,7 @@ def test_chat_level_errors_mark_channel_unavailable(db: Session, settings: Setti
     p2 = add_post(db, text="second", scheduled_for=NOW - timedelta(minutes=1))
 
     class BrokenChatTelegram(FakeTelegram):
-        def send_channel(self, text: str) -> int:
+        def send_channel(self, text: str, links=None) -> int:
             if exc == "forbidden":
                 raise Forbidden("Forbidden: bot was kicked from the channel chat")
             if exc == "chat_not_found":
@@ -427,10 +452,10 @@ def test_at_most_once_sending_state_and_interrupted_recovery(db: Session, settin
     seen_status_during_send: list[str] = []
 
     class ObservingTelegram(FakeTelegram):
-        def send_channel(self, text: str) -> int:
+        def send_channel(self, text: str, links=None) -> int:
             with Session(db.get_bind()) as s2:
                 seen_status_during_send.append(s2.get(Post, p_ok.id).status)
-            return super().send_channel(text)
+            return super().send_channel(text, links)
 
     stats = publish(db, ObservingTelegram(), settings, NOW, dry_run=False)
     db.refresh(p_stuck), db.refresh(p_ok)
@@ -446,7 +471,7 @@ def test_timed_out_send_is_not_resent(db: Session, settings: Settings):
     p = add_post(db, text="t", scheduled_for=NOW - timedelta(minutes=1))
 
     class SlowTelegram(FakeTelegram):
-        def send_channel(self, text: str) -> int:
+        def send_channel(self, text: str, links=None) -> int:
             raise TimedOut()
 
     publish(db, SlowTelegram(), settings, NOW, dry_run=False)

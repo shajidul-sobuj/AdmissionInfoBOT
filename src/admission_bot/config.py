@@ -4,6 +4,8 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+QUIET_FROM, QUIET_UNTIL = 23, 7  # local hours in which only news that cannot wait goes out
+
 
 class Settings(BaseSettings):
     """All configuration comes from environment variables (or a local .env file).
@@ -21,6 +23,8 @@ class Settings(BaseSettings):
     # Post footer: "🎓 <channel_name>" linking to the channel (t.me/<id> when the id is an @username).
     channel_name: str = "Admission Info Lagbe"
     channel_url: str | None = None
+    # The students' website: the "details" button of a post opens the university's page there.
+    public_site_url: str | None = "https://admission-info-bot.vercel.app"
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-flash-latest"
@@ -36,6 +40,7 @@ class Settings(BaseSettings):
     run_secret: SecretStr | None = None
 
     posts_per_hour: int = Field(default=8, ge=1)
+    posts_per_day: int = Field(default=8, ge=1)  # results and the daily calendar posts always go
     approval_realert_hours: int = Field(default=2, ge=1)
     approval_expire_days: int = Field(default=7, ge=1)
 

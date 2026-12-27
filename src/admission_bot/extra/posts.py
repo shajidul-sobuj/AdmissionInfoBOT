@@ -11,7 +11,7 @@ import yaml
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from admission_bot.config import Settings
+from admission_bot.config import QUIET_FROM, Settings
 from admission_bot.db.models import EXTRA_KINDS, AppSetting, ExtraPost, Post, TimelineEvent
 from admission_bot.edit.compose import channel_footer
 from admission_bot.edit.editor import _is_paused
@@ -74,7 +74,7 @@ def create_extra(session: Session, settings: Settings, now_utc: datetime) -> int
     now = now_utc.astimezone(settings.tz)
     today = now.date()
     season = _exam_or_deadline(session, today, today + SEASON_WINDOW, ("exam", "application_deadline"))
-    if now.hour < (SEASON_HOUR if season else OFF_SEASON_HOUR):
+    if not (SEASON_HOUR if season else OFF_SEASON_HOUR) <= now.hour < QUIET_FROM:  # never sent at night
         return 0
 
     last = session.scalar(select(func.max(Post.scheduled_for)).where(Post.kind == "extra"))

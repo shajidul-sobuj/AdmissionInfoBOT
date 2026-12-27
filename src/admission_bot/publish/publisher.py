@@ -9,7 +9,7 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 from telegram.error import BadRequest, Forbidden, TimedOut
 
-from admission_bot.config import Settings
+from admission_bot.config import QUIET_FROM, QUIET_UNTIL, Settings
 from admission_bot.db.models import Post, TimelineEvent
 from admission_bot.edit.compose import MAX_TELEGRAM_LEN, _fit_escaped
 from admission_bot.edit.editor import _is_paused
@@ -71,17 +71,32 @@ def _is_chat_unavailable(exc: Exception) -> bool:
     return isinstance(exc, RuntimeError) and "not configured" in str(exc).lower()
 
 
-def _is_stale(session: Session, post: Post, today: date, settings: Settings) -> bool:
-    """A reminder for a day that is over, or an extra post ("exam tomorrow") left from an earlier day."""
-    if post.kind == "extra":
-        return _to_utc(post.scheduled_for).astimezone(settings.tz).date() < today
-    if post.kind != "reminder" or post.timeline_event_id is None:
+def _is_stale(post: Post, today: date, settings: Settings) -> bool:
+    """Calendar and extra posts say "today" or "tomorrow": they are wrong on any later day."""
+    if post.kind not in ("reminder", "extra"):
         return False
-    ev = session.get(TimelineEvent, post.timeline_event_id)
-    if ev is None:
-        return False
-    ev_date = ev.end_date or ev.date
-    return ev_date is not None and ev_date < today
+    return _to_utc(post.scheduled_for).astimezone(settings.tz).date() < today
+
+
+RESULT_TYPES = ("result", "merit_list", "waiting_list")
+
+
+def _event(session: Session, post: Post) -> TimelineEvent | None:
+    return session.get(TimelineEvent, post.timeline_event_id) if post.timeline_event_id else None
+
+
+def _is_result(session: Session, post: Post) -> bool:
+    ev = _event(session, post)
+    return ev is not None and ev.event_type in RESULT_TYPES
+
+
+def _is_last_day(session: Session, post: Post, today: date) -> bool:
+    ev = _event(session, post)
+    return ev is not None and ev.event_type == "application_deadline" and (ev.end_date or ev.date) == today
+
+
+def _links(post: Post) -> ButtonRow | None:
+    return [(label, url) for label, url in post.buttons] if post.buttons else None
 
 
 def publish(
@@ -149,7 +164,7 @@ def publish(
         post = session.get(Post, post_id)
         if post is None:
             continue
-        if _is_stale(session, post, today, settings):
+        if _is_stale(post, today, settings):
             if not dry_run:
                 post.status = "expired"
                 session.commit()
@@ -157,20 +172,49 @@ def publish(
             continue
         live_due_ids.append(post_id)
 
-    to_send_ids = live_due_ids[:remaining_cap]
-    stats["skipped_rate_limit"] = max(0, len(live_due_ids) - len(to_send_ids))
+    local = now_utc.astimezone(settings.tz)
+    if local.hour >= QUIET_FROM or local.hour < QUIET_UNTIL:
+        due = [(i, session.get(Post, i)) for i in live_due_ids]
+        awake = [i for i, p in due if _is_result(session, p) or _is_last_day(session, p, today)]
+        if len(awake) < len(live_due_ids):
+            stats["waiting_for_morning"] = len(live_due_ids) - len(awake)
+        live_due_ids = awake
+
+    # The day's limit keeps the channel readable. Results, the calendar and the digest always go.
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    posted_today = session.scalar(
+        select(func.count(Post.id)).where(
+            Post.status == "posted",
+            Post.kind != "alert",
+            Post.telegram_message_id.is_not(None),
+            Post.posted_at >= midnight,
+        )
+    )
+    day_left = max(0, settings.posts_per_day - (posted_today or 0))
+    to_send_ids = []
+    for post_id in live_due_ids:
+        post = session.get(Post, post_id)
+        if len(to_send_ids) >= remaining_cap:
+            break
+        if post.kind not in ("reminder", "digest") and not _is_result(session, post):
+            if day_left == 0:
+                continue
+            day_left -= 1
+        to_send_ids.append(post_id)
+    stats["skipped_rate_limit"] = len(live_due_ids) - len(to_send_ids)
 
     for post_id in to_send_ids:
         post = session.get(Post, post_id)
         if post is None:
             continue
         if dry_run:
-            print(f"[DRY-RUN channel] post#{post.id} ({post.kind}, {post.priority_level}):\n{post.text}\n")
+            print(f"[DRY-RUN channel] post#{post.id} ({post.kind}, {post.priority_level}):\n{post.text}")
+            print(*(f"[ {label}: {url} ]" for label, url in _links(post) or []), "\n")
             continue
         post.status = "sending"
         session.commit()
         try:
-            msg_id = tg.send_channel(post.text)
+            msg_id = tg.send_channel(post.text, _links(post))
         except Exception as e:  # noqa: BLE001 - classify chat-level, permanent, or transient
             err = _safe_error(e, settings)
             if _is_chat_unavailable(e):
@@ -262,7 +306,7 @@ def publish(
             print(f"[DRY-RUN admin-approval] post#{post.id} ({post.reason or ''}):\n{body}\n")
             continue
         try:
-            msg_id = tg.send_admin(body, buttons=buttons)
+            msg_id = tg.send_admin(body, buttons=buttons, links=_links(post))
         except Exception as e:  # noqa: BLE001 - keep pending_approval so admin still gets notified later
             err = _safe_error(e, settings)
             log.error("failed to notify admin for pending post %s: %s", post.id, err)

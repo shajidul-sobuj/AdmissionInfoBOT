@@ -172,6 +172,8 @@ def _official_text(client: httpx.Client, url: str, settings: Settings) -> str | 
     """Text of the official page, or None on any failure (not confirmed; never an error)."""
     try:
         content, resp = _get_capped(client, url, settings, url, {})
+        if resp.url.scheme != "https":  # over http anyone on the way could have written the page
+            return None
         if _is_pdf(url, resp, content):
             return extract_pdf_text(content)
         return extract_html_text(content.decode(resp.charset_encoding or "utf-8", errors="replace"))
@@ -395,10 +397,17 @@ def _process(
     if result.is_admission_notice and _links_unverified(result, inst, *link_sources):
         problems.append("link_unverified")
 
+    if (doc.source.parser_config or {}).get("insecure_tls") or not doc.url.startswith("https://"):
+        problems.append("unverified_site")  # someone else could have answered: a person looks first
     for_channel = result.is_admission_notice and result.audience == "undergraduate"
     cycle = None
     if for_channel:
-        trusted = (doc.tier == 1 or confirmed) and not doc.baseline and not evidence_problems
+        trusted = (
+            (doc.tier == 1 or confirmed)
+            and not doc.baseline
+            and not evidence_problems
+            and "unverified_site" not in problems
+        )
         cycle = _find_cycle(session, inst, result, doc, problems, trusted)
     publishable = (
         for_channel
@@ -406,7 +415,6 @@ def _process(
         and not evidence_problems
         and not problems
         and not scanned
-        and not (doc.source.parser_config or {}).get("insecure_tls")  # the sender is not proven
         and result.confidence >= settings.auto_post_min_confidence
     )
     session.add(

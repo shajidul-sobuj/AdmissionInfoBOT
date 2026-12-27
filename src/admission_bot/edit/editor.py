@@ -25,7 +25,13 @@ from admission_bot.db.models import (
     TimelineEvent,
     Unit,
 )
-from admission_bot.edit.compose import PostLinks, channel_footer, render_post
+from admission_bot.edit.compose import (
+    PostLinks,
+    channel_footer,
+    cycle_details,
+    post_buttons,
+    render_post,
+)
 from admission_bot.edit.priority import Priority, priority_for
 from admission_bot.edit.safety import _text_is_unsafe
 from admission_bot.registry.loader import OTHER_SLUG
@@ -186,12 +192,15 @@ def _trusted_url(url: str | None, inst: Institution | None) -> str | None:
     return None
 
 
-def _post_links(result: ExtractionResult, doc: Document, inst: Institution | None) -> PostLinks:
+def _post_links(
+    result: ExtractionResult, doc: Document, inst: Institution | None, cycle: AdmissionCycle | None
+) -> PostLinks:
+    """The notice's own links, else the ones stored for this admission."""
     notice = _trusted_url(result.official_notice_url, inst) or (doc.url if doc.tier == 1 else None)
     return PostLinks(
-        apply=_trusted_url(result.links.apply, inst),
-        admit=_trusted_url(result.links.admit, inst),
-        result=_trusted_url(result.links.result, inst),
+        apply=_trusted_url(result.links.apply, inst) or _trusted_url(cycle and cycle.apply_url, inst),
+        admit=_trusted_url(result.links.admit, inst) or _trusted_url(cycle and cycle.admit_url, inst),
+        result=_trusted_url(result.links.result, inst) or _trusted_url(cycle and cycle.result_url, inst),
         notice=notice or _trusted_url(result.links.official, inst),
     )
 
@@ -687,8 +696,7 @@ def _edit_one(
         stats=stats,
     )
 
-    tier_label = "official" if (doc.tier == 1 or ex.confirmed_official) else "news"
-    post_links = _post_links(result, doc, inst)
+    post_links = _post_links(result, doc, inst, cycle)
     footer = channel_footer(settings.channel_name, settings.channel_link)
     post_session = result.session or (cycle.session if cycle is not None else None)
     unsafe_text = _has_unsafe_text(result)
@@ -712,26 +720,23 @@ def _edit_one(
                 post_summary = (
                     None if (auto_date_change and t2_confirmed) else (result.summary_bn if idx == 0 else None)
                 )
+                buttons = post_buttons([fact], post_links, inst, settings.public_site_url, today)
                 body = render_post(
                     "date_change",
                     institution=inst,
                     unit=_common_unit([fact]),
                     title_bn=result.title_bn,
                     facts=[fact],  # the headline names the event whose date changed
-                    link=None,
-                    tier_label=tier_label,
-                    priority=prio,
                     old_new=(old_str, new_str),
                     summary_bn=post_summary,
                     today=today,
                     session=post_session,
-                    links=post_links,
                     footer=footer,
                 )
                 if auto_date_change:
                     session.add(
                         Post(
-                            kind="date_change", text=body, status="scheduled",
+                            kind="date_change", text=body, buttons=buttons, status="scheduled",
                             priority_level=prio, document_id=doc.id, timeline_event_id=ev.id,
                             scheduled_for=None if prio == "low" else now, decided_by="auto",
                         )
@@ -751,7 +756,7 @@ def _edit_one(
                     )
                     session.add(
                         Post(
-                            kind="date_change", text=body, status="pending_approval",
+                            kind="date_change", text=body, buttons=buttons, status="pending_approval",
                             priority_level=prio, reason=reason, document_id=doc.id,
                             timeline_event_id=ev.id, scheduled_for=None,
                         )
@@ -768,28 +773,27 @@ def _edit_one(
                 and not profile_only
             )
             prio = _priority_for_facts(result.facts, inst, today)
+            buttons = post_buttons(result.facts, post_links, inst, settings.public_site_url, today)
             body = render_post(
                 "new_notice",
                 institution=inst,
                 unit=_common_unit(result.facts),
                 title_bn=result.title_bn,
                 facts=result.facts,
-                link=None,
-                tier_label=tier_label,
-                priority=prio,
                 summary_bn=None if (auto_ok and t2_confirmed) else result.summary_bn,
                 today=today,
                 session=post_session,
-                links=post_links,
-                details=[] if auto_ok else _post_details(result),  # unchecked text: admin-reviewed posts only
+                # Checked facts from the database; the notice's own text only when the admin reads the post.
+                details=cycle_details(cycle, result.facts) or ([] if auto_ok else _post_details(result)),
                 footer=footer,
             )
             primary_ev = new_or_upgraded[0][0] if new_or_upgraded else None
             if auto_ok:
                 session.add(
                     Post(
-                        kind="new_notice", text=body, status="scheduled", priority_level=prio,
-                        document_id=doc.id, timeline_event_id=primary_ev.id if primary_ev else None,
+                        kind="new_notice", text=body, buttons=buttons, status="scheduled",
+                        priority_level=prio, document_id=doc.id,
+                        timeline_event_id=primary_ev.id if primary_ev else None,
                         scheduled_for=None if prio == "low" else now, decided_by="auto",
                     )
                 )  # fmt: skip
@@ -815,8 +819,8 @@ def _edit_one(
                 )
                 session.add(
                     Post(
-                        kind="new_notice", text=body, status="pending_approval", priority_level=prio,
-                        reason=reason, document_id=doc.id,
+                        kind="new_notice", text=body, buttons=buttons, status="pending_approval",
+                        priority_level=prio, reason=reason, document_id=doc.id,
                         timeline_event_id=primary_ev.id if primary_ev else None, scheduled_for=None,
                     )
                 )  # fmt: skip

@@ -139,15 +139,20 @@ def test_off_season_takes_the_kinds_in_turn(db: Session):
     assert sorted(sent[:3]) == sorted(sent[3:]) == ["motivation", "question", "tip"]
 
 
+def test_nothing_is_used_up_late_at_night(db: Session):
+    row = add(db)
+    assert run(db, at(5, 23)) == [] and row.used_at is None
+
+
 def test_a_post_left_from_yesterday_is_not_sent(db: Session):
     class Tg:
         sent: list[str] = []
 
-        def send_channel(self, text: str) -> int:
+        def send_channel(self, text: str, links=None) -> int:
             self.sent.append(text)
             return 1
 
-    add(db), run(db, at(5, 23))
+    add(db), run(db, at(5, 22))
     publish(db, Tg(), SETTINGS, at(6, 9))
     assert Tg.sent == [] and db.scalar(select(Post.status)) == "expired"
     add(db), run(db, at(6, 18))

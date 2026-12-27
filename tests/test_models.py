@@ -345,3 +345,25 @@ def test_migration_0008_extra_posts_are_for_admins_only(monkeypatch):
     assert any("using (public.is_admin()) with check (public.is_admin())" in s for s in sql)
     assert "revoke all on public.extra_posts from anon, authenticated" in sql
     assert not any("to anon" in s for s in sql)
+
+
+def test_migration_0009_the_public_function_returns_buttons_and_goes_back(monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0009", ROOT / "alembic/versions/0009_post_buttons.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    assert mig.revision == "0009" and mig.down_revision == "0008"
+
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s)), raising=False)
+    mig._replace_function(mig.PUBLIC_RECENT_POSTS)
+    sig = "public.public_recent_posts()"
+    assert sql[0] == f"drop function if exists {sig}"
+    assert "posted_at timestamptz, buttons jsonb)" in sql[1] and "select p.text, p.posted_at, p.buttons" in sql[1]
+    assert "p.status = 'posted'" in sql[1] and "security definer" in sql[1]
+    assert sql[2:] == [
+        f"revoke execute on function {sig} from public",
+        f"grant execute on function {sig} to anon, authenticated",
+    ]
+    assert "buttons" not in mig.OLD_RECENT_POSTS and "p.posted_at\n" in mig.OLD_RECENT_POSTS

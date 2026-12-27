@@ -366,7 +366,7 @@ def test_baseline_or_bad_label_or_bad_evidence_creates_no_cycle(world, settings,
     run(
         world,
         # processed b, c, then the baseline a
-        [result(session="২০২৭-২৮"), result(session="2027-28"), result(session="2027-28")],
+        [result(session="2027-2029"), result(session="2027-28"), result(session="2027-28")],
         settings, storage, client,
     )  # fmt: skip
     assert world.scalars(select(AdmissionCycle).where(AdmissionCycle.active.is_(False))).all() == []
@@ -386,6 +386,13 @@ def test_confirmation_rejected_for_other_universitys_official_domain(world, sett
     doc, route = _news_confirm(world, settings, storage, client, url, f"<html><body>{BODY}</body></html>")
     assert not route.called
     assert not extraction_of(world, doc).confirmed_official
+
+
+def test_confirmation_needs_a_secure_page(world, settings, storage, client):
+    url = OFFICIAL_URL.replace("https://", "http://")
+    page = f"<html><body>{BODY}</body></html>"
+    doc, route = _news_confirm(world, settings, storage, client, url, page)
+    assert route.called and not extraction_of(world, doc).confirmed_official
 
 
 def test_confirmation_rejected_when_page_does_not_name_institution(world, settings, storage, client):
@@ -814,7 +821,17 @@ def test_unverified_connection_needs_approval(world, settings, storage, client):
     source.parser_config = {"insecure_tls": True}
     doc = add_doc(world)
     run(world, [result()], settings, storage, client)
-    assert doc.status == "analyzed" and not extraction_of(world, doc).publishable
+    ex = extraction_of(world, doc)
+    assert doc.status == "analyzed" and not ex.publishable
+    assert "unverified_site" in ex.validation_problems  # keeps it out of the profile too
+
+
+@pytest.mark.parametrize(
+    ("written", "stored"),
+    [("2026-2027", "2026-27"), ("২০২৬–২৭", "2026-27"), ("2026-27", "2026-27"), ("2027-27", None)],
+)
+def test_session_is_stored_one_way(written, stored):
+    assert result(session=written).session == stored
 
 
 def test_dated_backlog_goes_newest_first(world, settings, storage, client):

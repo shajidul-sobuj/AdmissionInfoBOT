@@ -3,6 +3,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from admission_bot.collect.parsers import (
     FoundLink,
     page_watch_diff,
@@ -287,8 +289,12 @@ def test_bare_file_links_take_the_title_and_date_of_their_row():
     ]
 
 
-def test_a_feed_with_entity_definitions_is_refused():
-    bomb = b'<!DOCTYPE x [<!ENTITY a "aaaa">]><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
-    with patch("admission_bot.collect.parsers.ET.fromstring") as parse:
-        assert parse_rss(bomb, {}) == []
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
+def test_a_feed_with_entity_definitions_is_refused(encoding):
+    bomb = '<!DOCTYPE x [<!ENTITY a "aaaa">]><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
+    with (
+        patch("admission_bot.collect.parsers._is_sitemap", return_value=True),
+        patch("admission_bot.collect.parsers.ET.fromstring") as parse,
+    ):
+        assert parse_rss(bomb.encode(encoding), {}) == []
     parse.assert_not_called()

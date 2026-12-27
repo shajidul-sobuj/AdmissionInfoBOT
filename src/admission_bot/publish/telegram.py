@@ -9,12 +9,15 @@ from telegram.constants import ParseMode
 from admission_bot.config import Settings
 
 ButtonRow = list[tuple[str, str]]
+LINKS_PER_ROW = 2
 
 
 class Telegram(Protocol):
-    def send_channel(self, text: str) -> int: ...
+    def send_channel(self, text: str, links: ButtonRow | None = None) -> int: ...
 
-    def send_admin(self, text: str, buttons: ButtonRow | None = None) -> int: ...
+    def send_admin(
+        self, text: str, buttons: ButtonRow | None = None, links: ButtonRow | None = None
+    ) -> int: ...
 
 
 class TelegramClient:
@@ -24,14 +27,24 @@ class TelegramClient:
         self._settings = settings
         self._bot = bot
 
-    def _markup(self, buttons: ButtonRow | None) -> InlineKeyboardMarkup | None:
-        if not buttons:
-            return None
-        row = [InlineKeyboardButton(label, callback_data=data) for label, data in buttons]
-        return InlineKeyboardMarkup([row])
+    def _markup(
+        self, buttons: ButtonRow | None, links: ButtonRow | None = None
+    ) -> InlineKeyboardMarkup | None:
+        """`links` open a page; `buttons` send their data back to the admin app."""
+        urls = [InlineKeyboardButton(label, url=url) for label, url in links or []]
+        rows = [urls[i : i + LINKS_PER_ROW] for i in range(0, len(urls), LINKS_PER_ROW)]
+        if buttons:
+            rows.append([InlineKeyboardButton(label, callback_data=data) for label, data in buttons])
+        return InlineKeyboardMarkup(rows) if rows else None
 
-    def _send(self, chat_id: int | str, text: str, buttons: ButtonRow | None = None) -> int:
-        markup = self._markup(buttons)
+    def _send(
+        self,
+        chat_id: int | str,
+        text: str,
+        buttons: ButtonRow | None = None,
+        links: ButtonRow | None = None,
+    ) -> int:
+        markup = self._markup(buttons, links)
         link_preview = LinkPreviewOptions(is_disabled=True)
 
         async def _call() -> int:
@@ -59,15 +72,15 @@ class TelegramClient:
 
         return asyncio.run(_call())
 
-    def send_channel(self, text: str) -> int:
+    def send_channel(self, text: str, links: ButtonRow | None = None) -> int:
         if not self._settings.telegram_channel_id:
             raise RuntimeError("TELEGRAM_CHANNEL_ID is not configured")
-        return self._send(self._settings.telegram_channel_id, text)
+        return self._send(self._settings.telegram_channel_id, text, links=links)
 
-    def send_admin(self, text: str, buttons: ButtonRow | None = None) -> int:
+    def send_admin(self, text: str, buttons: ButtonRow | None = None, links: ButtonRow | None = None) -> int:
         if self._settings.telegram_admin_user_id is None:
             raise RuntimeError("TELEGRAM_ADMIN_USER_ID is not configured")
-        return self._send(self._settings.telegram_admin_user_id, text, buttons=buttons)
+        return self._send(self._settings.telegram_admin_user_id, text, buttons=buttons, links=links)
 
 
 class FakeTelegram:
@@ -75,6 +88,7 @@ class FakeTelegram:
 
     def __init__(self) -> None:
         self.channel_messages: list[str] = []
+        self.channel_links: list[ButtonRow | None] = []
         self.admin_messages: list[tuple[str, ButtonRow | None]] = []
         self._next_id = 0
 
@@ -82,10 +96,11 @@ class FakeTelegram:
         self._next_id += 1
         return self._next_id
 
-    def send_channel(self, text: str) -> int:
+    def send_channel(self, text: str, links: ButtonRow | None = None) -> int:
         self.channel_messages.append(text)
+        self.channel_links.append(links)
         return self._alloc_id()
 
-    def send_admin(self, text: str, buttons: ButtonRow | None = None) -> int:
+    def send_admin(self, text: str, buttons: ButtonRow | None = None, links: ButtonRow | None = None) -> int:
         self.admin_messages.append((text, list(buttons) if buttons is not None else None))
         return self._alloc_id()

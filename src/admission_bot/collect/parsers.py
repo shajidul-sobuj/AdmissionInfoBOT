@@ -164,11 +164,12 @@ def _is_sitemap(content: bytes) -> bool:
 
 def _news_sitemap(content: bytes) -> list[FoundLink]:
     """Headlines of a Google News sitemap: the papers' own list of the last two days, newest first."""
-    if b"<!DOCTYPE" in content or b"<!ENTITY" in content:  # no paper needs one; entities can fill the memory
-        return []
     try:
-        root = ET.fromstring(content)
-    except ET.ParseError:
+        text = content.decode("utf-8-sig")  # any other encoding could hide what the next line looks for
+        if "<!DOCTYPE" in text or "<!ENTITY" in text:  # no paper needs one; entities can fill the memory
+            return []
+        root = ET.fromstring(text)
+    except (ET.ParseError, UnicodeDecodeError):
         return []
     out = []
     for item in root.iter(f"{_SITEMAP}url"):

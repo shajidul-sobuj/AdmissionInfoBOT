@@ -1,8 +1,8 @@
 """Bangla HTML post rendering for Telegram.
 
 Each kind of news has its own shape (application, admit card, exam schedule, result, circular, ...):
-a headline that states the news, the key dates in a quote box, the official links written out in
-full, optional exam rules, the long summary in a tap-to-expand box, and the channel footer.
+a headline that states the news, the key dates in a quote box, fee and exam rules, and the channel
+footer. Links are not written in the text: `post_buttons` gives them as buttons under the post.
 Headlines are built from the extracted event types and dates, not from model prose, so every post of
 one kind reads the same way. Every model-authored string is HTML-escaped; links are http(s) only.
 """
@@ -10,12 +10,11 @@ one kind reads the same way. Every model-authored string is HTML-escaped; links 
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import date, timedelta
-from typing import Literal
+from datetime import date
 from urllib.parse import urlsplit, urlunsplit
 
 from admission_bot.analyze.schema import ExtractedFact
-from admission_bot.db.models import Institution, TimelineEvent
+from admission_bot.db.models import AdmissionCycle, Institution
 from admission_bot.edit.safety import _text_is_unsafe
 from admission_bot.registry.loader import OTHER_SLUG
 from admission_bot.text import bn_date, html_escape, to_bn_digits
@@ -66,9 +65,11 @@ class PostLinks:
 
 # --- small helpers -------------------------------------------------------------------------------
 
+_WATCH_HASH_RE = re.compile(r"[0-9a-f]{12}")  # collector: one watched page, many notices
 
-def _safe_http_href(url: str | None) -> str | None:
-    """Return an HTML-attribute-safe http(s) URL rebuilt from parsed parts, or None."""
+
+def safe_url(url: str | None) -> str | None:
+    """An http(s) URL rebuilt from parsed parts, or None. Without the "#hash" the collector adds."""
     if not url:
         return None
     raw = url.strip()
@@ -91,8 +92,13 @@ def _safe_http_href(url: str | None) -> str | None:
         return None
     host_part = f"[{host}]" if ":" in host else host
     netloc = f"{host_part}:{port}" if port is not None else host_part
-    rebuilt = urlunsplit((scheme, netloc, parts.path, parts.query, parts.fragment))
-    return html_escape(rebuilt).replace('"', "&quot;")
+    fragment = "" if _WATCH_HASH_RE.fullmatch(parts.fragment) else parts.fragment
+    return urlunsplit((scheme, netloc, parts.path, parts.query, fragment))
+
+
+def _safe_http_href(url: str | None) -> str | None:
+    rebuilt = safe_url(url)
+    return html_escape(rebuilt).replace('"', "&quot;") if rebuilt else None
 
 
 def _fit_escaped(raw: str, max_len: int) -> str:
@@ -159,10 +165,13 @@ def _period(hour: int, ap: str) -> str:
 
 
 def bn_time(raw: str) -> str:
-    """'11:00 am' -> 'সকাল ১১:০০টা'; any other digits become Bangla digits."""
-    out = _AMPM_RE.sub(
-        lambda m: f"{_period(int(m[1]), m[3].lower())} {int(m[1])}:{m[2] or '00'}টা", raw.strip()
-    )
+    """'11:00 am' -> 'সকাল ১১টা', '9:30 am' -> 'সকাল ৯:৩০টা'; any other digits become Bangla digits."""
+
+    def spoken(m: re.Match[str]) -> str:
+        minutes = "" if m[2] in (None, "00") else f":{m[2]}"
+        return f"{_period(int(m[1]), m[3].lower())} {int(m[1])}{minutes}টা"
+
+    out = _AMPM_RE.sub(spoken, raw.strip())
     return to_bn_digits(out)
 
 
@@ -218,14 +227,6 @@ def _join(blocks: list[str]) -> str:
 
 def _quote(lines: list[str]) -> str:
     return f"<blockquote>{chr(10).join(lines)}</blockquote>" if lines else ""
-
-
-def _link_line(label: str, url: str | None, seen: set[str]) -> str:
-    href = _safe_http_href(url)
-    if not href or href in seen:
-        return ""
-    seen.add(href)
-    return f'{label}: <a href="{href}">{href}</a>'
 
 
 def channel_footer(name: str, url: str | None) -> str:
@@ -368,20 +369,52 @@ def _detail_lines(details: list[tuple[str, str]] | None) -> str:
     return "\n".join(out)
 
 
-def _links_block(shape: str, links: PostLinks, fallback_notice: str | None) -> str:
-    items = {
-        "apply": ("🖇 আবেদন লিংক", links.apply),
-        "admit": ("🪪 প্রবেশপত্র ডাউনলোড", links.admit),
-        "result": ("🔗 ফলাফল দেখুন", links.result),
-    }
-    first = {"admit_card": "admit", "result": "result", "merit_list": "result", "waiting_list": "result"}
-    order = [first.get(shape, "apply")] + [k for k in ("apply", "admit", "result") if k != first.get(shape)]
-    seen: set[str] = set()
-    lines = [_link_line(*items[k], seen) for k in order]
-    notice_href = _safe_http_href(links.notice or fallback_notice)
-    if notice_href and notice_href not in seen:
-        lines.append(f'• বিস্তারিত: <a href="{notice_href}">ভর্তি বিজ্ঞপ্তি</a>')
-    return "\n".join(line for line in lines if line)
+def cycle_details(cycle: AdmissionCycle | None, facts: list[ExtractedFact]) -> list[tuple[str, str]]:
+    """Fee, eligibility and exam rules the admin has checked, for the news they matter to."""
+    shape = _shape(facts)
+    if cycle is None or shape not in ("application", "circular", "exam"):
+        return []
+    rows = [("📝 পরীক্ষা", cycle.exam_pattern_bn), ("➖ নেগেটিভ মার্কিং", cycle.negative_marking_bn)]
+    if shape != "exam":
+        rows = [("💳 ফি", cycle.application_fee_bn), ("✅ যোগ্যতা", cycle.eligibility_bn), *rows]
+    return [(label, text.strip()) for label, text in rows if text and text.strip()]
+
+
+def post_buttons(
+    facts: list[ExtractedFact], links: PostLinks, institution: Institution, site: str | None, today: date
+) -> list[list[str]] | None:
+    """What a reader does next: apply, get the admit card or see the result; then the details."""
+    shape = _shape(facts)
+    closed = any(
+        f.event_type == "application_deadline" and f.date and (f.end_date or f.date) < today for f in facts
+    )
+    action = {
+        "application": ("আবেদন করো", None if closed else links.apply),
+        "circular": ("আবেদন করো", None if closed else links.apply),
+        "admit_card": ("প্রবেশপত্র নামাও", links.admit),
+        "seat_plan": ("আসনবিন্যাস দেখো", links.notice),
+        "result": ("ফলাফল দেখো", links.result or links.notice),
+        "merit_list": ("মেধাতালিকা দেখো", links.result or links.notice),
+        "waiting_list": ("তালিকা দেখো", links.result or links.notice),
+    }.get(shape)
+    return button_list(
+        [*([action] if action else []), ("মূল বিজ্ঞপ্তি", links.notice), details_button(institution, site)]
+    )
+
+
+def details_button(institution: Institution, site: str | None) -> tuple[str, str | None]:
+    has_page = site and institution.slug != OTHER_SLUG
+    return "বিস্তারিত দেখো", f"{site.rstrip('/')}/u/{institution.slug}" if has_page else None
+
+
+def button_list(items: list[tuple[str, str | None]]) -> list[list[str]] | None:
+    """Buttons with a usable link, each link once."""
+    out: list[list[str]] = []
+    for label, url in items:
+        clean = safe_url(url)
+        if clean and clean not in [u for _, u in out]:
+            out.append([label, clean])
+    return out or None
 
 
 # Programmes a reader would mistake for first-year undergraduate admission if the headline omitted them.
@@ -415,24 +448,19 @@ def render_post(
     unit: str,
     title_bn: str,
     facts: list[ExtractedFact],
-    link: str | None,
-    tier_label: Literal["official", "news"],
-    priority: str,
     old_new: tuple[str, str] | None = None,
     summary_bn: str | None = None,
     today: date | None = None,
     session: str | None = None,
-    links: PostLinks | None = None,
     details: list[tuple[str, str]] | None = None,
     footer: str = "",
 ) -> str:
     """Render a Bangla HTML Telegram post guaranteed <= 4096 characters.
 
-    `link` is the fallback notice link; `details` are (trusted HTML label, model text) pairs.
-    `tier_label` and `priority` are kept for callers; the new format shows neither.
+    `details` are (trusted HTML label, text) pairs. The summary is shown only when the post would
+    otherwise be a bare headline.
     """
     today = today or date.today()
-    links = links or PostLinks()
     shape = _shape(facts)
     unit_raw = _safe_unit(unit)
     session_bn = _session_bn(session)
@@ -469,94 +497,16 @@ def render_post(
     else:
         box = _quote(_box_lines(shape, facts, unit_raw, shows_date))
     detail_block = _detail_lines(details)
-    links_block = _links_block(shape, links, link)
-    summary_raw = (summary_bn or "").strip()
+    summary = "" if box or detail_block else _fit_escaped((summary_bn or "").strip(), MAX_DETAIL_LEN)
 
-    def summary_block(text: str) -> str:
-        return f"<blockquote expandable>📄 বিস্তারিত\n{text}</blockquote>" if text else ""
-
-    def assemble(smr: str, dtl: str = detail_block, bx: str = box) -> str:
-        return _join([headline, bx, dtl, summary_block(smr), links_block, footer])
-
-    out = assemble(html_escape(summary_raw))
+    out = _join([headline, box, detail_block, summary, footer])
     if len(out) <= MAX_TELEGRAM_LEN:
         return out
-    if summary_raw:  # 1) shorten the summary
-        wrapper = len(summary_block("x")) - 1
-        budget = MAX_TELEGRAM_LEN - len(assemble("")) - 2 - wrapper
-        out = assemble(_fit_escaped(summary_raw, budget) if budget >= 20 else "")
-        if len(out) <= MAX_TELEGRAM_LEN:
-            return out
-    out = assemble("", dtl="")  # 2) drop the summary and rules
-    if len(out) <= MAX_TELEGRAM_LEN:
-        return out
-    return _join([headline, links_block, footer])  # 3) bare essentials (all short by construction)
+    out = _join([headline, box, footer])
+    return out if len(out) <= MAX_TELEGRAM_LEN else _join([headline, footer])
 
 
-# --- reminders and digest ------------------------------------------------------------------------
-
-REMINDER_PHRASES: dict[str, str] = {
-    "application_start": "ভর্তি আবেদন শুরু",
-    "registration": "ভর্তি ও রেজিস্ট্রেশন শুরু",
-    "application_deadline": "আবেদনের শেষ দিন",
-    "admit_card": "প্রবেশপত্র ডাউনলোড শুরু",
-    "exam": "ভর্তি পরীক্ষা",
-    "seat_plan": "আসনবিন্যাস প্রকাশ",
-    "result": "ফলাফল প্রকাশ",
-    "merit_list": "মেধাতালিকা প্রকাশ",
-    "waiting_list": "অপেক্ষমাণ তালিকা প্রকাশ",
-}
-
-
-def _reminder_link(event_type: str, links: PostLinks, inst: Institution) -> str:
-    """`links` must already be limited to official/portal hosts by the caller."""
-    if event_type in APPLICATION_TYPES and _safe_http_href(links.apply):
-        return _link_line("🖇 আবেদন লিংক", links.apply, set())
-    if event_type == "admit_card" and _safe_http_href(links.admit):
-        return _link_line("🪪 প্রবেশপত্র ডাউনলোড", links.admit, set())
-    if event_type in ("result", "merit_list", "waiting_list") and _safe_http_href(links.result):
-        return _link_line("🔗 ফলাফল দেখুন", links.result, set())
-    return _link_line("🌐 অফিসিয়াল ওয়েবসাইট", inst.official_url, set())
-
-
-def render_reminder(
-    event: TimelineEvent,
-    institution: Institution,
-    *,
-    today: date | None = None,
-    links: PostLinks | None = None,
-    unit: str = "",
-    footer: str = "",
-) -> str:
-    """Render the day-before / same-day reminder for a verified timeline event (HTML, <= 4096 chars)."""
-    today = today or date.today()
-    subject = _subject(institution, possessive=True)
-    unit_raw = _safe_unit(unit)
-    if unit_raw:
-        subject = f"{subject} {html_escape(genitive(_unit_phrase(unit_raw)))}"
-    if event.event_type == "application_deadline" and event.date == today:
-        headline = f"⚠️ <b>আজই {subject} আবেদনের শেষ দিন!</b>"
-    else:
-        if event.date == today:
-            when = "আজ"
-        elif event.date == today + timedelta(days=1):
-            when = "আগামীকাল"
-        else:
-            when = bn_date(event.date) if event.date else ""
-        phrase = REMINDER_PHRASES.get(event.event_type, "ভর্তি কার্যক্রম")
-        headline = f"⏰ <b>মনে করিয়ে দিচ্ছি: {' '.join(p for p in (when, subject, phrase) if p)}।</b>"
-
-    raw_label = (event.display_bn or "").strip()
-    label = (
-        raw_label
-        if raw_label and not _text_is_unsafe(raw_label)
-        else EVENT_LABELS_BN.get(event.event_type, "ভর্তি কার্যক্রম")
-    )
-    when_text = _when(event.date, event.end_date, event.time_text)
-    emoji = FACT_EMOJI.get(event.event_type, "•")
-    label_esc = _fit_escaped(label, 200)
-    box = _quote([f"{emoji} {label_esc}: {when_text}" if when_text else f"{emoji} {label_esc}"])
-    return _join([headline, box, _reminder_link(event.event_type, links or PostLinks(), institution), footer])
+# --- evening digest -----------------------------------------------------------------------------
 
 
 def render_digest(items: list[tuple[Institution, str]], today: date, *, footer: str = "") -> str:
