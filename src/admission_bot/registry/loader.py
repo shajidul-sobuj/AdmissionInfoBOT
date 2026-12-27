@@ -66,6 +66,8 @@ def seed_registry(session: Session, path: Path = DEFAULT_SEED) -> SeedStats:
             stats.sources_created += 1
         else:
             stats.sources_updated += 1
+            if src.kind != row["kind"]:  # read in another way: everything looks new once, so start over
+                src.baseline_done = False
         src.name = row["name"]
         src.kind = row["kind"]
         src.tier = row["trust_tier"]

@@ -1,6 +1,9 @@
 import json
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
+
+import pytest
 
 from admission_bot.collect.parsers import (
     FoundLink,
@@ -88,12 +91,12 @@ def test_page_watch_diff_returns_only_new_admission_lines():
     html = read("du_portal.html")
     new1, all1 = page_watch_diff(html, [])
     assert all1 and new1
-    assert set(new1) <= set(all1)
+    assert {line for b in new1 for line in b.lines} <= set(all1)
     new2, all2 = page_watch_diff(html, all1)
     assert new2 == [] and all2 == all1
     changed = html.replace("</body>", "<p>ভর্তি পরীক্ষার আবেদন শুরু ২০ জানুয়ারি</p><p>Footer misc</p></body>")
     new3, _ = page_watch_diff(changed, all1)
-    assert new3 == ["ভর্তি পরীক্ষার আবেদন শুরু ২০ জানুয়ারি"]
+    assert [b.title for b in new3] == ["ভর্তি পরীক্ষার আবেদন শুরু ২০ জানুয়ারি"]
 
 
 def test_found_link_dataclass():
@@ -244,3 +247,54 @@ def test_json_base_completes_bare_file_names():
     content = '{"data": [{"title": "ভর্তি বিজ্ঞপ্তি", "date": "2026-11-23", "download_link": "c7e7.pdf"}]}'
     links = parse_json_links(content, "https://acas.edu.bd/api/base-data/get-notice-list?limit=50", cfg)
     assert [x.url for x in links] == ["https://acas.edu.bd/api/file/download/notice/c7e7.pdf"]
+
+
+SCHEDULE = [("Application closing date", "07-January-2027"), ("Admit card download", "20-January-2027")]
+
+
+def _page(rows, extra=""):
+    cells = "".join(f"<tr><td>{a}</td><td>{b}</td></tr>" for a, b in rows)
+    return f"<body><p>Undergraduate</p><table>{cells}</table>{extra}</body>"
+
+
+def test_a_schedule_table_is_one_piece_of_news():
+    [block], _ = page_watch_diff(_page(SCHEDULE), [])
+    assert block.text.split("\n") == [x for row in SCHEDULE for x in row]
+
+
+def test_a_changed_date_is_news_with_its_label():
+    _, before = page_watch_diff(_page(SCHEDULE), [])
+    moved = [SCHEDULE[0], ("Admit card download", "24-January-2027")]
+    [block], _ = page_watch_diff(_page(moved), before)
+    assert block.title == "Admit card download: 24-January-2027"
+    assert block.text == "Admit card download\n24-January-2027"
+
+
+def test_separate_announcements_stay_separate():
+    a, b = "আইবিএ ইউনিটের ভর্তি পরীক্ষার ফলাফল প্রকাশিত হয়েছে", "বিজ্ঞান ইউনিটের ভর্তি পরীক্ষার আসনবিন্যাস প্রকাশিত হয়েছে"
+    blocks, _ = page_watch_diff(f"<body><p>{a}</p><p>{b}</p></body>", [])
+    assert [x.title for x in blocks] == [a, b]
+
+
+def test_bare_file_links_take_the_title_and_date_of_their_row():
+    html = """<div><span><b>26</b> Dec 26</span><p>ডি-ইউনিটে ১ম বর্ষ ভর্তি বিজ্ঞপ্তি</p>
+    <a href="/n/1.pdf">VIEW <i></i></a></div>
+    <table><tr><td>4</td><td>Eligible Candidates List</td><td>Published</td><td>Dec 20, 2026</td>
+    <td><a href="/n/2.pdf">Download</a></td></tr></table>"""
+    found = parse_html_links(html, "https://x.ac.bd", {"link_contains": "/n/"})
+    got = [(x.title, x.published_at and x.published_at.date().isoformat()) for x in found]
+    assert got == [
+        ("ডি-ইউনিটে ১ম বর্ষ ভর্তি বিজ্ঞপ্তি", "2026-12-26"),
+        ("Eligible Candidates List", "2026-12-20"),
+    ]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
+def test_a_feed_with_entity_definitions_is_refused(encoding):
+    bomb = '<!DOCTYPE x [<!ENTITY a "aaaa">]><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
+    with (
+        patch("admission_bot.collect.parsers._is_sitemap", return_value=True),
+        patch("admission_bot.collect.parsers.ET.fromstring") as parse,
+    ):
+        assert parse_rss(bomb.encode(encoding), {}) == []
+    parse.assert_not_called()

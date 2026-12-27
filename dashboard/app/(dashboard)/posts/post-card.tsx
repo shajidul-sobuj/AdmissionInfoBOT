@@ -10,6 +10,7 @@ import {
   POST_KIND_LABELS,
   POST_PRIORITY_LABELS,
   POST_STATUS_LABELS,
+  reasonText,
 } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { sanitizeTelegramHtml } from "@/lib/telegram-html";
@@ -160,6 +161,24 @@ export function PostCard({
         dangerouslySetInnerHTML={{ __html: safeHtml }}
       />
 
+      {/* The link buttons Telegram shows under the post */}
+      {!!post.buttons?.length && (
+        <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+          {post.buttons.map(([label, url]) => (
+            <a
+              key={url}
+              href={/^https?:\/\//.test(url) ? url : undefined}
+              title={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-11 items-center justify-center rounded-xl bg-sky-50 px-3 text-center text-sm font-medium text-sky-800 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-950"
+            >
+              {label} ↗
+            </a>
+          ))}
+        </div>
+      )}
+
       {/* Reason, decided_by, schedule, errors */}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
         {post.reason && (
@@ -167,7 +186,7 @@ export function PostCard({
             <strong className="font-medium text-zinc-800 dark:text-zinc-200">
               কারণ (Reason):
             </strong>{" "}
-            <span className="font-mono">{post.reason}</span>
+            {reasonText(post.reason)}
           </span>
         )}
         {post.decided_by && (

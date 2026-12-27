@@ -50,7 +50,10 @@ EVENT_TYPES = (
     "waiting_list",
     "other",
 )
-POST_KINDS = ("new_notice", "date_change", "correction", "reminder", "digest", "manual", "alert")
+POST_KINDS = ("new_notice", "date_change", "correction", "reminder", "digest", "manual", "alert", "extra")
+EXTRA_KINDS = ("motivation", "tip", "question")
+EXTRA_FITS = ("season", "off_season", "any", "exam_eve")
+EXTRA_STATUSES = ("draft", "approved", "off")
 POST_STATUSES = ("pending_approval", "scheduled", "sending", "posted", "rejected", "failed", "expired")
 POST_PRIORITIES = ("urgent", "normal", "low")
 DOC_STATUSES = ("new", "fetched", "analyzed", "irrelevant", "needs_review", "error")
@@ -285,6 +288,7 @@ class Post(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(IdType, primary_key=True, autoincrement=True)
     kind: Mapped[str] = mapped_column(String(16))
     text: Mapped[str] = mapped_column(Text)
+    buttons: Mapped[list[list[str]] | None] = mapped_column(JsonType)  # [label, url] pairs
     status: Mapped[str] = mapped_column(String(20))
     priority_level: Mapped[str] = mapped_column(String(8), default="normal")
     reason: Mapped[str | None] = mapped_column(Text)
@@ -352,6 +356,25 @@ class Announcement(Base):
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class ExtraPost(TimestampMixin, Base):
+    """A text written in advance: motivation, study tip or practice question. Sent once, after approval."""
+
+    __tablename__ = "extra_posts"
+    __table_args__ = (
+        CheckConstraint(_in("kind", EXTRA_KINDS), name="ck_extra_kind"),
+        CheckConstraint(_in("fits", EXTRA_FITS), name="ck_extra_fits"),
+        CheckConstraint(_in("status", EXTRA_STATUSES), name="ck_extra_status"),
+    )
+
+    id: Mapped[int] = mapped_column(IdType, primary_key=True, autoincrement=True)
+    key: Mapped[str | None] = mapped_column(String(32), unique=True)  # set for texts from posts.yaml
+    kind: Mapped[str] = mapped_column(String(16))
+    fits: Mapped[str] = mapped_column(String(16), server_default="any")
+    text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), server_default="draft")
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AppSetting(Base):

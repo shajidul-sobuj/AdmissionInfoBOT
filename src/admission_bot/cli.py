@@ -15,6 +15,7 @@ from admission_bot.collect.http import Resolver, make_http_client
 from admission_bot.config import Settings, get_settings
 from admission_bot.db.models import AdmissionCycle, Document, Institution, Post, Source, WorkerRun
 from admission_bot.db.session import get_engine, make_engine
+from admission_bot.extra.posts import seed_extra
 from admission_bot.registry.catalog_import import (
     DEFAULT_CATALOG,
     apply_plan,
@@ -75,7 +76,7 @@ def init_db() -> None:
 
 @app.command("seed")
 def seed(path: Path | None = None) -> None:
-    """Upsert institutions and sources from the YAML seed file."""
+    """Upsert institutions and sources from the YAML seed file; add new extra posts as drafts."""
     cfg = Settings()
     engine = make_engine(cfg.database_url)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
@@ -83,11 +84,12 @@ def seed(path: Path | None = None) -> None:
     try:
         with factory() as session:
             stats = seed_registry(session, seed_path)
+            extra = seed_extra(session)
     finally:
         engine.dispose()
     typer.echo(
         f"Seeded institutions (+{stats.institutions_created}/~{stats.institutions_updated}), "
-        f"sources (+{stats.sources_created}/~{stats.sources_updated})."
+        f"sources (+{stats.sources_created}/~{stats.sources_updated}), extra posts (+{extra})."
     )
 
 

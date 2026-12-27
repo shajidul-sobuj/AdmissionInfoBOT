@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 
 const TICK_MS = 2_000;
 /** Lists with Approve buttons: rows must not move just before a click. */
-const MANUAL_PAGES = ["/posts", "/changes"];
+const MANUAL_PAGES = ["/posts", "/changes", "/extra-posts"];
 /** An open editor. The search form (method=get) is not one. */
 const EDITOR = "main textarea, main form:not([method=get])";
 

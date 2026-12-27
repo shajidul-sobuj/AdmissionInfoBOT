@@ -30,6 +30,7 @@ export const POST_KINDS = [
   "digest",
   "manual",
   "alert",
+  "extra",
 ] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 
@@ -204,6 +205,8 @@ export interface PostRow {
   id: number;
   kind: PostKind;
   text: string;
+  /** [label, url] pairs shown under the post; missing before migration 0009. */
+  buttons?: [string, string][] | null;
   status: PostStatus;
   priority_level: PostPriority;
   reason: string | null;

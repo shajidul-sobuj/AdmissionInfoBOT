@@ -5,7 +5,7 @@ import { sourceFor, safeExternalUrl } from "./timeline";
 import type { PublicChange, PublicCycle, PublicEvent, PublicInstitution } from "./types";
 
 export type UpdateItem =
-  | { kind: "post"; key: string; ts: string; date: string | null; text: string }
+  | { kind: "post"; key: string; ts: string; date: string | null; text: string; links: { label: string; href: string }[] }
   | { kind: "notice"; key: string; ts: string | null; date: string | null; title: string; href: string }
   | {
       kind: "change";
@@ -35,6 +35,10 @@ export function buildUpdateFeed(
       ts: p.posted_at,
       date: dhakaDateOf(p.posted_at),
       text: p.text,
+      links: (p.buttons ?? []).flatMap(([label, url]) => {
+        const href = safeExternalUrl(url);
+        return href ? [{ label, href }] : [];
+      }),
     }),
   );
 

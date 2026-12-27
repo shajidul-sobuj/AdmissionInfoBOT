@@ -1,12 +1,19 @@
 """Strict JSON shape the LLM must return for one admission notice."""
 
 import datetime as dt
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from admission_bot.db.models import EVENT_TYPES
-from admission_bot.text import has_mixed_letters
+from admission_bot.text import has_mixed_letters, to_ascii_digits
+
+
+def is_session(label: str) -> bool:
+    """'2026-27': two years, the second right after the first."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})", label, re.ASCII)
+    return m is not None and (int(m[1]) + 1) % 100 == int(m[2])
 
 
 class ExtractedFact(BaseModel):
@@ -28,8 +35,13 @@ class Links(BaseModel):
     official: str | None = None
 
 
+Audience = Literal["undergraduate", "postgraduate", "current_students", "other"]
+
+
 class ExtractionResult(BaseModel):
     is_admission_notice: bool
+    # Who can act on it. Only undergraduate notices reach the channel; None = the model did not say.
+    audience: Audience | None = None
     institution_name: str | None = None
     session: str | None = None  # YYYY-YY, e.g. 2026-27
     title_bn: str
@@ -47,6 +59,17 @@ class ExtractionResult(BaseModel):
     @classmethod
     def _truncate_summary_bn(cls, value: str) -> str:
         return value[:400]
+
+    @field_validator("session", mode="after")
+    @classmethod
+    def _short_session(cls, value: str | None) -> str | None:
+        """'2026-2027' and '২০২৬–২৭' are both the "2026-27" the database uses.
+
+        Anything else is kept as written, so it matches no known session and the notice is held back.
+        """
+        m = re.fullmatch(r"\s*(20\d{2})\s*[-–—/]\s*(?:20)?(\d{2})\s*", to_ascii_digits(value or ""))
+        short = f"{m[1]}-{m[2]}" if m else ""
+        return short if is_session(short) else value
 
     def has_mixed_letters(self) -> bool:
         """Any text written by the AI (not copied evidence) with foreign letters inside Bangla words."""

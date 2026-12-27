@@ -27,6 +27,8 @@ function data(over: Partial<SystemData> = {}): SystemData {
     overduePosts: 0,
     stuckPosts: 0,
     failedPosts: 0,
+    extraOff: false,
+    extraLeft: 30,
     publicSite: "ok",
     readErrors: [],
     ...over,
@@ -54,6 +56,12 @@ describe("findIssues", () => {
   it("does not call posts late while auto-post is paused or the publisher is off", () => {
     expect(keys(data({ overduePosts: 4, paused: true }))).toEqual([]);
     expect(keys(data({ overduePosts: 4, enabled: (k) => k !== "publisher" }))).toEqual([]);
+  });
+
+  it("says when the approved motivation and study posts run out, unless they are off", () => {
+    expect(findIssues(data({ extraLeft: 4 }), NOW)[0]).toMatchObject({ key: "extra-left", level: "info" });
+    expect(keys(data({ extraLeft: 0, extraOff: true }))).toEqual([]);
+    expect(offItems(data({ extraOff: true }))[0].href).toBe("/extra-posts");
   });
 
   it("puts errors before warnings", () => {
@@ -156,9 +164,9 @@ describe("currentCycle", () => {
 
 describe("nextRunAt", () => {
   it.each([
-    ["2026-12-27T12:20:00Z", "2026-12-27T12:37:00.000Z"],
-    ["2026-12-27T12:37:00Z", "2026-12-27T13:07:00.000Z"],
-    ["2026-12-27T23:50:00Z", "2026-12-28T00:07:00.000Z"],
+    ["2026-12-27T12:20:00Z", "2026-12-27T12:40:00.000Z"],
+    ["2026-12-27T12:40:00Z", "2026-12-27T13:10:00.000Z"],
+    ["2026-12-27T23:50:00Z", "2026-12-28T00:10:00.000Z"],
   ])("%s -> %s", (now, next) => expect(nextRunAt(new Date(now)).toISOString()).toBe(next));
 });
 

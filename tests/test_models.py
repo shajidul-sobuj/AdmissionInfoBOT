@@ -27,7 +27,7 @@ def test_create_all_sqlite(db):
     assert tables == {
         "institutions", "admission_cycles", "units", "timeline_events", "documents", "changes",
         "sources", "extractions", "posts", "worker_runs", "settings", "admins", "event_documents",
-        "service_health", "announcements",
+        "service_health", "announcements", "extra_posts",
     }  # fmt: skip
 
 
@@ -328,3 +328,43 @@ def test_migration_0007_app_control_sql(monkeypatch):
     assert "where key = 'public_app'" in config and "set search_path = public" in config
     storage = next(s for s in sql if "storage.objects" in s)
     assert storage.count("bucket_id = 'app-images' and public.is_admin()") == 2
+
+
+def test_migration_0008_extra_posts_are_for_admins_only(monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0008", ROOT / "alembic/versions/0008_extra_posts.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    assert mig.revision == "0008" and mig.down_revision == "0007"
+
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s)), raising=False)
+    mig._create_pg_objects()
+    assert sql[0] == "alter table public.extra_posts enable row level security"
+    assert any("using (public.is_admin()) with check (public.is_admin())" in s for s in sql)
+    assert "revoke all on public.extra_posts from anon, authenticated" in sql
+    assert not any("to anon" in s for s in sql)
+
+
+def test_migration_0009_the_public_function_returns_buttons_and_goes_back(monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mig0009", ROOT / "alembic/versions/0009_post_buttons.py")
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    assert mig.revision == "0009" and mig.down_revision == "0008"
+
+    sql: list[str] = []
+    monkeypatch.setattr(mig.op, "execute", lambda s: sql.append(str(s)), raising=False)
+    mig._replace_function(mig.PUBLIC_RECENT_POSTS)
+    sig = "public.public_recent_posts()"
+    assert sql[0] == f"drop function if exists {sig}"
+    assert "posted_at timestamptz, buttons jsonb)" in sql[1]
+    assert "select p.text, p.posted_at, p.buttons" in sql[1]
+    assert "p.status = 'posted'" in sql[1] and "security definer" in sql[1]
+    assert sql[2:] == [
+        f"revoke execute on function {sig} from public",
+        f"grant execute on function {sig} to anon, authenticated",
+    ]
+    assert "buttons" not in mig.OLD_RECENT_POSTS and "p.posted_at\n" in mig.OLD_RECENT_POSTS

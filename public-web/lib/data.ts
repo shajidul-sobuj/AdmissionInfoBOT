@@ -21,7 +21,8 @@ export type PublicDocument = {
 
 export type Circular = PublicDocument & { institution_id: number };
 
-export type PublicPost = { text: string; posted_at: string };
+/** `buttons`: [label, url] pairs under the channel post; missing before migration 0009. */
+export type PublicPost = { text: string; posted_at: string; buttons?: [string, string][] | null };
 
 /** Turns a Supabase result into Loaded<T>; never throws. */
 export async function settle<T>(

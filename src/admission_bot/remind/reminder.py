@@ -1,4 +1,4 @@
-"""Reminder worker: 24h event reminders, daily digest, urgent approval re-alerts, and expiry."""
+"""Reminder worker: calendar posts, daily digest, urgent approval re-alerts, and expiry."""
 
 import html
 import re
@@ -12,21 +12,18 @@ from admission_bot.config import Settings
 from admission_bot.db.models import (
     AdmissionCycle,
     AppSetting,
-    Change,
     Document,
     Extraction,
     Institution,
     Post,
     TimelineEvent,
-    Unit,
 )
-from admission_bot.edit.compose import PostLinks, _fit_escaped, channel_footer, render_digest, render_reminder
-from admission_bot.edit.editor import _trusted_url
+from admission_bot.edit.compose import _fit_escaped, channel_footer, render_digest
+from admission_bot.extra.posts import create_extra
 from admission_bot.registry.loader import OTHER_SLUG
+from admission_bot.remind.calendar import create_calendar
 from admission_bot.text import to_bn_digits
 
-REMINDER_EVENT_TYPES = ("application_deadline", "exam", "admit_card", "result")
-VERIFIED_STATES = ("official", "admin_approved")
 _TAG_STRIP_RE = re.compile(r"<[^>]+>")
 
 
@@ -34,84 +31,6 @@ def _to_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
-
-
-def _cycle_links(cycle: AdmissionCycle, inst: Institution) -> PostLinks:
-    """Cycle URLs can come from auto-applied extractions, so keep only official/portal hosts."""
-    return PostLinks(
-        apply=_trusted_url(cycle.apply_url, inst),
-        admit=_trusted_url(cycle.admit_url, inst),
-        result=_trusted_url(cycle.result_url, inst),
-    )
-
-
-def _unit_code(session: Session, ev: TimelineEvent) -> str:
-    unit = session.get(Unit, ev.unit_id) if ev.unit_id else None
-    return unit.code if unit is not None else ""
-
-
-def _create_reminders(session: Session, now_utc: datetime, today: date, footer: str = "") -> int:
-    tomorrow = today + timedelta(days=1)
-    events = session.scalars(
-        select(TimelineEvent)
-        .where(
-            TimelineEvent.verification.in_(VERIFIED_STATES),
-            TimelineEvent.event_type.in_(REMINDER_EVENT_TYPES),
-            TimelineEvent.date.is_not(None),
-            TimelineEvent.date >= today,
-            TimelineEvent.date <= tomorrow,
-        )
-        .order_by(TimelineEvent.date.asc(), TimelineEvent.id.asc())
-    ).all()
-
-    created = 0
-    for ev in events:
-        assert ev.date is not None
-        key = f"reminded:{ev.id}:{ev.date.isoformat()}"
-        if session.get(AppSetting, key) is not None:
-            continue
-        has_pending_change = (
-            session.scalar(
-                select(Change.id).where(
-                    Change.entity == "timeline_event",
-                    Change.entity_id == ev.id,
-                    Change.field.in_(("date", "end_date")),
-                    Change.status == "pending",
-                )
-            )
-            is not None
-        )
-        if has_pending_change:
-            continue
-        cycle = session.get(AdmissionCycle, ev.cycle_id)
-        if cycle is None:
-            continue
-        inst = session.get(Institution, cycle.institution_id)
-        if inst is None:
-            continue
-        prio = "urgent" if ev.event_type in ("result", "admit_card", "application_deadline") else "normal"
-        session.add(
-            Post(
-                kind="reminder",
-                text=render_reminder(
-                    ev,
-                    inst,
-                    today=today,
-                    links=_cycle_links(cycle, inst),
-                    unit=_unit_code(session, ev),
-                    footer=footer,
-                ),
-                status="scheduled",
-                priority_level=prio,
-                document_id=ev.document_id,
-                timeline_event_id=ev.id,
-                scheduled_for=now_utc,
-                decided_by="auto",
-            )
-        )
-        session.add(AppSetting(key=key, value=now_utc.isoformat()))
-        created += 1
-    return created
 
 
 def _digest_item(session: Session, post: Post) -> tuple[Institution, str]:
@@ -285,24 +204,26 @@ def _realert_urgent_pending(session: Session, settings: Settings, now_utc: datet
     return realerts
 
 
-def remind(session: Session, settings: Settings, now: datetime) -> dict[str, Any]:
-    """Create 24h reminders, build the daily digest, expire stale approvals, and re-alert urgent ones."""
+def remind(session: Session, settings: Settings, now: datetime, dry_run: bool = False) -> dict[str, Any]:
+    """Create calendar, digest and extra posts; expire stale approvals, re-alert urgent ones."""
     now_utc = _to_utc(now)
     now_local = now_utc.astimezone(settings.tz)
     today = now_local.date()
 
-    reminders_created = _create_reminders(
-        session, now_utc, today, footer=channel_footer(settings.channel_name, settings.channel_link)
-    )
+    # A test run sends nothing, so it must not use a day's post or a text up.
+    reminders_created = 0 if dry_run else create_calendar(session, settings, now_utc)
     digest_created, digest_items = _create_digest(session, settings, now_utc, now_local)
     expired = _expire_pending(session, settings, now_utc, today)
     realerts_created = _realert_urgent_pending(session, settings, now_utc)
+    session.commit()
+    extra_created = 0 if dry_run else create_extra(session, settings, now_utc)
     session.commit()
 
     return {
         "reminders_created": reminders_created,
         "digest_created": digest_created,
         "digest_items": digest_items,
+        "extra_created": extra_created,
         "realerts_created": realerts_created,
         "expired": expired,
     }

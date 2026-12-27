@@ -2,16 +2,16 @@
 
 import logging
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session
 from telegram.error import BadRequest, Forbidden, TimedOut
 
-from admission_bot.config import Settings
-from admission_bot.db.models import Post, TimelineEvent
-from admission_bot.edit.compose import MAX_TELEGRAM_LEN, _fit_escaped
+from admission_bot.config import QUIET_FROM, QUIET_UNTIL, Settings
+from admission_bot.db.models import ExtraPost, Post, TimelineEvent
+from admission_bot.edit.compose import LAST_DAY_PHRASE, MAX_TELEGRAM_LEN, _fit_escaped
 from admission_bot.edit.editor import _is_paused
 from admission_bot.publish.telegram import ButtonRow, Telegram
 from admission_bot.text import strip_nul
@@ -50,10 +50,41 @@ def _approval_buttons(post_id: int) -> ButtonRow:
     ]
 
 
+# The same words are in dashboard/lib/format.ts (REASON_LABELS).
+REASON_LABELS = {
+    "unknown_institution": "প্রতিষ্ঠান চেনা যায়নি",
+    "institution_mismatch": "নোটিশ অন্য প্রতিষ্ঠানের",
+    "session_not_active": "অন্য শিক্ষাবর্ষের নোটিশ",
+    "cycle_unknown": "এই শিক্ষাবর্ষের তথ্য এখনো নেই",
+    "mixed_letters": "বাংলার ভেতরে অন্য অক্ষর",
+    "stale_date": "তারিখ অনেক পুরোনো",
+    "date_too_far": "তারিখ অনেক দূরের",
+    "baseline": "পুরোনো নোটিশ",
+    "link_unverified": "লিংক অফিসিয়াল সাইটের না",
+    "link_conflict": "আগের লিংকের সাথে মেলে না",
+    "unverified_site": "সাইটের নিরাপত্তা সনদ যাচাই হয়নি",
+    "scanned_pdf": "স্ক্যান করা কাগজ, তারিখ মিলিয়ে দেখুন",
+    "unconfirmed_t2": "শুধু পত্রিকার খবর, অফিসিয়াল সাইটে মেলেনি",
+    "low_confidence": "AI নিশ্চিত না",
+    "admin_approved_conflict": "আপনার অনুমোদিত তারিখের সাথে মেলে না",
+    "date_change_review": "তারিখ বদল, দেখে নিন",
+    "summary_unsafe": "লেখায় সন্দেহজনক লিংক বা নম্বর",
+    "profile_change_pending": "ফি বা যোগ্যতার বদল অপেক্ষায়",
+    "no_facts": "কোনো তারিখ পাওয়া যায়নি",
+    "paused": "বট থামানো ছিল",
+    "needs_review": "দেখে নিন",
+    "audience_unknown": "কাদের জন্য নোটিশ, AI বলেনি",
+}
+
+
+def _reason_text(reason: str) -> str:
+    return ", ".join(REASON_LABELS.get(code, code) for code in reason.split(", "))
+
+
 def _format_admin_approval(post: Post) -> str:
     header = f"🕵️ <b>অনুমোদন প্রয়োজন</b> (#{post.id})"
     if post.reason:
-        header += f"\nকারণ: <code>{_fit_escaped(post.reason, 400)}</code>"
+        header += f"\nকারণ: {_fit_escaped(_reason_text(post.reason), 600)}"
     suffix = f"\n\n{header}"
     if len(post.text) + len(suffix) <= MAX_TELEGRAM_LEN:
         return f"{post.text}{suffix}"
@@ -71,14 +102,59 @@ def _is_chat_unavailable(exc: Exception) -> bool:
     return isinstance(exc, RuntimeError) and "not configured" in str(exc).lower()
 
 
-def _is_stale_reminder(session: Session, post: Post, today) -> bool:
-    if post.kind != "reminder" or post.timeline_event_id is None:
+def _is_stale(post: Post, today: date, settings: Settings) -> bool:
+    """Posts that say "today" or "tomorrow" are wrong on any later day."""
+    if LAST_DAY_PHRASE in post.text:  # an approval resets scheduled_for, so go by when it was written
+        return _to_utc(post.created_at).astimezone(settings.tz).date() < today
+    if post.kind not in ("reminder", "extra"):
         return False
-    ev = session.get(TimelineEvent, post.timeline_event_id)
-    if ev is None:
+    return _to_utc(post.scheduled_for).astimezone(settings.tz).date() < today
+
+
+RESULT_TYPES = ("result", "merit_list", "waiting_list")
+
+
+def _event(session: Session, post: Post) -> TimelineEvent | None:
+    return session.get(TimelineEvent, post.timeline_event_id) if post.timeline_event_id else None
+
+
+def _is_result(session: Session, post: Post) -> bool:
+    ev = _event(session, post)
+    return ev is not None and ev.event_type in RESULT_TYPES
+
+
+def _is_last_day(session: Session, post: Post, today: date) -> bool:
+    if LAST_DAY_PHRASE in post.text:
+        return True
+    ev = _event(session, post)
+    return ev is not None and ev.event_type == "application_deadline" and (ev.end_date or ev.date) == today
+
+
+def _counts_for_the_day(session: Session, post: Post, today: date) -> bool:
+    """The day's limit is for routine news: calendar posts and anything urgent always go."""
+    if post.kind in ("reminder", "digest", "date_change", "correction") or post.priority_level == "urgent":
         return False
-    ev_date = ev.end_date or ev.date
-    return ev_date is not None and ev_date < today
+    return not _is_result(session, post) and not _is_last_day(session, post, today)
+
+
+def day_left(session: Session, settings: Settings, now_utc: datetime) -> int:
+    """How many more routine posts fit into the channel today."""
+    local = now_utc.astimezone(settings.tz)
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    posted = session.scalars(
+        select(Post).where(
+            Post.status == "posted",
+            Post.kind != "alert",
+            Post.telegram_message_id.is_not(None),
+            Post.posted_at >= midnight,
+        )
+    ).all()
+    used = sum(_counts_for_the_day(session, p, local.date()) for p in posted)
+    return max(0, settings.posts_per_day - used)
+
+
+def _links(post: Post) -> ButtonRow | None:
+    return [(label, url) for label, url in post.buttons] if post.buttons else None
 
 
 def publish(
@@ -146,28 +222,52 @@ def publish(
         post = session.get(Post, post_id)
         if post is None:
             continue
-        if _is_stale_reminder(session, post, today):
+        if _is_stale(post, today, settings):
             if not dry_run:
                 post.status = "expired"
+                post.error = "not sent in time: the text was about an earlier day"
+                if post.kind == "extra":  # never sent, so the text can be used again
+                    session.execute(
+                        update(ExtraPost).where(ExtraPost.used_at == post.scheduled_for).values(used_at=None)
+                    )
                 session.commit()
                 stats["expired"] = stats.get("expired", 0) + 1
             continue
         live_due_ids.append(post_id)
 
-    to_send_ids = live_due_ids[:remaining_cap]
-    stats["skipped_rate_limit"] = max(0, len(live_due_ids) - len(to_send_ids))
+    local = now_utc.astimezone(settings.tz)
+    if local.hour >= QUIET_FROM or local.hour < QUIET_UNTIL:
+        due = [(i, session.get(Post, i)) for i in live_due_ids]
+        awake = [i for i, p in due if _is_result(session, p) or _is_last_day(session, p, today)]
+        if len(awake) < len(live_due_ids):
+            stats["waiting_for_morning"] = len(live_due_ids) - len(awake)
+        live_due_ids = awake
+
+    room = day_left(session, settings, now_utc)
+    to_send_ids = []
+    for post_id in live_due_ids:
+        post = session.get(Post, post_id)
+        if len(to_send_ids) >= remaining_cap:
+            break
+        if _counts_for_the_day(session, post, today):
+            if room == 0:
+                continue
+            room -= 1
+        to_send_ids.append(post_id)
+    stats["skipped_rate_limit"] = len(live_due_ids) - len(to_send_ids)
 
     for post_id in to_send_ids:
         post = session.get(Post, post_id)
         if post is None:
             continue
         if dry_run:
-            print(f"[DRY-RUN channel] post#{post.id} ({post.kind}, {post.priority_level}):\n{post.text}\n")
+            print(f"[DRY-RUN channel] post#{post.id} ({post.kind}, {post.priority_level}):\n{post.text}")
+            print(*(f"[ {label}: {url} ]" for label, url in _links(post) or []), "\n")
             continue
         post.status = "sending"
         session.commit()
         try:
-            msg_id = tg.send_channel(post.text)
+            msg_id = tg.send_channel(post.text, _links(post))
         except Exception as e:  # noqa: BLE001 - classify chat-level, permanent, or transient
             err = _safe_error(e, settings)
             if _is_chat_unavailable(e):
@@ -259,7 +359,7 @@ def publish(
             print(f"[DRY-RUN admin-approval] post#{post.id} ({post.reason or ''}):\n{body}\n")
             continue
         try:
-            msg_id = tg.send_admin(body, buttons=buttons)
+            msg_id = tg.send_admin(body, buttons=buttons, links=_links(post))
         except Exception as e:  # noqa: BLE001 - keep pending_approval so admin still gets notified later
             err = _safe_error(e, settings)
             log.error("failed to notify admin for pending post %s: %s", post.id, err)

@@ -65,4 +65,22 @@ describe("buildUpdateFeed", () => {
     );
     expect(item.date).toBe("2026-12-25");
   });
+
+  it("keeps the link buttons of a channel post, without unsafe ones", () => {
+    const [item] = buildUpdateFeed(
+      {
+        posts: [
+          {
+            text: "পোস্ট",
+            posted_at: "2026-12-22T10:00:00Z",
+            buttons: [["আবেদন করো", "https://x.test/apply"], ["খারাপ", "javascript:alert(1)"]],
+          },
+        ],
+        documents: [],
+        changes: [],
+      },
+      season,
+    );
+    expect(item).toMatchObject({ links: [{ label: "আবেদন করো", href: "https://x.test/apply" }] });
+  });
 });

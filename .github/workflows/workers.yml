@@ -1,11 +1,11 @@
-# The bot's worker cycle, every 30 minutes. Free without a minute limit because the repository is public.
+# The bot's worker cycle. Free without a minute limit because the repository is public.
 # A database lock stops this run and one started elsewhere (Render, a laptop) from overlapping.
 name: Admission Bot Workers
 
 on:
   schedule:
-    # Not on the hour or half hour, when GitHub delays or drops scheduled runs.
-    - cron: "7,37 * * * *"
+    # A spare. Supabase starts the bot at :10 and :40 (docs/sql/schedule.sql).
+    - cron: "55 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

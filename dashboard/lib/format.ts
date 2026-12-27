@@ -154,6 +154,7 @@ export const POST_KIND_LABELS: Record<PostKind, string> = {
   digest: "ডেইলি ডাইজেস্ট",
   manual: "ম্যানুয়াল",
   alert: "অ্যালার্ট",
+  extra: "মোটিভেশন ও টিপস",
 };
 
 export const POST_PRIORITY_LABELS: Record<PostPriority, string> = {
@@ -195,3 +196,49 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   waiting_list: "অপেক্ষমাণ তালিকা",
   other: "অন্যান্য",
 };
+
+/** Why a post waits for approval. The same words are in the bot (publish/publisher.py). */
+const REASON_LABELS: Record<string, string> = {
+  unknown_institution: "প্রতিষ্ঠান চেনা যায়নি",
+  institution_mismatch: "নোটিশ অন্য প্রতিষ্ঠানের",
+  session_not_active: "অন্য শিক্ষাবর্ষের নোটিশ",
+  cycle_unknown: "এই শিক্ষাবর্ষের তথ্য এখনো নেই",
+  mixed_letters: "বাংলার ভেতরে অন্য অক্ষর",
+  stale_date: "তারিখ অনেক পুরোনো",
+  date_too_far: "তারিখ অনেক দূরের",
+  baseline: "পুরোনো নোটিশ",
+  link_unverified: "লিংক অফিসিয়াল সাইটের না",
+  link_conflict: "আগের লিংকের সাথে মেলে না",
+  unverified_site: "সাইটের নিরাপত্তা সনদ যাচাই হয়নি",
+  scanned_pdf: "স্ক্যান করা কাগজ, তারিখ মিলিয়ে দেখুন",
+  unconfirmed_t2: "শুধু পত্রিকার খবর, অফিসিয়াল সাইটে মেলেনি",
+  low_confidence: "AI নিশ্চিত না",
+  admin_approved_conflict: "আপনার অনুমোদিত তারিখের সাথে মেলে না",
+  date_change_review: "তারিখ বদল, দেখে নিন",
+  summary_unsafe: "লেখায় সন্দেহজনক লিংক বা নম্বর",
+  profile_change_pending: "ফি বা যোগ্যতার বদল অপেক্ষায়",
+  no_facts: "কোনো তারিখ পাওয়া যায়নি",
+  paused: "বট থামানো ছিল",
+  needs_review: "দেখে নিন",
+};
+
+export function reasonText(reason: string): string {
+  return reason
+    .split(", ")
+    .map((code) => REASON_LABELS[code] ?? code)
+    .join(", ");
+}
+
+/** Why the bot left a notice out (documents.error of an irrelevant notice). */
+const DROP_LABELS: Record<string, string> = {
+  "audience: postgraduate": "মাস্টার্স, পিএইচডি বা এ ধরনের ভর্তি",
+  "audience: current_students": "ভর্তি হয়ে যাওয়া শিক্ষার্থীদের জন্য",
+  "audience: other": "অনার্স ভর্তির নোটিশ না",
+  "not an admission notice": "ভর্তির নোটিশ না",
+  "menu label": "সাইটের মেনুর লেখা, নোটিশ না",
+  "earlier session": "আগের শিক্ষাবর্ষের নোটিশ",
+};
+
+export function dropReasonText(error: string | null): string {
+  return DROP_LABELS[error ?? ""] ?? error ?? "ভর্তির সাথে সম্পর্ক পাওয়া যায়নি";
+}

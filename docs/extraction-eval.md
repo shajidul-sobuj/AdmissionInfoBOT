@@ -1,5 +1,25 @@
 # Extraction Evaluation & Live Source Dry-Run
 
+## 2026-12-27: which notices belong on the channel
+
+48 of 48 enabled sources read, 378 notices, 16 of them from the last 7 days. 31 notices were labelled by hand
+(18 undergraduate, 13 not) and run through the real title filter and AI, in a throwaway database.
+
+| Measure | Result | Target |
+|---|---|---|
+| Right selection | 30 / 31 (97%) | 95% |
+| Wrong notice let through | 0 / 13 | 0 |
+| Undergraduate notice missed | 1 / 18: RUET "Admission Schedule", a page whose text is mostly its menu | |
+| Wrong date that would be posted without approval | 0 | 0 |
+
+Re-run on 2026-12-27 after "audience" became mandatory: 28 of the 29 notices read were right, the same RUET page was missed, and none was wrongly let through. Two were not read (AI service busy); the bot retries those.
+
+The light Gemini model, which answered most calls because the main one was overloaded, misread two scans:
+KUET's circular as 2025 instead of 2026, and IU's exam as 28 March instead of the printed 29 March 2027
+(IU's own weekday, Sunday, does not fit that date). Scans always wait for the admin, who must compare the dates.
+
+---
+
 Date: 2026-12-23
 Target: **≥ 90% correct dates**, **0 wrong auto-publishable items** (spec §14).
 

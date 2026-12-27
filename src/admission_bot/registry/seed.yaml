@@ -158,6 +158,16 @@ sources:
     parser_config:
       insecure_tls: true
 
+  # The same page's notice table, for the files themselves.
+  - name: কুয়েট (KUET) — ভর্তি নোটিশ ফাইল
+    url: https://admission.kuet.ac.bd/#notices
+    kind: html
+    trust_tier: 1
+    institution: ckruet
+    parser_config:
+      insecure_tls: true
+      link_contains: /notices/
+
   - name: রুয়েট (RUET) — ভর্তি পোর্টাল
     url: https://admission.ruet.ac.bd/
     kind: page_watch
@@ -193,15 +203,25 @@ sources:
 
   - name: ইসলামী বিশ্ববিদ্যালয় (IU) — ভর্তি বিজ্ঞপ্তি
     url: https://www.iu.ac.bd/index.php/site/notice/Mg==
-    kind: page_watch
+    kind: html
     trust_tier: 1
     institution: iu
+    parser_config:
+      link_contains: /public/images/notice/  # "VIEW" links; the title stands beside them
 
   - name: জগন্নাথ বিশ্ববিদ্যালয় (JnU) — ভর্তি পোর্টাল
     url: https://jnuadmission.com/
     kind: page_watch
     trust_tier: 1
     institution: jnu
+
+  - name: জগন্নাথ বিশ্ববিদ্যালয় (JnU) — ভর্তি নোটিশ বোর্ড
+    url: https://jnuadmission.com/notices
+    kind: html
+    trust_tier: 1
+    institution: jnu
+    parser_config:
+      link_contains: /pdf
 
   - name: খুলনা বিশ্ববিদ্যালয় (KU) — ভর্তি নোটিশ
     url: https://ku.ac.bd/notices
@@ -217,6 +237,7 @@ sources:
     url: https://www.prothomalo.com/stories.rss
     kind: rss
     trust_tier: 2
+    enabled: false  # shows only a few stories; the news lists below have every headline
     parser_config:
       require_keywords: [ভর্তি, গুচ্ছ, এমবিবিএস, admission]
 
@@ -224,8 +245,34 @@ sources:
     url: https://www.thedailystar.net/frontpage/rss.xml
     kind: rss
     trust_tier: 2
+    enabled: false  # never had an admission story
     parser_config:
       require_keywords: [ভর্তি, গুচ্ছ, এমবিবিএস, admission, admissions, MBBS, university admission, HSC]
+
+  # The papers' own lists of their last two days' headlines (checked 2026-12-27).
+  - name: প্রথম আলো — খবরের তালিকা
+    url: https://www.prothomalo.com/news_sitemap.xml
+    kind: rss
+    trust_tier: 2
+    parser_config: &news
+      require_keywords: [ভর্তি, গুচ্ছভুক্ত, ইউনিটের ফল, ইউনিটের পরীক্ষা, এমবিবিএস, মেধাতালিকা]
+      # Hospital news, schools, and stories about one student.
+      exclude_keywords:
+        [হাসপাতাল, গুলিভর্তি, গুলি ভর্তি, ডেঙ্গু, স্কুল, বিকেএসপি, ক্যাডেট কলেজ, দুশ্চিন্তা, দুঃশ্চিন্তা, অনিশ্চিত,
+         সুযোগ পেয়েছেন, সুযোগ পেলেন, পড়ার সুযোগ, সুযোগ তারা, চান্স, অদম্য, সংবর্ধনা, নেপথ্যে, মেধার জয়, ভাষা সার্টিফিকেট,
+         বস্তাভর্তি, ট্রাকভর্তি]
+
+  - name: আজকের পত্রিকা — খবরের তালিকা
+    url: https://www.ajkerpatrika.com/news-sitemap.xml
+    kind: rss
+    trust_tier: 2
+    parser_config: *news
+
+  - name: ঢাকা পোস্ট — খবরের তালিকা
+    url: https://www.dhakapost.com/sitemaps/news-sitemap.xml
+    kind: rss
+    trust_tier: 2
+    parser_config: *news
 
   - name: চট্টগ্রাম বিশ্ববিদ্যালয় — হোমপেজ নোটিশ
     url: https://cu.ac.bd/

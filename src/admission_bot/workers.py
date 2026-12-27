@@ -268,7 +268,7 @@ def build_worker_fns(
 
     def _reminder() -> dict[str, Any]:
         with session_factory() as s:
-            return remind(s, settings, now)
+            return remind(s, settings, now, dry_run=dry_run)
 
     def _publisher() -> dict[str, Any]:
         tg = FakeTelegram() if fake else TelegramClient(settings)

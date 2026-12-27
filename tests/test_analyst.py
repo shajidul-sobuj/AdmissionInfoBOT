@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -31,6 +31,7 @@ from admission_bot.db.models import (
     Unit,
 )
 from admission_bot.storage import Storage
+from admission_bot.text import is_postgraduate_only
 from tests.test_collector import fake_resolver
 
 TODAY = date(2026, 12, 22)
@@ -74,7 +75,8 @@ def world(db: Session):
 
 def result(**kw) -> ExtractionResult:
     base = dict(
-        is_admission_notice=True, institution_name="University of Dhaka", session="2026-27",
+        is_admission_notice=True, audience="undergraduate",
+        institution_name="University of Dhaka", session="2026-27",
         title_bn="ভর্তি", summary_bn="সারসংক্ষেপ",
         facts=[
             ExtractedFact(
@@ -366,7 +368,7 @@ def test_baseline_or_bad_label_or_bad_evidence_creates_no_cycle(world, settings,
     run(
         world,
         # processed b, c, then the baseline a
-        [result(session="২০২৭-২৮"), result(session="2027-28"), result(session="2027-28")],
+        [result(session="2027-29"), result(session="2027-28"), result(session="2027-28")],
         settings, storage, client,
     )  # fmt: skip
     assert world.scalars(select(AdmissionCycle).where(AdmissionCycle.active.is_(False))).all() == []
@@ -386,6 +388,13 @@ def test_confirmation_rejected_for_other_universitys_official_domain(world, sett
     doc, route = _news_confirm(world, settings, storage, client, url, f"<html><body>{BODY}</body></html>")
     assert not route.called
     assert not extraction_of(world, doc).confirmed_official
+
+
+def test_confirmation_needs_a_secure_page(world, settings, storage, client):
+    url = OFFICIAL_URL.replace("https://", "http://")
+    page = f"<html><body>{BODY}</body></html>"
+    doc, route = _news_confirm(world, settings, storage, client, url, page)
+    assert not route.called and not extraction_of(world, doc).confirmed_official
 
 
 def test_confirmation_rejected_when_page_does_not_name_institution(world, settings, storage, client):
@@ -769,3 +778,93 @@ def test_mixed_letters_never_publishable(world, settings, storage, client):
     run(world, [result(summary_bn="স্নাতক শ্রেণifying ভর্তি")], settings, storage, client)
     ex = extraction_of(world, doc)
     assert "mixed_letters" in ex.validation_problems and not ex.publishable
+
+
+def test_old_backlog_without_news_value_costs_no_ai_call(world, settings, storage, client):
+    old = add_doc(world, baseline=True, title="২০২৫-২০২৬ শিক্ষাবর্ষে ভর্তি বিজ্ঞপ্তি")
+    menu = add_doc(world, baseline=True, title="Undergraduate Admission")
+    new = add_doc(world, baseline=True, title="২০২৫-২৬ এর পর ২০২৬-২৭ শিক্ষাবর্ষে ভর্তি")
+    fresh = add_doc(world, title="২০২৫-২৬ শিক্ষাবর্ষে ভর্তির মেধাতালিকা")
+    stats, _ = run(world, [result(), result()], settings, storage, client)
+    assert (old.status, menu.status) == ("irrelevant", "irrelevant")
+    assert "irrelevant" not in (new.status, fresh.status) and stats["processed"] == 4
+
+
+def test_newest_backlog_first(world, settings, storage, client):
+    first = add_doc(world, baseline=True, title="ভর্তি notice a")
+    last = add_doc(world, baseline=True, title="ভর্তি notice b")
+    run(world, [result()], settings, storage, client, max_calls=1)
+    assert (first.status, last.status) == ("fetched", "analyzed")
+
+
+def test_prompt_leaves_out_notices_for_current_students():
+    for word in ("semester", "course registration", "convocation", "M.Phil", "school"):
+        assert word in EXTRACTION_PROMPT, word
+
+
+@pytest.mark.parametrize("audience", ["postgraduate", "current_students", "other"])
+def test_only_undergraduate_notices_go_on(world, settings, storage, client, audience):
+    doc = add_doc(world, title="ভর্তি পরীক্ষার ফলাফল")
+    run(world, [result(audience=audience)], settings, storage, client)
+    assert doc.status == "irrelevant" and doc.error == f"audience: {audience}"
+    assert not extraction_of(world, doc).publishable
+
+
+def test_masters_notice_is_dropped_without_an_ai_call(world, settings, storage, client):
+    doc = add_doc(world, title="ফার্মেসী ডিসিপ্লিনে M.Pharm. ভর্তি পরীক্ষার ফলাফল")
+    both = add_doc(world, title="Admission Notice: Bachelor's and Master's Programmes")
+    _, provider = run(world, [result()], settings, storage, client)
+    assert doc.status == "irrelevant" and both.status == "analyzed"
+
+
+def test_unverified_connection_needs_approval(world, settings, storage, client):
+    """A site read without checking its certificate could be someone else: a person looks first."""
+    source = world.scalar(select(Source).where(Source.tier == 1))
+    source.parser_config = {"insecure_tls": True}
+    doc = add_doc(world)
+    run(world, [result()], settings, storage, client)
+    ex = extraction_of(world, doc)
+    assert doc.status == "analyzed" and not ex.publishable
+    assert "unverified_site" in ex.validation_problems  # keeps it out of the profile too
+
+
+@pytest.mark.parametrize(
+    ("written", "stored"),
+    [("2026-2027", "2026-27"), ("২০২৬–২৭", "2026-27"), ("2026-27", "2026-27"), ("2027-29", "2027-29")],
+)
+def test_session_is_stored_one_way(written, stored):
+    assert result(session=written).session == stored
+
+
+def test_dated_backlog_goes_newest_first(world, settings, storage, client):
+    old = add_doc(world, baseline=True, title="ভর্তি notice old")
+    new = add_doc(world, baseline=True, title="ভর্তি notice new")
+    undated = add_doc(world, baseline=True, title="ভর্তি notice undated")
+    old.published_at, new.published_at = datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 12, 1, tzinfo=UTC)
+    world.commit()
+    run(world, [result()], settings, storage, client, max_calls=1)
+    assert (old.status, new.status, undated.status) == ("fetched", "analyzed", "fetched")
+
+
+def test_unknown_audience_waits_for_the_admin(world, settings, storage, client):
+    doc = add_doc(world)
+    run(world, [result(audience=None)], settings, storage, client)
+    assert doc.status == "analyzed"
+    ex = extraction_of(world, doc)
+    assert not ex.publishable and "audience_unknown" in ex.validation_problems
+
+
+@pytest.mark.parametrize(
+    ("title", "skipped"),
+    [
+        ("BBA & MBA Admission Spring 2027", False),
+        ("B.Pharm and M.Pharm admission", False),
+        ("LL.B (Hons) & LL.M Admission", False),
+        ("বিবিএ ও এমবিএ ভর্তি বিজ্ঞপ্তি", False),
+        ("MBA Admission Spring 2027", True),
+        ("এমবিএ ভর্তি বিজ্ঞপ্তি", True),
+        ("LL.M Admission", True),
+    ],
+)
+def test_combined_bachelor_and_master_notices_are_read(title, skipped):
+    assert is_postgraduate_only(title) is skipped

@@ -6,6 +6,7 @@ import logging
 import re
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import Any
@@ -41,6 +42,7 @@ PDF_PAGES = 5
 MAX_IMAGE_PIXELS = 16_000_000  # what we decode at once (about 64 MB); the free server has 512 MB
 IMAGE_BOX = (2500, 3500)  # an A4 page at 300 dpi, plenty for the AI to read
 IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
+FRESH_DAYS = 7  # a notice dated within this many days is news even when its source is new
 OLD_NOTICE_DAYS = 45  # an API notice older than this is history, even when first seen today
 MAX_TEXT_CHARS = 50_000
 MAX_TITLE_CHARS = 300
@@ -103,6 +105,8 @@ def _get_capped(
         with client.stream("GET", url, follow_redirects=False) as resp:
             if resp.is_redirect and resp.headers.get("location"):
                 url = urljoin(str(resp.url), resp.headers["location"])
+                if resp.url.scheme == "https" and not url.startswith("https://"):
+                    raise RedirectBlocked("redirect from https to http")  # anyone could answer there
                 if not host_allowed(url, source_url, cfg):
                     raise RedirectBlocked(f"redirect to disallowed host: {urlsplit(url).hostname}")
                 continue
@@ -157,6 +161,8 @@ def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings:
         raise ValueError("Google Drive returned a page instead of the file")
     if cfg.get("page_file") and "html" in ctype:  # the page is only a frame around the notice's PDF
         file_url = embedded_file(_decode(content, resp), str(resp.url), cfg["page_file"])
+        if file_url and resp.url.scheme == "https":
+            file_url = re.sub(r"^http://", "https://", file_url)
         if file_url and host_allowed(file_url, doc.source.url, cfg):
             content, resp = _get_capped(client, file_url, settings, doc.source.url, cfg)
             ctype = resp.headers.get("content-type", "").lower()
@@ -216,6 +222,12 @@ def _json_has_items(content: bytes, cfg: dict[str, Any]) -> bool:
     return isinstance(items, list) and bool(items)
 
 
+@dataclass
+class WatchLink(FoundLink):
+    text: str = ""
+    lines: list[str] = field(default_factory=list)
+
+
 def _discover(
     source: Source, client: httpx.Client, session: Session, settings: Settings
 ) -> tuple[list[FoundLink], list[str] | None]:
@@ -242,10 +254,14 @@ def _discover(
             raise NoLinksError("page has no text")
         page_url = cfg.get("page_url") or source.url  # what readers open, when we read a bare data file
         links = [
-            FoundLink(
-                f"{page_url}#{hashlib.sha256(line.encode()).hexdigest()[:12]}", line[:MAX_TITLE_CHARS], None
+            WatchLink(
+                f"{page_url}#{hashlib.sha256(b.text.encode()).hexdigest()[:12]}",
+                b.title[:MAX_TITLE_CHARS],
+                None,
+                b.text,
+                b.lines,
             )
-            for line in new
+            for b in new
         ]
         return links, current
     if not html_has_links(html):
@@ -286,7 +302,9 @@ def _collect_source(
             )
             alerts += 1
         if not baseline and len(links) > settings.max_items_per_source:
-            overflow_norm = {normalize(x.title) for x in links[settings.max_items_per_source :]}
+            overflow_norm = {
+                normalize(line) for x in links[settings.max_items_per_source :] for line in x.lines
+            }
     links = links[: settings.max_items_per_source]
     new_docs = 0
     retry = session.scalars(
@@ -297,6 +315,7 @@ def _collect_source(
     ).all()
     for doc in retry:
         _attempt_body(session, doc, client, storage, settings, now)
+    fresh_after = now - timedelta(days=FRESH_DAYS)
     old_before = now - timedelta(days=OLD_NOTICE_DAYS)
     is_api = bool((source.parser_config or {}).get("json_items"))
     for link in links:
@@ -307,20 +326,21 @@ def _collect_source(
             source_id=source.id, institution_id=source.institution_id, url=strip_nul(link.url),
             title=strip_nul(link.title), published_at=link.published_at, content_hash=chash,
             tier=source.tier, status="new",
-            baseline=baseline or bool(is_api and link.published_at and link.published_at < old_before),
+            baseline=(baseline and not (link.published_at and link.published_at >= fresh_after))
+            or bool(is_api and link.published_at and link.published_at < old_before),
         )  # fmt: skip
         session.add(doc)
         session.flush()
         new_docs += 1
         if source.kind == "page_watch":
-            doc.text = doc.title
+            doc.text = strip_nul(link.text)[:MAX_TEXT_CHARS]
             doc.status, doc.fetched_at = "fetched", now
         else:
             _attempt_body(session, doc, client, storage, settings, now)
     if watch_lines is not None:
         # Leave overflow admission lines unseen so the next run picks them up.
         seen_lines = (
-            [line for line in watch_lines if normalize(line[:MAX_TITLE_CHARS]) not in overflow_norm]
+            [line for line in watch_lines if normalize(line) not in overflow_norm]
             if overflow_norm
             else watch_lines
         )
