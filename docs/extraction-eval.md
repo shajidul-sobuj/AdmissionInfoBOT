@@ -12,6 +12,8 @@
 | Undergraduate notice missed | 1 / 18: RUET "Admission Schedule", a page whose text is mostly its menu | |
 | Wrong date that would be posted without approval | 0 | 0 |
 
+Re-run on 2026-12-27 after "audience" became mandatory: 28 of the 29 notices read were right, the same RUET page was missed, and none was wrongly let through. Two were not read (AI service busy); the bot retries those.
+
 The light Gemini model, which answered most calls because the main one was overloaded, misread two scans:
 KUET's circular as 2025 instead of 2026, and IU's exam as 28 March instead of the printed 29 March 2027
 (IU's own weekday, Sunday, does not fit that date). Scans always wait for the admin, who must compare the dates.
