@@ -336,12 +336,17 @@ def _fail_stale_runs(session: Session, now_utc: datetime) -> int:
 
 
 def _send_report(
-    tg: Telegram, runs: list[WorkerRun], factory: Callable[[], Session], settings: Settings, started: datetime
+    tg: Telegram,
+    runs: list[WorkerRun],
+    factory: Callable[[], Session],
+    settings: Settings,
+    started: datetime,
+    killed: bool,
 ) -> None:
     """Tell the admin how this cycle went. The work is done by now, so a failure is only logged."""
     try:
         with factory() as s:
-            text, silent = build_report(s, runs, settings, started)
+            text, silent = build_report(s, runs, settings, started, killed)
         tg.send_admin(text, silent=silent)
     except Exception as e:  # noqa: BLE001
         log.warning("cycle report not sent: %s", _safe_error(e, settings))
@@ -366,8 +371,8 @@ def run_all(
     try:
         run_now = _to_utc(now or datetime.now(UTC))
         with factory() as s:
-            if _fail_stale_runs(s, run_now):
-                s.commit()
+            killed = _fail_stale_runs(s, run_now) > 0
+            s.commit()
         fns = worker_fns or build_worker_fns(cfg, factory, now=run_now, dry_run=dry_run, fake=_is_fake_mode())
         runs: list[WorkerRun] = []
         for name in WORKER_NAMES:
@@ -380,7 +385,7 @@ def run_all(
         if tg is None and worker_fns is None and cfg.telegram_enabled and not _is_fake_mode():
             tg = TelegramClient(cfg)
         if tg is not None and not dry_run:
-            _send_report(tg, runs, factory, cfg, run_now)
+            _send_report(tg, runs, factory, cfg, run_now, killed)
         return runs
     finally:
         if owned_engine is not None:

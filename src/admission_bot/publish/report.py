@@ -12,7 +12,7 @@ from admission_bot.edit.compose import _fit_escaped, bn_time
 from admission_bot.text import bn_date, to_bn_digits
 
 MAX_LISTED = 5
-MAX_LINE = 90  # keeps the longest report under Telegram's 4096 characters
+MAX_LINE = 100  # keeps the longest report under Telegram's 4096 characters
 MANY_SITES = 5  # one or two sites are always down; this many at once means trouble
 _TAG_RE = re.compile(r"<[^>]+>")
 
@@ -34,7 +34,6 @@ SERVICE_LABELS = {
     "gemini-lite": "Gemini Lite AI",
     "groq": "Groq AI",
 }
-SERVICE_STATES = {"down": "বন্ধ", "degraded": "সমস্যা"}
 
 
 def _count(n: int) -> str:
@@ -72,14 +71,19 @@ def _site_error(error: str | None) -> str:
 
 
 def build_report(
-    session: Session, runs: list[WorkerRun], settings: Settings, started: datetime
+    session: Session, runs: list[WorkerRun], settings: Settings, started: datetime, killed: bool = False
 ) -> tuple[str, bool]:
-    """(HTML text, silent). `started` is when this cycle began; posts and notices since then are new."""
+    """(HTML text, silent). `started` is when this cycle began; posts and notices since then are new.
+
+    `killed`: the cycle before this one was cut off, so it could not send a report itself.
+    """
     by_name = {r.worker: r for r in runs}
     stats = {name: run.stats or {} for name, run in by_name.items()}
     problems: list[str] = []
     notes: list[str] = []
 
+    if killed:
+        problems.append("আগের বারের কাজ মাঝপথে থেমে গিয়েছিল")
     for run in runs:
         label = WORKER_LABELS.get(run.worker, run.worker)
         if run.status == "failed":
@@ -87,14 +91,29 @@ def build_report(
         elif run.status == "skipped":
             notes.append(f"{label} বন্ধ আছে")
     for row in session.scalars(select(ServiceHealth).order_by(ServiceHealth.service)):
-        if row.status in SERVICE_STATES:
-            problems.append(f"{SERVICE_LABELS.get(row.service, row.service)}: {SERVICE_STATES[row.status]}")
+        label = SERVICE_LABELS.get(row.service, row.service)
+        if row.status == "down":
+            problems.append(f"{label}: বন্ধ")
+        elif row.status == "degraded":  # a used-up AI limit or a filling disk; the bot works on
+            (problems if row.service == "channel" else notes).append(f"{label}: {row.detail or 'সমস্যা'}")
     sites_failed = stats.get("collector", {}).get("sources_failed", 0)
     sites_ok = stats.get("collector", {}).get("sources_ok", 0)
     if sites_failed >= MANY_SITES:
         problems.append(f"একসাথে {_count(sites_failed)} সাইট পড়া যায়নি")
     if n := stats.get("publisher", {}).get("failed", 0):
         problems.append(f"{_count(n)} মেসেজ পাঠানো যায়নি")
+    read = stats.get("analyst", {})
+    unread = read.get("needs_review", 0) + read.get("retry_later", 0)
+    if unread:
+        problems.append(f"{_count(unread)} নোটিশ AI পড়তে পারেনি")
+    if n := stats.get("editor", {}).get("errors", 0):
+        problems.append(f"{_count(n)} নোটিশের তথ্য লেখা যায়নি")
+    if stats.get("publisher", {}).get("retry_later"):
+        problems.append("চ্যানেলে পাঠানো যায়নি, পরের বার আবার চেষ্টা হবে")
+    if stats.get("collector", {}).get("deadline_hit"):
+        notes.append("সময় শেষ, সব সাইট দেখা হয়নি")
+    if n := stats.get("publisher", {}).get("files_failed", 0):
+        notes.append(f"{_count(n)} PDF পাঠানো যায়নি")
     if stats.get("publisher", {}).get("channel_unavailable"):
         problems.append("চ্যানেলে পোস্ট করা যাচ্ছে না")
     if stats.get("analyst", {}).get("quota_exhausted"):
@@ -102,13 +121,17 @@ def build_report(
     if stats.get("publisher", {}).get("paused"):
         notes.append("বট থামানো আছে, চ্যানেলে কিছু যাবে না")
 
+    if not (problems or notes or sites_failed):
+        partial = [r.worker for r in runs if r.status == "partial"]
+        notes += [f"{WORKER_LABELS.get(w, w)}: পুরো কাজ হয়নি" for w in partial]
+
     local = started.astimezone(settings.tz)
     when = f"{bn_date(local.date())}, {bn_time(local.strftime('%I:%M %p'))}"
     head = [f"🤖 <b>বট রিপোর্ট</b> ({when})"]
     if problems:
         head += [f"⚠️ <b>{_count(len(problems))} সমস্যা</b>", *_bullets(problems)]
     else:
-        head.append("✅ সব ঠিক আছে")
+        head.append("✅ বড় কোনো সমস্যা নেই" if notes or sites_failed else "✅ সব ঠিক আছে")
     head += [f"ℹ️ {_fit_escaped(note, MAX_LINE)}" for note in notes]
 
     sites = f"🌐 {_count(sites_ok + sites_failed)} সাইট দেখা হয়েছে, {_count(sites_ok)} ঠিক"
@@ -118,7 +141,7 @@ def build_report(
             select(Source).where(Source.enabled, Source.fail_count > 0).order_by(Source.fail_count, Source.id)
         ).all()
         # The reason comes last, so a long name is cut instead of it.
-        block += _bullets([f"{s.name[:45]}: {_site_error(s.last_error)}" for s in bad])
+        block += _bullets([f"{s.name[:60]}: {_site_error(s.last_error)}" for s in bad])
 
     new = session.scalars(
         select(Document.title)
@@ -126,11 +149,10 @@ def build_report(
         .order_by(Document.id)
     ).all()
     block += [f"🆕 নতুন নোটিশ: {_count(len(new))}", *_bullets(list(new))]
-    read = stats.get("analyst", {})
-    if read.get("processed"):
+    checked = read.get("processed", 0) - unread
+    if checked > 0:
         block.append(
-            f"🧠 AI পড়েছে: {_count(read['processed'])} "
-            f"(ভর্তির বাইরে বলে বাদ {_count(read.get('irrelevant', 0))})"
+            f"🧠 যাচাই হয়েছে: {_count(checked)} নোটিশ (ভর্তির বাইরে বলে বাদ {_count(read.get('irrelevant', 0))})"
         )
 
     channel = Post.kind != "alert"

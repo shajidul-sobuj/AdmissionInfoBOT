@@ -209,3 +209,54 @@ def test_a_report_that_cannot_be_sent_never_breaks_the_cycle(tmp_path):
             raise OSError("reset by peer")
 
     assert len(cycle(tmp_path, Down())) == len(WORKER_NAMES)
+
+
+def test_a_used_up_ai_limit_is_a_note_but_a_channel_without_rights_is_a_problem(db: Session):
+    db.add(ServiceHealth(service="gemini", status="degraded", detail="কোটা শেষ (429)"))
+    db.commit()
+    text, silent = report(db)
+    assert "✅ বড় কোনো সমস্যা নেই" in text and "ℹ️ Gemini AI: কোটা শেষ (429)" in text and silent is True
+    db.add(ServiceHealth(service="channel", status="degraded", detail="পোস্ট করার অনুমতি নেই"))
+    db.commit()
+    text, silent = report(db)
+    assert "⚠️" in text and "চ্যানেল: পোস্ট করার অনুমতি নেই" in text and silent is False
+
+
+@pytest.mark.parametrize(
+    ("stats", "said", "rings"),
+    [
+        ({"analyst": {"processed": 3, "needs_review": 1, "retry_later": 2}}, "৩টি নোটিশ AI পড়তে পারেনি", True),
+        ({"editor": {"processed": 3, "errors": 3}}, "৩টি নোটিশের তথ্য লেখা যায়নি", True),
+        ({"publisher": {"retry_later": 1}}, "চ্যানেলে পাঠানো যায়নি, পরের বার আবার চেষ্টা হবে", True),
+        ({"collector": {"sources_ok": 6, "deadline_hit": True}}, "সময় শেষ, সব সাইট দেখা হয়নি", False),
+        ({"publisher": {"files_failed": 1}}, "১টি PDF পাঠানো যায়নি", False),
+    ],
+)
+def test_work_that_did_not_get_done_is_never_called_fine(db: Session, stats, said, rings):
+    text, silent = report(db, **stats)
+    assert said in text and "সব ঠিক আছে" not in text and silent is not rings
+
+
+def test_an_unexplained_partial_run_is_never_called_fine(db: Session):
+    all_runs = runs()
+    all_runs[3].status = "partial"
+    text, _ = build_report(db, all_runs, SETTINGS, NOW)
+    assert "তথ্য মেলানো ও লেখা: পুরো কাজ হয়নি" in text and "সব ঠিক আছে" not in text
+
+
+def test_notices_that_could_not_be_read_are_not_counted_as_checked(db: Session):
+    text, _ = report(db, analyst={"processed": 5, "irrelevant": 1, "needs_review": 1, "retry_later": 2})
+    assert "যাচাই হয়েছে: ২টি নোটিশ (ভর্তির বাইরে বলে বাদ ১টি)" in text
+
+
+def test_a_check_that_was_killed_is_told_by_the_next_one(tmp_path):
+    engine = make_engine(f"sqlite:///{tmp_path}/r.db")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as s:
+        s.add(WorkerRun(worker="collector", status="running", started_at=NOW - timedelta(hours=1)))
+        s.commit()
+    tg = FakeTelegram()
+    fns = {name: dict for name in WORKER_NAMES}
+    run_all(settings=SETTINGS, session_factory=factory, now=NOW, worker_fns=fns, tg=tg)
+    assert "আগের বারের কাজ মাঝপথে থেমে গিয়েছিল" in tg.admin_messages[0][0]
