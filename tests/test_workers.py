@@ -94,7 +94,7 @@ def test_quota_exhausted_stats_marks_partial_and_alerts_once(tmp_path):
     with factory() as s:
         alerts = s.scalars(select(Post).where(Post.kind == "alert")).all()
         assert len(alerts) == 1
-        assert "analyst" in alerts[0].text
+        assert "সীমা শেষ" in alerts[0].text
 
 
 def test_non_quota_failures_in_stats_mark_partial_without_worker_alert(tmp_path):

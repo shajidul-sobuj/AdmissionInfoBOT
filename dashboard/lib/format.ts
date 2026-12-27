@@ -212,14 +212,22 @@ const REASON_LABELS: Record<string, string> = {
   unverified_site: "সাইটের নিরাপত্তা সনদ যাচাই হয়নি",
   scanned_pdf: "স্ক্যান করা কাগজ, তারিখ মিলিয়ে দেখুন",
   unconfirmed_t2: "শুধু পত্রিকার খবর, অফিসিয়াল সাইটে মেলেনি",
+  evidence_not_in_document: "AI যে লাইন দেখিয়েছে সেটা নোটিশে নেই",
+  date_not_in_evidence: "তারিখটা নোটিশের লেখার সাথে মেলেনি",
+  year_not_in_document: "নোটিশে সাল লেখা নেই",
   low_confidence: "AI নিশ্চিত না",
   admin_approved_conflict: "আপনার অনুমোদিত তারিখের সাথে মেলে না",
+  date_conflict: "আগের তারিখের সাথে মেলে না",
+  t2_date_conflict: "পত্রিকার তারিখ আগের তারিখের সাথে মেলে না",
+  older_notice_conflict: "পুরোনো নোটিশে অন্য তারিখ",
+  recency_unknown: "কোন নোটিশটা নতুন, বোঝা যায়নি",
   date_change_review: "তারিখ বদল, দেখে নিন",
   summary_unsafe: "লেখায় সন্দেহজনক লিংক বা নম্বর",
   profile_change_pending: "ফি বা যোগ্যতার বদল অপেক্ষায়",
   no_facts: "কোনো তারিখ পাওয়া যায়নি",
   paused: "বট থামানো ছিল",
   needs_review: "দেখে নিন",
+  audience_unknown: "কাদের জন্য নোটিশ, AI বলেনি",
 };
 
 export function reasonText(reason: string): string {

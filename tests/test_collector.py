@@ -655,7 +655,7 @@ def test_page_watch_burst_over_15_lines_marks_baseline_and_alerts(db, client, st
     docs = db.scalars(select(Document)).all()
     assert len(docs) == 17 and all(d.baseline is True for d in docs)
     alerts = db.scalars(select(Post).where(Post.kind == "alert")).all()
-    assert len(alerts) == 1 and "layout change" in alerts[0].text.lower()
+    assert len(alerts) == 1 and "সম্ভবত সাইটের পাতা বদলেছে" in alerts[0].text
     assert stats["alerts"] == 1
 
 

@@ -34,7 +34,7 @@ from admission_bot.collect.parsers import (
 from admission_bot.config import Settings
 from admission_bot.db.models import AppSetting, Document, Post, Source
 from admission_bot.storage import Storage
-from admission_bot.text import content_hash, html_escape, normalize, strip_nul
+from admission_bot.text import content_hash, html_escape, normalize, strip_nul, to_bn_digits
 
 log = logging.getLogger(__name__)
 
@@ -299,8 +299,9 @@ def _collect_source(
                     priority_level="urgent",
                     reason="page_watch_layout_change",
                     text=(
-                        f"layout change? <b>{html_escape(source.name)}</b> ({html_escape(source.url)}) - "
-                        f"{len(links)} new lines in one run; stored as baseline (no posts)."
+                        f"⚠️ <b>{html_escape(source.name)}</b>: একবারে {to_bn_digits(len(links))}টি নতুন লেখা "
+                        "দেখা গেছে, সম্ভবত সাইটের পাতা বদলেছে। এগুলো পুরোনো হিসেবে রাখা হয়েছে, পোস্ট হবে না। "
+                        f"নতুন কোনো নোটিশ আছে কিনা একবার দেখে নিন: {html_escape(source.url)}"
                     ),
                 )
             )
@@ -378,8 +379,8 @@ def _record_failure(session: Session, source_id: int, error: str, settings: Sett
             Post(
                 kind="alert", status="scheduled", scheduled_for=now, reason="source_failure",
                 text=(
-                    f"Source failing: <b>{html_escape(source.name)}</b> ({html_escape(source.url)}) - "
-                    f"{source.fail_count} consecutive failures. Last error: {html_escape(clean_error)}"
+                    f"⚠️ <b>{html_escape(source.name)}</b>: পরপর {to_bn_digits(source.fail_count)} বার "
+                    f"সাইটটা পড়া যায়নি ({html_escape(source.url)})\n<code>{html_escape(clean_error)}</code>"
                 ),
             )
         )  # fmt: skip

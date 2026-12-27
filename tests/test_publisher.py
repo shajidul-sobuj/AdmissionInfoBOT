@@ -778,3 +778,19 @@ def test_only_a_fully_read_pdf_without_a_roll_list_is_sent(
     tg = FakeTelegram()
     stats = publish(db, tg, settings, NOW, storage=FakeStorage(make_pdf(*pages)))
     assert len(tg.channel_files) == sent and stats.get("files_failed", 0) == 0
+
+
+def test_every_reason_code_has_the_same_words_in_the_bot_and_the_dashboard():
+    import re
+    from pathlib import Path
+
+    from admission_bot.publish.publisher import REASON_LABELS
+
+    root = Path(__file__).parents[1]
+    block = (root / "dashboard/lib/format.ts").read_text().split("const REASON_LABELS")[1].split("};")[0]
+    assert dict(re.findall(r'(\w+): "([^"]+)"', block)) == REASON_LABELS
+    checks = (root / "src/admission_bot/analyze/evidence.py").read_text()
+    codes = set(re.findall(r'"(\w+_(?:not_)?in_(?:evidence|document))"', checks))
+    editor = (root / "src/admission_bot/edit/editor.py").read_text()
+    codes |= set(re.findall(r'"(\w+_conflict|recency_unknown)"', editor))
+    assert len(codes) >= 8 and codes <= set(REASON_LABELS)

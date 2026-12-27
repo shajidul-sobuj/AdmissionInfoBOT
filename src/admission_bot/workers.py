@@ -23,7 +23,7 @@ from admission_bot.edit.editor import edit
 from admission_bot.maintain.cleanup import cleanup
 from admission_bot.maintain.health import run_health_checks
 from admission_bot.publish.publisher import publish
-from admission_bot.publish.report import build_report
+from admission_bot.publish.report import WORKER_LABELS, build_report
 from admission_bot.publish.telegram import FakeTelegram, Telegram, TelegramClient
 from admission_bot.remind.reminder import remind
 from admission_bot.storage import Storage
@@ -99,16 +99,17 @@ def _maybe_queue_worker_alert(
                 return False
         except ValueError:
             pass
+    label = html_escape(f"{WORKER_LABELS.get(worker, worker)} ({worker})")
     if status == "failed":
         err_text = html_escape(errors[0]) if errors else "unknown error"
-        text = f"🚨 <b>Worker failed: {html_escape(worker)}</b>\n<code>{err_text}</code>"
+        text = f"🚨 <b>{label}: কাজ হয়নি</b>\n<code>{err_text}</code>"
         reason = f"worker_failure:{worker}"
     elif is_quota:
-        text = f"⚠️ <b>AI quota exhausted in {html_escape(worker)}</b>\nRemaining items will retry next run."
+        text = "⚠️ <b>AI-এর আজকের সীমা শেষ</b>\nবাকি নোটিশ পরের বার পড়বে।"
         reason = f"worker_quota:{worker}"
     else:
         detail = ", ".join(f"{k}={stats[k]}" for k in alert_keys)
-        text = f"⚠️ <b>Worker partial ({html_escape(worker)})</b>\n<code>{html_escape(detail)}</code>"
+        text = f"⚠️ <b>{label}: পুরো কাজ হয়নি</b>\n<code>{html_escape(detail)}</code>"
         reason = f"worker_partial:{worker}"
     session.add(
         Post(
