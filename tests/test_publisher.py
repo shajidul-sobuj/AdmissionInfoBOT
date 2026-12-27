@@ -15,6 +15,7 @@ from admission_bot.db.models import (
     AdmissionCycle,
     Document,
     EventDocument,
+    Extraction,
     Institution,
     Post,
     Source,
@@ -548,7 +549,16 @@ class FakeStorage:
         return self.data
 
 
-def pdf_post(db: Session, *, event_type: str = "application_deadline", tier: int = 1, path="1/a.pdf", **kw):
+def pdf_post(
+    db: Session,
+    *,
+    event_type: str = "application_deadline",
+    tier: int = 1,
+    path="1/a.pdf",
+    title: str = "ভর্তি বিজ্ঞপ্তি: ২০২৬/২৭",
+    read_as: tuple[str, ...] | None = ("application_deadline",),
+    **kw,
+):
     inst = Institution(slug="kuet", name_bn="খুলনা প্রকৌশল", name_en="KUET", category="engineering")
     db.add(inst)
     db.flush()
@@ -560,7 +570,7 @@ def pdf_post(db: Session, *, event_type: str = "application_deadline", tier: int
         source_id=source.id,
         institution_id=inst.id,
         url="https://kuet.ac.bd/notice.pdf",
-        title="ভর্তি বিজ্ঞপ্তি: ২০২৬/২৭",
+        title=title,
         content_hash="a" * 64,
         storage_path=path,
         tier=tier,
@@ -571,6 +581,9 @@ def pdf_post(db: Session, *, event_type: str = "application_deadline", tier: int
     )
     db.add_all([doc, event])
     db.flush()
+    if read_as is not None:
+        raw = {"facts": [{"event_type": t} for t in read_as]}
+        db.add(Extraction(document_id=doc.id, provider="fake", model="fake", raw=raw))
     post = add_post(db, **kw)
     post.document_id, post.timeline_event_id = doc.id, event.id
     db.commit()
@@ -595,6 +608,12 @@ def test_the_official_pdf_is_sent_as_a_reply_to_its_post(db: Session, settings: 
         {"event_type": "result"},  # lists of people stay on the university's own site
         {"event_type": "merit_list"},
         {"event_type": "waiting_list"},
+        {"event_type": "seat_plan"},
+        {"read_as": ("application_deadline", "merit_list")},  # read in the notice, never saved as an event
+        {"read_as": ()},
+        {"read_as": None},  # nobody knows what is in it
+        {"title": "ভর্তি পরীক্ষার জন্য যোগ্য প্রার্থীদের তালিকা"},
+        {"title": "Eligible Candidates for the Admission Test"},
         {"tier": 2},  # a newspaper's file is not the official notice
         {"path": None},
         {"kind": "reminder"},
@@ -608,7 +627,8 @@ def test_no_file_is_sent_for(db: Session, settings: Settings, case):
     assert post.status == "posted" and tg.channel_files == []
 
 
-def test_a_document_that_also_announced_a_result_is_not_attached(db: Session, settings: Settings):
+@pytest.mark.parametrize("own", [True, False])
+def test_a_document_that_also_announced_a_result_is_not_attached(db: Session, settings: Settings, own):
     post = pdf_post(db)
     first = db.get(TimelineEvent, post.timeline_event_id)
     result = TimelineEvent(
@@ -616,7 +636,10 @@ def test_a_document_that_also_announced_a_result_is_not_attached(db: Session, se
     )
     db.add(result)
     db.flush()
-    db.add(EventDocument(timeline_event_id=result.id, document_id=post.document_id))
+    if own:  # the editor links an event to the document that created it this way
+        result.document_id = post.document_id
+    else:
+        db.add(EventDocument(timeline_event_id=result.id, document_id=post.document_id))
     db.commit()
     tg = FakeTelegram()
     publish(db, tg, settings, NOW, storage=FakeStorage())
@@ -662,3 +685,41 @@ def test_client_sends_a_quiet_document_under_the_post():
     assert sent["disable_notification"] is True
     assert sent["reply_parameters"].message_id == 7
     assert sent["reply_parameters"].allow_sending_without_reply is True
+
+
+def test_files_wait_until_every_post_is_out(db: Session, settings: Settings):
+    pdf_post(db, text="first", priority_level="urgent")
+    add_post(db, text="second")
+    order = []
+
+    class Ordered(FakeTelegram):
+        def send_channel(self, text: str) -> int:
+            order.append(text)
+            return super().send_channel(text)
+
+        def send_channel_file(self, *args) -> int:
+            order.append("file")
+            return super().send_channel_file(*args)
+
+    publish(db, Ordered(), settings, NOW, storage=FakeStorage())
+    assert order == ["first", "second", "file"]
+
+
+def test_an_error_while_choosing_the_file_does_not_escape(db: Session, settings: Settings, monkeypatch):
+    post = pdf_post(db)
+
+    def broken(*args):
+        raise OSError("database went away")
+
+    monkeypatch.setattr("admission_bot.publish.publisher._official_file", broken)
+    assert publish(db, FakeTelegram(), settings, NOW, storage=FakeStorage())["files_failed"] == 1
+    db.refresh(post)
+    assert post.status == "posted"
+
+
+def test_the_storage_key_never_reaches_the_log(db: Session, caplog):
+    cfg = Settings(_env_file=None, posts_per_day=100, supabase_service_key="sb_secret_value\n")
+    pdf_post(db)
+    broken = FakeStorage(ValueError("Illegal header value b'Bearer sb_secret_value\\n'"))
+    publish(db, FakeTelegram(), cfg, NOW, storage=broken)
+    assert "Illegal header" in caplog.text and "sb_secret_value" not in caplog.text

@@ -272,7 +272,7 @@ def build_worker_fns(
 
     def _publisher() -> dict[str, Any]:
         tg = FakeTelegram() if fake else TelegramClient(settings)
-        storage = Storage.from_settings(settings)
+        storage = None if fake else Storage.from_settings(settings)
         with session_factory() as s:
             return publish(s, tg, settings, now, dry_run=dry_run, storage=storage)
 
