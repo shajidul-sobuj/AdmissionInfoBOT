@@ -172,10 +172,10 @@ def _may_list_people(data: bytes, scan_text: str | None) -> bool:
     `scan_text` is what the AI read from a scan (it gets the whole file); None for a PDF with text,
     of which only the first pages are read.
     """
-    pages = PdfReader(BytesIO(data)).pages
-    if scan_text is None and len(pages) > PDF_PAGES:
+    pages = [(page.extract_text() or "").strip() for page in PdfReader(BytesIO(data)).pages]
+    if scan_text is None and (len(pages) > PDF_PAGES or not all(pages)):
         return True
-    text = scan_text if scan_text is not None else " ".join(page.extract_text() or "" for page in pages)
+    text = " ".join([scan_text or "", *pages])
     return not text.strip() or len(set(_LONG_NUMBER_RE.findall(text))) > MAX_LONG_NUMBERS
 
 
