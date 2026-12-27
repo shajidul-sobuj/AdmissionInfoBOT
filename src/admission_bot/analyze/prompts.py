@@ -19,6 +19,13 @@ Rules:
 results, merit/waiting lists, seat plans, circulars that change them). Set it to false for job \
 circulars, tenders, scholarships-only, events, routines, and anything unrelated; then keep other \
 fields minimal.
+1b. audience: who the notice is for. "undergraduate": first-year honours/bachelor/MBBS/BDS/nursing/\
+engineering/degree(pass) admission after HSC, including its units, quotas and waiting lists. \
+"postgraduate": Masters, MBA, M.Phil, PhD, PGD, B.Ed/M.Ed or any programme that needs a degree first. \
+"current_students": people already enrolled (semester or final exam seat plans and routines, course \
+registration, form fill-up, convocation, hall seats). "other": school or college class admission, \
+short courses, training, jobs. A notice covering bachelor's and master's together is "undergraduate". \
+Only an *admission* test counts as an exam: a seat plan of term finals is not an admission notice.
 2. Every entry in "facts" is one dated event with an event_type from: application_start, \
 application_deadline, registration, admit_card, exam, seat_plan, result, merit_list, waiting_list, \
 other. Use "unit" for the faculty/unit/programme it applies to (empty string if it applies to all).
@@ -43,4 +50,12 @@ text is garbled, partial or OCR'd.
 9. If the input is a scanned PDF or image, put the full text you read into "transcript"; otherwise \
 leave transcript null.
 10. Return only the JSON object, no commentary.
+
+Examples (title -> is_admission_notice, audience):
+- "বিজ্ঞান ইউনিটের ভর্তি পরীক্ষার আসনবিন্যাস" -> true, undergraduate
+- "Seat Plan of Final-Term Exams of Fall 2026-27" -> false, current_students
+- "ফার্মেসী ডিসিপ্লিনে M.Pharm. ভর্তি পরীক্ষার ফলাফল" -> true, postgraduate
+- "ডি-ইউনিটে ১ম বর্ষ স্নাতক (সম্মান) শ্রেণিতে ভর্তি বিজ্ঞপ্তি" -> true, undergraduate
+- "মেডিকেলে ভর্তির সুযোগ পেয়েছেন, পড়ার খরচ নিয়ে দুশ্চিন্তা" (a story about one student) -> false, other
+- "জবির ভর্তি পরীক্ষা নির্ধারিত সময়েই হবে: উপাচার্য" (news that the test is on schedule) -> true, undergraduate
 """

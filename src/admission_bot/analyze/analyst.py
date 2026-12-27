@@ -12,7 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from admission_bot.analyze.evidence import check_evidence
@@ -41,7 +41,16 @@ from admission_bot.db.models import (
 from admission_bot.maintain.health import record_health
 from admission_bot.registry.loader import OTHER_SLUG, resolve_institution
 from admission_bot.storage import Storage
-from admission_bot.text import BN_MONTH_VARIANTS, EN_MONTHS, looks_admission_related, normalize, strip_nul
+from admission_bot.text import (
+    BN_MONTH_VARIANTS,
+    EN_MONTHS,
+    is_menu_label,
+    is_postgraduate_only,
+    latest_session_start,
+    looks_admission_related,
+    normalize,
+    strip_nul,
+)
 
 log = logging.getLogger(__name__)
 
@@ -317,6 +326,21 @@ def _load_input(doc: Document, storage: Storage) -> tuple[str | None, bytes | No
     raise ValueError("document has no text and no stored file")
 
 
+def _not_worth_reading(doc: Document, today: date) -> str | None:
+    """Why a notice needs no AI call, judged from its title alone."""
+    if is_postgraduate_only(doc.title):
+        return "audience: postgraduate"
+    if not doc.baseline:
+        return None
+    if is_menu_label(doc.title):
+        return "menu label"
+    session_start = latest_session_start(doc.title)
+    season = today.year if today.month >= 7 else today.year - 1
+    if session_start is not None and session_start < season:
+        return "earlier session"
+    return None
+
+
 def _process(
     session: Session, doc: Document, router: LLMRouter, storage: Storage, client: httpx.Client,
     settings: Settings, today: date, stats: dict[str, Any],
@@ -324,6 +348,10 @@ def _process(
     unreadable_pdf = bool(doc.storage_path) and pdf_text_unreadable(doc.text)
     if not unreadable_pdf and not looks_admission_related(f"{doc.title}\n{doc.text or ''}"):
         doc.status = "irrelevant"
+        stats["irrelevant"] += 1
+        return
+    if reason := _not_worth_reading(doc, today):
+        doc.status, doc.error = "irrelevant", reason
         stats["irrelevant"] += 1
         return
     text, pdf, scanned = _load_input(doc, storage)
@@ -367,12 +395,13 @@ def _process(
     if result.is_admission_notice and _links_unverified(result, inst, *link_sources):
         problems.append("link_unverified")
 
+    for_channel = result.is_admission_notice and result.audience == "undergraduate"
     cycle = None
-    if result.is_admission_notice:
+    if for_channel:
         trusted = (doc.tier == 1 or confirmed) and not doc.baseline and not evidence_problems
         cycle = _find_cycle(session, inst, result, doc, problems, trusted)
     publishable = (
-        result.is_admission_notice
+        for_channel
         and (doc.tier == 1 or confirmed)
         and not evidence_problems
         and not problems
@@ -393,8 +422,10 @@ def _process(
             confirmed_official=confirmed,
         )
     )
-    if not result.is_admission_notice:
+    if not result.is_admission_notice or result.audience != "undergraduate":
         doc.status = "irrelevant"
+        reason = f"audience: {result.audience}" if result.is_admission_notice else "not an admission notice"
+        doc.error = reason
         stats["irrelevant"] += 1
         return
     if cycle is not None:
@@ -406,6 +437,8 @@ def _process(
 
 
 MAX_ANALYZE_ATTEMPTS = 12  # overloaded free AI models can stay busy for hours; runs are 30 min apart
+
+
 def _is_transient_analyze_error(exc: Exception) -> bool:
     if isinstance(exc, httpx.HTTPError):
         return True
@@ -429,7 +462,11 @@ def analyze(
     ids = session.scalars(
         select(Document.id)
         .where(Document.status == "fetched")
-        .order_by(Document.baseline.asc(), Document.attempts.asc(), Document.id.asc())
+        .order_by(
+            Document.baseline.asc(),
+            Document.attempts.asc(),
+            case((Document.baseline, -Document.id), else_=Document.id),  # newest of the backlog first
+        )
     ).all()
     baseline_from: int | None = None  # calls used when the baseline backlog began
     for doc_id in ids:

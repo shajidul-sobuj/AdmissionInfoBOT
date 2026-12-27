@@ -769,3 +769,40 @@ def test_mixed_letters_never_publishable(world, settings, storage, client):
     run(world, [result(summary_bn="স্নাতক শ্রেণifying ভর্তি")], settings, storage, client)
     ex = extraction_of(world, doc)
     assert "mixed_letters" in ex.validation_problems and not ex.publishable
+
+
+def test_old_backlog_without_news_value_costs_no_ai_call(world, settings, storage, client):
+    old = add_doc(world, baseline=True, title="২০২৫-২০২৬ শিক্ষাবর্ষে ভর্তি বিজ্ঞপ্তি")
+    menu = add_doc(world, baseline=True, title="Undergraduate Admission")
+    new = add_doc(world, baseline=True, title="২০২৫-২৬ এর পর ২০২৬-২৭ শিক্ষাবর্ষে ভর্তি")
+    fresh = add_doc(world, title="২০২৫-২৬ শিক্ষাবর্ষে ভর্তির মেধাতালিকা")
+    stats, _ = run(world, [result(), result()], settings, storage, client)
+    assert (old.status, menu.status) == ("irrelevant", "irrelevant")
+    assert "irrelevant" not in (new.status, fresh.status) and stats["processed"] == 4
+
+
+def test_newest_backlog_first(world, settings, storage, client):
+    first = add_doc(world, baseline=True, title="ভর্তি notice a")
+    last = add_doc(world, baseline=True, title="ভর্তি notice b")
+    run(world, [result()], settings, storage, client, max_calls=1)
+    assert (first.status, last.status) == ("fetched", "analyzed")
+
+
+def test_prompt_leaves_out_notices_for_current_students():
+    for word in ("semester", "course registration", "convocation", "M.Phil", "school"):
+        assert word in EXTRACTION_PROMPT, word
+
+
+@pytest.mark.parametrize("audience", ["postgraduate", "current_students", "other"])
+def test_only_undergraduate_notices_go_on(world, settings, storage, client, audience):
+    doc = add_doc(world, title="ভর্তি পরীক্ষার ফলাফল")
+    run(world, [result(audience=audience)], settings, storage, client)
+    assert doc.status == "irrelevant" and doc.error == f"audience: {audience}"
+    assert not extraction_of(world, doc).publishable
+
+
+def test_masters_notice_is_dropped_without_an_ai_call(world, settings, storage, client):
+    doc = add_doc(world, title="ফার্মেসী ডিসিপ্লিনে M.Pharm. ভর্তি পরীক্ষার ফলাফল")
+    both = add_doc(world, title="Admission Notice: Bachelor's and Master's Programmes")
+    _, provider = run(world, [result()], settings, storage, client)
+    assert doc.status == "irrelevant" and both.status == "analyzed"

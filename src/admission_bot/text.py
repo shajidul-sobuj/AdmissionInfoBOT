@@ -71,6 +71,65 @@ def looks_admission_related(text: str) -> bool:
     return bool(_ADMISSION_RE.search(text or ""))
 
 
+# Site menus and form labels use the same words as notices ("Undergraduate", "Admission Notice").
+_MENU_WORDS = frozenset({
+    "undergraduate", "graduate", "postgraduate", "masters", "admission", "admissions", "program",
+    "programs", "programme", "programmes", "studies", "study", "research", "result", "results",
+    "requirement", "requirements", "procedure", "dates", "apply", "online", "browse", "application",
+    "form", "forms", "registration", "foreign", "students", "international", "student", "and", "of",
+    "for", "the", "new", "old", "fill-up", "&", "email", "institutional", "id", "card", "course",
+})  # fmt: skip
+_MENU_BN_RE = re.compile(r"(আবেদন ও আপি?ী?ল ফরম|অভিযোগ দাখিল.*|আবেদন ফরম|রেজিস্ট্রেশন|নিবন্ধন|ভর্তি|ফলাফল|আবেদন)")
+
+
+def is_menu_label(text: str) -> bool:
+    """True for a bare menu entry or form label: it announces nothing."""
+    t = normalize(text).strip(" :#-–")
+    words = re.split(r"[\s/]+", t)
+    return all(w.strip("():,.") in _MENU_WORDS for w in words) or bool(_MENU_BN_RE.fullmatch(t))
+
+
+_MONTH_WORD = (
+    "|".join(m[:3] for m in EN_MONTHS) + "|" + "|".join(v for vs in BN_MONTH_VARIANTS.values() for v in vs)
+)
+_DATE_RE = re.compile(
+    rf"\d{{1,2}}(?:st|nd|rd|th|শে|ই|লা|রা|ঠা)?[\s,./-]*(?:{_MONTH_WORD})|(?:{_MONTH_WORD})[a-z]*\.?\s*\d{{1,2}}\b"
+    r"|\b\d{1,2}[-/.]\d{1,2}[-/.](?:20)?\d{2}\b|\b20\d{2}-\d{2}-\d{2}\b"
+)
+
+
+def has_date(text: str) -> bool:
+    return bool(_DATE_RE.search(normalize(text or "")))
+
+
+_SESSION_YEARS_RE = re.compile(r"(?<!\d)(20\d{2})\s*[-–—/]\s*(?:20)?(\d{2})(?!\d)")
+
+
+def latest_session_start(text: str) -> int | None:
+    """2026 for "২০২৫-২৬ ... ২০২৬-২৭"; None when no academic session is written."""
+    pairs = _SESSION_YEARS_RE.findall(to_ascii_digits(text or ""))
+    starts = [int(a) for a, b in pairs if (int(a) + 1) % 100 == int(b)]
+    return max(starts, default=None)
+
+
+# Programmes for people who already have a degree. "\\b" does not work next to Bangla vowel signs.
+_POSTGRAD_RE = re.compile(
+    r"এম\.?\s?ফিল|পি\.?এইচ\.?\s?ডি|পিজিডি|মাস্টার্স|মাস্টার অব|স্নাতকোত্তর|এমবিএ|এমএফএ|এম\.?\s?ফার্ম|এমএড"
+    r"|এমএসসি|এমএস |এম এ |M\.?\s?Phil\b|Ph\.?\s?D\b|\bPGD\b|Masters?\b|Master of\b|Post-?\s?graduate"
+    r"|\bE?MBA\b|\bMFA\b|\bM\.?\s?(?:Pharm|Sc|Eng|Engg|Ed|Arch)\b|\bLL\.?M\b|\bM(?:SS|DS|PH|PT|S)\b",
+    re.IGNORECASE,
+)
+_UNDERGRAD_RE = re.compile(
+    r"স্নাতক(?!োত্তর)|সম্মান|১ম বর্ষ|প্রথম বর্ষ|এমবিবিএস|বিডিএস"
+    r"|undergraduate|bachelor|honours|\bB\.?\s?Sc\b|MBBS|\bBDS\b",
+    re.IGNORECASE,
+)
+
+
+def is_postgraduate_only(title: str) -> bool:
+    return bool(_POSTGRAD_RE.search(title or "")) and not _UNDERGRAD_RE.search(title or "")
+
+
 # A Bangla letter running straight into a Latin one ("শ্রেণifying"); the reverse is normal ("PDFটি").
 # Or any letter of a script our notices never use: Greek to Arabic, the other Indic scripts (not the
 # shared danda), Thai to Tibetan, Kana, CJK, Hangul; and the "unreadable character" mark.
@@ -216,9 +275,7 @@ def canonical_url(url: str) -> str:
         if not k.lower().startswith("utm_") and k.lower() not in _TRACKING_PARAMS
     ]
     query = urlencode(kept, doseq=True)
-    return urlunsplit(
-        (parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/") or "/", query, "")
-    )
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/") or "/", query, ""))
 
 
 def content_hash(url: str, title: str) -> str:

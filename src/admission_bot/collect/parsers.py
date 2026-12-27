@@ -2,6 +2,7 @@
 
 import json
 import re
+import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -12,9 +13,17 @@ from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 import feedparser
-from selectolax.lexbor import LexborHTMLParser
+from selectolax.lexbor import LexborHTMLParser, LexborNode
 
-from admission_bot.text import looks_admission_related, matches_any, normalize, strip_nul
+from admission_bot.text import (
+    EN_MONTHS,
+    has_date,
+    is_menu_label,
+    looks_admission_related,
+    matches_any,
+    normalize,
+    strip_nul,
+)
 
 _DHAKA = ZoneInfo("Asia/Dhaka")
 _PUB_DATE_RE = re.compile(r"pub_date_(\d{2})(\d{2})(\d{4})")
@@ -47,6 +56,52 @@ def _date_from_url(url: str) -> datetime | None:
         return None
 
 
+_ROW_LABELS = frozenset(
+    {"view", "view notice", "download", "pdf", "details", "open", "দেখুন", "ডাউনলোড", "বিস্তারিত"}
+)
+_ROW_MONTHS = "|".join(m[:3] for m in EN_MONTHS)
+_ROW_DATE_RES = (
+    re.compile(rf"(?P<m>{_ROW_MONTHS})[a-z]*\.? (?P<d>\d{{1,2}}), (?P<y>20\d{{2}})"),
+    re.compile(rf"\b(?P<d>\d{{1,2}}) (?P<m>{_ROW_MONTHS})[a-z]*\.?,? (?P<y>(?:20)?\d{{2}})\b"),
+)
+
+
+def _row_of(a: LexborNode) -> LexborNode | None:
+    """The table row or list item around a bare "Download" link."""
+    node = a.parent
+    for _ in range(4):
+        if node is None:
+            return None
+        rest = " ".join(node.text(separator=" ").split()).removesuffix(
+            " ".join(a.text(separator=" ").split())
+        )
+        if node.tag != "td" and len(rest.strip()) >= 12:
+            return node
+        node = node.parent
+    return None
+
+
+def _row_title(row: LexborNode, link_text: str) -> str:
+    """The longest cell of the row: number, date and status cells are all shorter than the title."""
+    cells = [" ".join(c.text(separator=" ").split()) for c in row.iter(include_text=False)]
+    return max((c for c in cells if c != link_text), key=len, default="")
+
+
+def _row_date(row: LexborNode) -> datetime | None:
+    stamp = row.css_first("time[datetime]")
+    if stamp is not None and (found := _json_date(stamp.attributes.get("datetime"))):
+        return found
+    text = normalize(row.text(separator=" "))
+    for pattern in _ROW_DATE_RES:
+        if m := pattern.search(text):
+            month = _ROW_MONTHS.split("|").index(m["m"]) + 1
+            try:
+                return datetime(int(m["y"]) % 100 + 2000, month, int(m["d"]), tzinfo=_DHAKA)
+            except ValueError:
+                return None
+    return None
+
+
 def html_has_links(html: str) -> bool:
     """True if the page has any anchor at all (before any filtering)."""
     return LexborHTMLParser(html).css_first("a[href]") is not None
@@ -57,6 +112,7 @@ def parse_html_links(html: str, base_url: str, cfg: dict[str, Any]) -> list[Foun
 
     With none of link_contains / include_keywords / require_keywords configured, only links whose
     title looks admission-related are kept (so a whole homepage is not ingested).
+    A bare "View" or "Download" link takes the title and date of its table row or list item.
     """
     link_contains = cfg.get("link_contains")
     unfiltered = not (link_contains or cfg.get("include_keywords") or cfg.get("require_keywords"))
@@ -78,10 +134,13 @@ def parse_html_links(html: str, base_url: str, cfg: dict[str, Any]) -> list[Foun
             if not found[url].title and title:
                 found[url].title = title
             continue
-        found[url] = FoundLink(url=strip_nul(url), title=strip_nul(title), published_at=_date_from_url(url))
+        published = _date_from_url(url)
+        if title.lower().strip(" »›>") in _ROW_LABELS and (row := _row_of(a)) is not None:
+            title, published = _row_title(row, title) or title, published or _row_date(row)
+        found[url] = FoundLink(url=strip_nul(url), title=strip_nul(title), published_at=published)
     out = []
     for link in found.values():
-        if not link.title:
+        if not link.title or is_menu_label(link.title):
             continue
         if unfiltered and not looks_admission_related(link.title):
             continue
@@ -95,11 +154,37 @@ def _entry_date(entry: Any) -> datetime | None:
     return datetime(*parsed[:6], tzinfo=UTC) if parsed else None
 
 
+_SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+_NEWS = "{http://www.google.com/schemas/sitemap-news/0.9}"
+
+
+def _is_sitemap(content: bytes) -> bool:
+    return b"<urlset" in content[:2000]
+
+
+def _news_sitemap(content: bytes) -> list[FoundLink]:
+    """Headlines of a Google News sitemap: the papers' own list of the last two days, newest first."""
+    try:
+        root = ET.fromstring(content)
+    except ET.ParseError:
+        return []
+    out = []
+    for item in root.iter(f"{_SITEMAP}url"):
+        url = strip_nul((item.findtext(f"{_SITEMAP}loc") or "").strip())
+        title = strip_nul(" ".join((item.findtext(f"{_NEWS}news/{_NEWS}title") or "").split()))
+        if url and title:
+            published = _json_date(item.findtext(f"{_NEWS}news/{_NEWS}publication_date"))
+            out.append(FoundLink(url=url, title=title, published_at=published))
+    return out
+
+
 def rss_has_entries(content: bytes) -> bool:
-    return bool(feedparser.parse(content).entries)
+    return bool(_news_sitemap(content) if _is_sitemap(content) else feedparser.parse(content).entries)
 
 
 def parse_rss(content: bytes, cfg: dict[str, Any]) -> list[FoundLink]:
+    if _is_sitemap(content):
+        return [x for x in _news_sitemap(content) if _passes_keywords(x.title, cfg)]
     out = []
     for e in feedparser.parse(content).entries:
         url = strip_nul((e.get("link") or "").strip())
@@ -226,15 +311,62 @@ def embedded_file(html: str, page_url: str, path_part: str) -> str | None:
     return None
 
 
+@dataclass
+class WatchBlock:
+    """One piece of news on a watched page: the changed lines that belong together."""
+
+    title: str
+    text: str
+    lines: list[str]  # the new lines it was made from
+
+
+_LABEL_REACH = 3  # a date belongs to a label at most this many lines above it
+_SHORT_LINE = 70  # rows of a schedule table are shorter, sentences of an announcement longer
+
+
 def page_watch_diff(
     html: str, previous_lines: list[str], cfg: dict[str, Any] | None = None
-) -> tuple[list[str], list[str]]:
-    """(new admission-related lines that pass the keyword filters, all current lines)."""
+) -> tuple[list[WatchBlock], list[str]]:
+    """(new pieces of news that pass the keyword filters, all current lines).
+
+    A date often stands in its own cell under its label, so a new date is read together with the nearest
+    admission line above it; neighbouring rows of one schedule become one piece.
+    """
     current = page_lines(html)
     prev = {normalize(line) for line in previous_lines}
-    new = [
-        line
-        for line in current
-        if normalize(line) not in prev and looks_admission_related(line) and _passes_keywords(line, cfg or {})
-    ]
-    return new, current
+    blocks: list[WatchBlock] = []
+    label_at = last_at = -1  # last admission line seen; last line put into the open block
+    label_used = -1
+    for i, line in enumerate(current):
+        is_label = looks_admission_related(line) and not is_menu_label(line)
+        is_new = normalize(line) not in prev
+        if is_label:
+            label_at = i
+        if not is_new:
+            continue
+        near = blocks and i - last_at <= _LABEL_REACH
+        if is_label:
+            row = (
+                near
+                and len(line) < _SHORT_LINE
+                and has_date(blocks[-1].text)
+                and len(blocks[-1].title) < _SHORT_LINE
+            )
+            if row:
+                blocks[-1].text += f"\n{line}"
+                blocks[-1].lines.append(line)
+            else:
+                blocks.append(WatchBlock(line, line, [line]))
+            label_used = last_at = i
+        elif label_at >= 0 and i - label_at <= _LABEL_REACH and has_date(line):
+            label = current[label_at]
+            if label_used == label_at and blocks:
+                blocks[-1].text += f"\n{line}"
+                blocks[-1].lines.append(line)
+            elif near and len(label) < _SHORT_LINE:
+                blocks[-1].text += f"\n{label}\n{line}"
+                blocks[-1].lines.append(line)
+            else:
+                blocks.append(WatchBlock(f"{label}: {line}", f"{label}\n{line}", [line]))
+            label_used, last_at = label_at, i
+    return [b for b in blocks if _passes_keywords(b.text, cfg or {})], current

@@ -6,13 +6,16 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
+import yaml
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from admission_bot.collect.collector import MAX_TEXT_CHARS, collect, extract_pdf_text
 from admission_bot.collect.http import make_http_client
+from admission_bot.collect.parsers import _passes_keywords, parse_html_links, parse_rss, rss_has_entries
 from admission_bot.config import Settings
 from admission_bot.db.models import AppSetting, Document, Institution, Post, Source
+from admission_bot.registry.loader import DEFAULT_SEED
 from admission_bot.storage import Storage
 from admission_bot.text import strip_nul
 
@@ -114,7 +117,8 @@ def test_new_links_become_documents(db, client, storage, settings):
     d = docs[0]
     assert d.url.startswith("https://www.nu.ac.bd/uploads/notices/")
     assert d.status == "fetched" and d.tier == 1 and d.institution_id == src.institution_id
-    assert d.baseline is True  # source not yet baselined
+    assert d.baseline is False  # dated this week, so it is news although the source is new
+    assert docs[-1].baseline is True
     assert d.fetched_at is not None and d.title
     db.refresh(src)
     assert src.baseline_done is True and src.fail_count == 0 and src.last_success_at is not None
@@ -832,8 +836,8 @@ def test_page_watch_applies_keyword_filters(db, client, storage, settings):
     html = "<p>Fill up Application Form</p><p>Application ends on 14 January 2027</p><p>Result published</p>"
     respx.get(url).respond(html=html)
     collect(db, client, storage, settings, NOW)
-    titles = set(db.scalars(select(Document.title).where(Document.source_id == src.id)))
-    assert titles == {"Application ends on 14 January 2027", "Result published"}
+    texts = db.scalars(select(Document.text).where(Document.source_id == src.id)).all()
+    assert texts == ["Application ends on 14 January 2027\nResult published"]
 
 
 @respx.mock
@@ -881,3 +885,81 @@ def test_accepted_error_status_becomes_the_baseline(db, client, storage, setting
     collect(db, client, storage, settings, NOW)
     doc = db.scalars(select(Document).where(Document.title.contains("20 January"))).one()
     assert doc.baseline is False
+
+
+NEWS_MAP = """<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+<url><loc>https://news.test/a?x=1&amp;y=2</loc><news:news>
+  <news:publication_date>2026-12-22T14:22:48+06:00</news:publication_date>
+  <news:title> জবির ভর্তি পরীক্ষা  নির্ধারিত সময়েই </news:title></news:news></url>
+<url><loc>https://news.test/b</loc><news:news>
+  <news:publication_date>2026-12-22</news:publication_date>
+  <news:title>হাসপাতালে ভর্তি আরও ৩০ জন</news:title></news:news></url>
+<url><loc>https://news.test/c</loc></url>
+</urlset>"""
+
+
+def test_news_sitemap_is_read_like_a_feed():
+    cfg = {"require_keywords": ["ভর্তি"], "exclude_keywords": ["হাসপাতাল"]}
+    [link] = parse_rss(NEWS_MAP.encode(), cfg)
+    assert (link.url, link.title) == ("https://news.test/a?x=1&y=2", "জবির ভর্তি পরীক্ষা নির্ধারিত সময়েই")
+    assert link.published_at == datetime(2026, 12, 22, 8, 22, 48, tzinfo=UTC)
+    assert rss_has_entries(NEWS_MAP.encode())
+    assert not rss_has_entries(b"<urlset></urlset>") and parse_rss(b"<urlset><url></urlset", {}) == []
+
+
+def test_seeded_news_filters_keep_admission_news_only():
+    seed = yaml.safe_load(DEFAULT_SEED.read_text(encoding="utf-8"))
+    [cfg] = [
+        s["parser_config"] for s in seed["sources"] if s["url"].endswith("prothomalo.com/news_sitemap.xml")
+    ]
+    keep = [
+        "ইসলামী বিশ্ববিদ্যালয়ে স্বতন্ত্র ডি ইউনিটের ভর্তি বিজ্ঞপ্তি, আবেদন শুরু",
+        "জবির ভর্তি পরীক্ষা নির্ধারিত সময়েই হবে: জবি উপাচার্য",
+        "ঢাবির ক ইউনিটের ফল প্রকাশ, পাসের হার ১০ শতাংশ",
+        "গুচ্ছভুক্ত বিশ্ববিদ্যালয়ে আবেদনের সময় বাড়ল",
+    ]
+    drop = [
+        "‘ক্রিসমাস ট্রি’ নক্ষত্রগুচ্ছের ছবি প্রকাশ করল নাসা",
+        "কুষ্টিয়ায় যুবকের কোমরে গোঁজা ছিল গুলিভর্তি বিদেশি পিস্তল",
+        "ডেঙ্গুতে হাসপাতালে ভর্তি আরও ৩০ জন",
+        "রংপুর মেডিকেলে ভর্তির সুযোগ পেয়েছেন আয়েশা, পড়ার খরচ নিয়ে দুশ্চিন্তা",
+        "আইডিয়াল স্কুলের ৫ শ্রেণির ভর্তি পরীক্ষার ফল প্রকাশের তারিখ পরিবর্তন",
+    ]
+    assert [t for t in keep + drop if _passes_keywords(t, cfg)] == keep
+
+
+def test_fresh_official_notice_counts_as_news_when_a_source_is_new(db, client, storage, settings):
+    """A dated notice from this week is news even on the first visit; older or undated ones are history."""
+    src = add_source(
+        db, url="https://x.ac.bd/api", name="API",
+        parser_config={"json_items": "data", "json_title": "t", "json_url": "u", "json_date": "d"},
+    )  # fmt: skip
+    items = [
+        {"t": "ভর্তি ক", "u": "https://x.ac.bd/1", "d": (NOW - timedelta(days=2)).isoformat()},
+        {"t": "ভর্তি খ", "u": "https://x.ac.bd/2", "d": (NOW - timedelta(days=9)).isoformat()},
+        {"t": "ভর্তি গ", "u": "https://x.ac.bd/3", "d": None},
+    ]
+    with respx.mock(assert_all_called=False) as router:
+        router.get("https://x.ac.bd/api").mock(return_value=httpx.Response(200, json={"data": items}))
+        router.get(url__regex=r"https://x\.ac\.bd/\d").mock(
+            return_value=httpx.Response(200, html="<p>ভর্তি</p>")
+        )
+        collect(db, client, storage, settings, NOW)
+    docs = db.scalars(select(Document).where(Document.source_id == src.id))
+    assert {d.title: d.baseline for d in docs} == {"ভর্তি ক": False, "ভর্তি খ": True, "ভর্তি গ": True}
+
+
+@pytest.mark.parametrize(
+    "title", ["Undergraduate", "Admissions", "Undergraduate Programs", "Result", "আবেদন ও আপিল ফরম"]
+)
+def test_menu_links_are_not_notices(title: str):
+    assert parse_html_links(f'<a href="/x">{title}</a>', "https://x.ac.bd", {}) == []
+
+
+@pytest.mark.parametrize(
+    "title", ["Admission Test Result", "Undergraduate Admission 2026-27", "ভর্তি বিজ্ঞপ্তি", "Result: B Unit"]
+)
+def test_short_notices_are_kept(title: str):
+    assert len(parse_html_links(f'<a href="/x">{title}</a>', "https://x.ac.bd", {})) == 1

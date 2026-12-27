@@ -28,8 +28,13 @@ class Links(BaseModel):
     official: str | None = None
 
 
+Audience = Literal["undergraduate", "postgraduate", "current_students", "other"]
+
+
 class ExtractionResult(BaseModel):
     is_admission_notice: bool
+    # Who can act on it. Only undergraduate notices reach the channel.
+    audience: Audience = "undergraduate"
     institution_name: str | None = None
     session: str | None = None  # YYYY-YY, e.g. 2026-27
     title_bn: str
