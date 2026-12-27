@@ -195,3 +195,12 @@ def test_two_digit_year_mismatch_rejected():
     assert not date_mentioned(date(2027, 1, 24), "24 Jan 26")
     assert check_evidence(fact("24 Jan 27"), "exam 24 Jan 27") == []
     assert check_evidence(fact("24 Jan 26"), "exam 24 Jan 26") == ["date_not_in_evidence"]
+
+
+def test_january_is_read_however_its_letter_is_encoded():
+    text = "২০২৭ সালের ১৬ জানুয়ারি রাত ১১টা ৫৯ মিনিট পর্যন্ত".replace("\u09af\u09bc", "\u09df")
+    assert "\u09df" in text
+    fact = ExtractedFact(
+        event_type="application_deadline", date=date(2027, 1, 16), evidence=text, display_bn="শেষ তারিখ"
+    )
+    assert check_evidence(fact, f"আবেদন চলবে {text}।") == []

@@ -193,3 +193,10 @@ def test_portal_filters_keep_real_news(seeded: Session, slug: str, line: str) ->
 )
 def test_postgraduate_notices_stay_out_of_the_undergraduate_timeline(seeded, slug, title, keep) -> None:
     assert _passes(seeded, slug, title) is keep
+
+
+def test_name_matches_however_the_bangla_letter_is_encoded(seeded):
+    """Newspapers write য় as one code point, our list as two."""
+    name = "ইসলামী বিশ্ববিদ্যালয়".replace("\u09af\u09bc", "\u09df")
+    assert "\u09df" in name
+    assert resolve_institution(seeded, name).slug == "iu"

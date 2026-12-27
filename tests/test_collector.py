@@ -1,3 +1,4 @@
+import hashlib
 import ipaddress
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
@@ -17,7 +18,7 @@ from admission_bot.config import Settings
 from admission_bot.db.models import AppSetting, Document, Institution, Post, Source
 from admission_bot.registry.loader import DEFAULT_SEED
 from admission_bot.storage import Storage
-from admission_bot.text import strip_nul
+from admission_bot.text import content_hash, strip_nul
 
 FIX = Path(__file__).parent / "fixtures"
 NU_URL = "https://www.nu.ac.bd/admission-notice.php"
@@ -319,7 +320,7 @@ def test_page_watch_creates_documents_for_new_lines_only(db, client, storage, se
         collect(db, client, storage, settings, NOW)
         first = db.scalars(select(Document)).all()
         assert first and all(d.url.startswith("https://admission.du.test/#") for d in first)
-        assert all(d.title == d.text and len(d.title) <= 300 for d in first)
+        assert [d.title for d in first] == ["DU"]
         assert db.get(AppSetting, f"page_watch:{src.id}") is not None
         stats = collect(db, client, storage, settings, NOW + timedelta(minutes=30))
         assert stats["new_documents"] == 0 and stats["sources_ok"] == 1
@@ -976,3 +977,31 @@ def test_menu_links_are_not_notices(title: str):
 )
 def test_short_notices_are_kept(title: str):
     assert len(parse_html_links(f'<a href="/x">{title}</a>', "https://x.ac.bd", {})) == 1
+
+
+@respx.mock
+def test_first_read_of_a_watched_page_is_one_document(db, client, storage, settings):
+    """Every heading as its own notice would cost one AI call each, and a heading alone says nothing."""
+    src = add_source(db, name="MIST", url="https://mist.test/", kind="page_watch", parser_config={})
+    page = (
+        "<p>MIST Undergraduate Admission, 2026-27 Session</p><p>Some unrelated words</p><p>More words</p>"
+        "<p>Even more words</p><p>Admit Card Download</p><p>Other text</p><p>Text again</p><p>Text</p>"
+        "<p>Online application ends on 14 January 2027</p>"
+    )
+    route = respx.get("https://mist.test/").respond(html=page)
+    collect(db, client, storage, settings, NOW)
+    first = db.scalars(select(Document)).one()
+    assert first.baseline and first.title == src.name
+    assert "Admit Card Download" in first.text and "14 January 2027" in first.text
+
+    route.respond(html=page + "<p>Admission test result published</p>")
+    collect(db, client, storage, settings, NOW + timedelta(minutes=30))
+    newest = db.scalars(select(Document).order_by(Document.id.desc())).first()
+    assert newest.title == "Admission test result published" and not newest.baseline
+
+
+def test_known_notices_keep_their_identity():
+    """The hash of a stored notice must not move, or old notices would come back as news."""
+    title = "ভর্তি বিজ্ঞপ্তি জানু\u09dfারি"
+    old = hashlib.sha256(f"https://x.test/a\n{title}".encode()).hexdigest()
+    assert content_hash("https://x.test/a", title) == old

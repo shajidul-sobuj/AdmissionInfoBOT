@@ -483,3 +483,15 @@ def test_title_folding_handles_locative_and_never_splits_a_word():
     assert out.startswith("📌 <b>ঢাকা বিশ্ববিদ্যালয়ে (ঢাবি) পিজিডি প্রোগ্রামে ভর্তি</b>")
     out = post([], title_bn="ঢাকা বিশ্ববিদ্যালয়গুলোর ভর্তি")
     assert ": ঢাকা বিশ্ববিদ্যালয়গুলোর ভর্তি</b>" in out
+
+
+def test_a_date_is_not_written_twice_on_one_line():
+    exam = make_fact(
+        event_type="exam",
+        date=date(2027, 3, 29),
+        display_bn="ভর্তি পরীক্ষা: ২৯ মার্চ ২০২৭",
+        time_text="বেলা ১১টা থেকে দুপুর ১২টা পর্যন্ত",
+    )
+    out = post([make_fact(), exam])
+    assert out.count("২৯ মার্চ ২০২৭") == 1
+    assert "ভর্তি পরীক্ষা: ২৯ মার্চ ২০২৭, বেলা ১১টা" in out

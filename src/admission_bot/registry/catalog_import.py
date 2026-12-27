@@ -23,19 +23,7 @@ from sqlalchemy.orm import Session
 
 from admission_bot.db.models import AdmissionCycle, Institution, TimelineEvent, Unit
 from admission_bot.edit.editor import SINGLE_INSTANCE_EVENT_TYPES
-from admission_bot.text import BN_MONTH_VARIANTS, EN_MONTHS
-from admission_bot.text import normalize as _text_normalize
-
-_COMPOSED = {"\u09df": "\u09af\u09bc", "\u09dc": "\u09a1\u09bc", "\u09dd": "\u09a2\u09bc"}
-
-
-def normalize(s: str) -> str:
-    """text.normalize plus one spelling of য়/ড়/ঢ় (precomposed and two-code-point forms both occur)."""
-    out = _text_normalize(s)
-    for composed, split in _COMPOSED.items():
-        out = out.replace(composed, split)
-    return out
-
+from admission_bot.text import BN_MONTH_VARIANTS, EN_MONTHS, normalize
 
 DEFAULT_CATALOG = Path(__file__).with_name("catalog_2026_27.json")
 SESSION = "2026-27"
