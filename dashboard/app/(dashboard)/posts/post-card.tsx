@@ -161,7 +161,7 @@ export function PostCard({
         dangerouslySetInnerHTML={{ __html: safeHtml }}
       />
 
-      {/* The link buttons Telegram shows under the post */}
+      {/* Links of older posts, sent as buttons; newer ones have them in the text */}
       {!!post.buttons?.length && (
         <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
           {post.buttons.map(([label, url]) => (

@@ -71,11 +71,13 @@ def test_one_morning_post_for_today_tomorrow_and_three_days_away(db: Session):
     assert run(db, at(7)) == []
     (post,) = run(db, at(8))
     assert post.text == (
-        "<b>🪪 আজ থেকে প্রবেশপত্র</b>\n• বিইউপি\n\n"
-        "<b>⏰ আগামীকাল আবেদনের শেষ দিন</b>\n• রাবি\n• বিইউপি, রাত ১১:৫৯টা\n\n"
-        "<b>⏳ আর ৩ দিন: আবেদনের শেষ দিন ৭ জানুয়ারি</b>\n• বুয়েট"
+        '<b>🪪 আজ থেকে প্রবেশপত্র</b>\n• <a href="https://bup.ac.bd">বিইউপি</a>\n\n'
+        '<b>⏰ আগামীকাল আবেদনের শেষ দিন</b>\n• <a href="https://ru.ac.bd">রাবি</a>\n'
+        '• <a href="https://bup.ac.bd">বিইউপি</a>, রাত ১১:৫৯টা\n\n'
+        '<b>⏳ আর ৩ দিন: আবেদনের শেষ দিন ৭ জানুয়ারি</b>\n• <a href="https://buet.ac.bd">বুয়েট</a>\n\n'
+        '🌐 ওয়েবসাইট: <a href="https://site.test/timeline">পুরো রুটিন দেখো</a>'
     )
-    assert post.status == "scheduled" and post.buttons == [["পুরো রুটিন দেখো", "https://site.test/timeline"]]
+    assert post.status == "scheduled" and post.buttons is None
     assert run(db, at(8, minute=40)) == []  # once a day
 
 
@@ -89,14 +91,15 @@ def test_a_morning_missed_by_the_bot_is_skipped(db: Session):
     assert run(db, at(18)) == []
 
 
-def test_one_institution_gets_its_own_buttons(db: Session):
+def test_one_institution_gets_its_own_links(db: Session):
     cycle = uni(db, "ru", "রাবি", apply_url="https://apply.ru.ac.bd/")
     event(db, cycle, "application_deadline", 0)
     (post,) = run(db, at(8))
-    assert post.buttons == [
-        ["আবেদন করো", "https://apply.ru.ac.bd/"],
-        ["বিস্তারিত দেখো", "https://site.test/u/ru"],
-    ]
+    assert post.text == (
+        "<b>⏰ আজ আবেদনের শেষ দিন</b>\n• রাবি\n\n"
+        '🔗 অফিসিয়াল: <a href="https://apply.ru.ac.bd/">আবেদন করো</a>\n'
+        '🌐 ওয়েবসাইট: <a href="https://site.test/u/ru">বিস্তারিত দেখো</a>'
+    )
 
 
 def test_units_on_the_same_day_share_a_line(db: Session):
@@ -118,11 +121,12 @@ def test_week_calendar_on_saturday_morning(db: Session):
     assert texts == [
         "📅 <b>এই সপ্তাহে ১টি পরীক্ষা ও ১টি আবেদনের শেষ দিন</b>\n\n"
         "<b>📝 পরীক্ষা</b>\n১৫ জানুয়ারি: রাবি, চলবে ১৮ জানুয়ারি পর্যন্ত\n\n"
-        "<b>⏰ আবেদনের শেষ দিন</b>\n১০ জানুয়ারি: বিইউপি"
+        "<b>⏰ আবেদনের শেষ দিন</b>\n১০ জানুয়ারি: বিইউপি\n\n"
+        '🌐 ওয়েবসাইট: <a href="https://site.test/timeline">পুরো রুটিন দেখো</a>'
     ]
 
 
-def test_exam_eve_has_time_rules_and_admit_button(db: Session):
+def test_exam_eve_has_time_rules_and_admit_link(db: Session):
     cycle = uni(
         db, "agri", "কৃষি গুচ্ছ", admit_url="https://agri.ac.bd/admit",
         exam_pattern_bn="MCQ ১০০ নম্বর (১ ঘণ্টা) • মেধাতালিকা: জিপিএ সহ", negative_marking_bn="নেই",
@@ -133,9 +137,10 @@ def test_exam_eve_has_time_rules_and_admit_button(db: Session):
     assert post.text == (
         "📝 <b>আগামীকাল কৃষি গুচ্ছের ভর্তি পরীক্ষা</b>\n\n"
         "🗓 মঙ্গলবার, ৫ জানুয়ারি, সকাল ১১টা\n✍️ MCQ ১০০ নম্বর (১ ঘণ্টা)\n➖ নেগেটিভ মার্কিং নেই\n\n"
-        "🎒 সাথে নাও প্রবেশপত্র আর কলম। কেন্দ্রে একটু আগেই পৌঁছে যেও।"
+        "🎒 সাথে নাও প্রবেশপত্র আর কলম। কেন্দ্রে একটু আগেই পৌঁছে যেও।\n\n"
+        '🔗 অফিসিয়াল: <a href="https://agri.ac.bd/admit">প্রবেশপত্র নামাও</a>\n'
+        '🌐 ওয়েবসাইট: <a href="https://site.test/u/agri">বিস্তারিত দেখো</a>'
     )
-    assert post.buttons[0] == ["প্রবেশপত্র নামাও", "https://agri.ac.bd/admit"]
     assert run(db, at(20)) == []
 
 

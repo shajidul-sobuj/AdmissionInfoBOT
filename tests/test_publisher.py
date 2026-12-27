@@ -196,10 +196,10 @@ def test_send_error_marks_failed(db: Session, settings: Settings):
     p2 = add_post(db, text="ok-post", scheduled_for=NOW - timedelta(minutes=1))
 
     class FlakyTelegram(FakeTelegram):
-        def send_channel(self, text: str, links=None) -> int:
+        def send_channel(self, text: str) -> int:
             if text == "boom-post":
                 raise BadRequest("Telegram 400 Bad Request")
-            return super().send_channel(text, links)
+            return super().send_channel(text)
 
     tg = FlakyTelegram()
     stats = publish(db, tg, settings, NOW, dry_run=False)
@@ -306,7 +306,7 @@ def test_send_error_redacts_bot_token(db: Session):
     p = add_post(db, text="x", scheduled_for=NOW)
 
     class LeakyTelegram(FakeTelegram):
-        def send_channel(self, text: str, links=None) -> int:
+        def send_channel(self, text: str) -> int:
             raise RuntimeError("POST https://api.telegram.org/bot987654:SECRET_TOKEN_ABC/sendMessage failed")
 
     publish(db, LeakyTelegram(), cfg, NOW, dry_run=False)
@@ -323,7 +323,7 @@ def test_transient_send_error_keeps_post_scheduled_and_stops(db: Session, settin
     p2 = add_post(db, text="next", scheduled_for=NOW - timedelta(minutes=1))
 
     class DownTelegram(FakeTelegram):
-        def send_channel(self, text: str, links=None) -> int:
+        def send_channel(self, text: str) -> int:
             raise NetworkError("connection reset")
 
     stats = publish(db, DownTelegram(), settings, NOW, dry_run=False)
@@ -404,18 +404,21 @@ def test_daily_limit_holds_news_but_not_results_or_the_calendar(db: Session):
     assert tg.channel_messages[-1] == "second"
 
 
-def test_links_are_sent_as_buttons_to_the_channel_and_the_admin(db: Session, settings: Settings):
-    links = [["আবেদন করো", "https://a.test/"], ["বিস্তারিত দেখো", "https://b.test/"]]
-    add_post(db).buttons = links
-    db.commit()
-    tg = FakeTelegram()
-    publish(db, tg, settings, NOW)
-    assert tg.channel_links == [[tuple(pair) for pair in links]]
+def test_a_channel_post_has_no_buttons_even_if_some_were_stored(db: Session, settings: Settings):
+    sent: list[dict] = []
 
-    markup = TelegramClient._markup(None, [("Approve", "approve:1")], [("a", "https://a.test/")] * 3)
-    rows = markup.inline_keyboard
-    assert [len(row) for row in rows] == [2, 1, 1]
-    assert rows[0][0].url == "https://a.test/" and rows[2][0].callback_data == "approve:1"
+    class StubBot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+            return SimpleNamespace(message_id=1)
+
+    add_post(db).buttons = [["বিস্তারিত দেখো", "https://b.test/"]]
+    db.commit()
+    cfg = settings.model_copy(
+        update={"telegram_bot_token": SecretStr("123:fake-token"), "telegram_channel_id": "@test_channel"}
+    )
+    publish(db, TelegramClient(cfg, bot=StubBot()), settings, NOW)
+    assert [m["reply_markup"] for m in sent] == [None]
 
 
 @pytest.mark.parametrize(
@@ -433,7 +436,7 @@ def test_chat_level_errors_mark_channel_unavailable(db: Session, settings: Setti
     p2 = add_post(db, text="second", scheduled_for=NOW - timedelta(minutes=1))
 
     class BrokenChatTelegram(FakeTelegram):
-        def send_channel(self, text: str, links=None) -> int:
+        def send_channel(self, text: str) -> int:
             if exc == "forbidden":
                 raise Forbidden("Forbidden: bot was kicked from the channel chat")
             if exc == "chat_not_found":
@@ -453,10 +456,10 @@ def test_at_most_once_sending_state_and_interrupted_recovery(db: Session, settin
     seen_status_during_send: list[str] = []
 
     class ObservingTelegram(FakeTelegram):
-        def send_channel(self, text: str, links=None) -> int:
+        def send_channel(self, text: str) -> int:
             with Session(db.get_bind()) as s2:
                 seen_status_during_send.append(s2.get(Post, p_ok.id).status)
-            return super().send_channel(text, links)
+            return super().send_channel(text)
 
     stats = publish(db, ObservingTelegram(), settings, NOW, dry_run=False)
     db.refresh(p_stuck), db.refresh(p_ok)
@@ -472,7 +475,7 @@ def test_timed_out_send_is_not_resent(db: Session, settings: Settings):
     p = add_post(db, text="t", scheduled_for=NOW - timedelta(minutes=1))
 
     class SlowTelegram(FakeTelegram):
-        def send_channel(self, text: str, links=None) -> int:
+        def send_channel(self, text: str) -> int:
             raise TimedOut()
 
     publish(db, SlowTelegram(), settings, NOW, dry_run=False)

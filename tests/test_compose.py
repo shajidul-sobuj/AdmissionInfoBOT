@@ -10,7 +10,7 @@ from admission_bot.edit.compose import (
     cycle_details,
     genitive,
     nickname,
-    post_buttons,
+    post_link_lines,
     render_digest,
     render_post,
 )
@@ -63,8 +63,11 @@ def post(facts, **kw) -> str:
 SITE = "https://site.test"
 
 
-def buttons(facts, inst=None, **links) -> list[list[str]] | None:
-    return post_buttons(facts, PostLinks(**links), inst or make_inst(), SITE, TODAY)
+PAGE = '🌐 ওয়েবসাইট: <a href="https://site.test/u/du">বিস্তারিত দেখো</a>'
+
+
+def link_text(facts, inst=None, **links) -> str:
+    return post_link_lines(facts, PostLinks(**links), inst or make_inst(), SITE, TODAY)
 
 
 # --- helpers -------------------------------------------------------------------------------------
@@ -119,7 +122,7 @@ def test_application_post_headline_window_link_and_footer():
     )
     assert out.startswith("📌 <b>ঢাকা বিশ্ববিদ্যালয়ের (ঢাবি) ২০২৬-২৭ শিক্ষাবর্ষের ভর্তি আবেদন শুরু হয়েছে।</b>")
     assert "<blockquote>⏰ আবেদনের সময়সীমা: ২৩ ডিসেম্বর ২০২৬ থেকে ১৫ জানুয়ারি ২০২৭ পর্যন্ত।</blockquote>" in out
-    assert "http" not in out.removesuffix(FOOTER)  # links are buttons, not text
+    assert "http" not in out.removesuffix(FOOTER)  # links come only with the footer
     assert out.endswith(FOOTER)
     assert "#" not in out.replace("&#", "") and "সূত্র" not in out and "জরুরি" not in out
 
@@ -241,31 +244,36 @@ def test_a_deadline_range_closes_on_its_last_day():
     assert "আজই আবেদনের শেষ দিন!" in out
 
 
-def test_first_button_is_what_the_reader_does_next():
+def test_first_link_is_what_the_reader_does_next():
     links = {"apply": "https://a.test/", "admit": "https://b.test/", "result": "https://c.test/"}
-    page = ["বিস্তারিত দেখো", "https://site.test/u/du"]
     for event_type, first in (
-        ("application_start", ["আবেদন করো", "https://a.test/"]),
-        ("admit_card", ["প্রবেশপত্র নামাও", "https://b.test/"]),
-        ("result", ["ফলাফল দেখো", "https://c.test/"]),
+        ("application_start", '<a href="https://a.test/">আবেদন করো</a>'),
+        ("admit_card", '<a href="https://b.test/">প্রবেশপত্র নামাও</a>'),
+        ("result", '<a href="https://c.test/">ফলাফল দেখো</a>'),
     ):
-        assert buttons([make_fact(event_type=event_type)], **links) == [first, page]
-    assert buttons([make_fact(event_type="exam")], **links) == [page]
+        assert link_text([make_fact(event_type=event_type)], **links) == f"🔗 অফিসিয়াল: {first}\n{PAGE}"
 
 
-def test_no_apply_button_after_the_last_day():
+def test_without_a_better_link_the_official_site_is_given():
+    exam = make_fact(event_type="exam")
+    assert link_text([exam]) == f'🔗 অফিসিয়াল: <a href="https://www.du.ac.bd">মূল সাইট</a>\n{PAGE}'
+    portal = f'🔗 অফিসিয়াল: <a href="https://a.test/">ভর্তির সাইট</a>\n{PAGE}'
+    assert link_text([exam], apply="https://a.test/") == portal
     past = make_fact(event_type="application_deadline", date=date(2026, 12, 24))
-    assert buttons([past], apply="https://a.test/") == [["বিস্তারিত দেখো", "https://site.test/u/du"]]
+    assert link_text([past], apply="https://a.test/") == portal  # nobody can apply any more
 
 
-def test_each_link_is_one_button_and_bad_links_are_none():
+def test_each_address_is_linked_once_and_bad_links_are_left_out():
     url = "https://admission.du.ac.bd/"
-    out = buttons([make_fact()], apply=url, notice=url)
-    assert [u for _, u in out] == [url, "https://site.test/u/du"]
-    other = make_inst(slug="other")
-    assert buttons([make_fact()], other, apply="javascript:alert(1)", notice="ftp://x") is None
+    out = link_text([make_fact()], apply=url, notice=url)
+    assert out == f'🔗 অফিসিয়াল: <a href="{url}">আবেদন করো</a>\n{PAGE}'
+    out = link_text([make_fact()], apply=url, notice="https://a.test/n?a=1&b=2")
+    assert '</a> | <a href="https://a.test/n?a=1&amp;b=2">মূল বিজ্ঞপ্তি</a>' in out
+    other = make_inst(slug="other", official_url=None)
+    assert link_text([make_fact()], other, apply="javascript:alert(1)", notice="ftp://x") == ""
     # The collector's own "#hash" for one block of a watched page is not part of the address.
-    assert buttons([], other, notice="https://a.test/p#0123456789ab") == [["মূল বিজ্ঞপ্তি", "https://a.test/p"]]
+    out = link_text([], other, notice="https://a.test/p#0123456789ab")
+    assert out == '🔗 অফিসিয়াল: <a href="https://a.test/p">মূল বিজ্ঞপ্তি</a>'
 
 
 def test_checked_facts_are_added_only_where_they_help():

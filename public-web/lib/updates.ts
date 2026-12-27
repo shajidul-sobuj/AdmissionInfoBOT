@@ -1,8 +1,19 @@
 import { dhakaDateOf } from "./dates";
 import type { PublicDocument, PublicPost } from "./data";
 import { eventLabel } from "./labels";
+import { postPlainText } from "./post-text";
 import { sourceFor, safeExternalUrl } from "./timeline";
 import type { PublicChange, PublicCycle, PublicEvent, PublicInstitution } from "./types";
+
+/** The post's link lines ("🔗 …", "🌐 …") as links, and the text without them. */
+function splitLinks(raw: string): { text: string; links: [string, string][] } {
+  const links: [string, string][] = [];
+  const text = raw.replace(/^(?:🔗|🌐) .*$/gmu, (line) => {
+    for (const m of line.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)) links.push([postPlainText(m[2]), postPlainText(m[1])]);
+    return "";
+  });
+  return { text, links };
+}
 
 export type UpdateItem =
   | { kind: "post"; key: string; ts: string; date: string | null; text: string; links: { label: string; href: string }[] }
@@ -28,19 +39,20 @@ export function buildUpdateFeed(
 ): UpdateItem[] {
   const items: UpdateItem[] = [];
 
-  input.posts.forEach((p, i) =>
+  input.posts.forEach((p, i) => {
+    const { text, links } = splitLinks(p.text);
     items.push({
       kind: "post",
       key: `post-${i}-${p.posted_at}`,
       ts: p.posted_at,
       date: dhakaDateOf(p.posted_at),
-      text: p.text,
-      links: (p.buttons ?? []).flatMap(([label, url]) => {
+      text,
+      links: [...links, ...(p.buttons ?? [])].flatMap(([label, url]) => {
         const href = safeExternalUrl(url);
         return href ? [{ label, href }] : [];
       }),
-    }),
-  );
+    });
+  });
 
   for (const d of input.documents) {
     const href = safeExternalUrl(d.url);
