@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS, agentStatus, cronStatus, healthFreshness, usagePercent, worstStatus } from "./agents";
+import { AGENTS, agentStatus, cronStatus, healthFreshness, usagePercent } from "./agents";
 import type { WorkerRunRow } from "./db-types";
 
 const NOW = new Date("2026-12-24T06:00:00Z");
@@ -72,14 +72,6 @@ describe("healthFreshness", () => {
   it("keeps a fresh status", () => {
     const fresh = new Date(NOW.getTime() - 10 * 60_000).toISOString();
     expect(healthFreshness("down", fresh, NOW)).toBe("down");
-  });
-});
-
-describe("worstStatus", () => {
-  it("picks down over degraded over unknown over ok", () => {
-    expect(worstStatus(["ok", "unknown", "degraded"])).toBe("degraded");
-    expect(worstStatus(["ok", "down", "degraded"])).toBe("down");
-    expect(worstStatus([])).toBe("unknown");
   });
 });
 

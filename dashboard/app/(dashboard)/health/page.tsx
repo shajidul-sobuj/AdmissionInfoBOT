@@ -1,39 +1,80 @@
-import { Suspense } from "react";
+import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { StatusPill } from "@/components/status-pill";
+import { IssuePanel, NowCard } from "@/components/system-status";
 import {
+  AGENTS,
   SERVICE_GROUPS,
   SERVICE_LABELS,
   cronStatus,
   healthFreshness,
   usagePercent,
-  worstStatus,
   type HealthStatus,
 } from "@/lib/agents";
-import type { ServiceHealthRow } from "@/lib/db-types";
 import { formatTimeAgoBn } from "@/lib/format";
 import { requireAdmin } from "@/lib/supabase/require-admin";
+import { loadSystem } from "@/lib/system-data";
+import { findIssues, lastStartedAt, offItems, type PublicSiteStatus } from "@/lib/system-status";
 
 type Row = { service: string; status: HealthStatus; detail: string; latency: number | null; checkedAt: string | null };
 
-const BANNER: Record<HealthStatus, { text: string; cls: string }> = {
-  ok: { text: "সব ঠিক আছে", cls: "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200" },
-  unknown: { text: "কিছু তথ্য এখনো আসেনি", cls: "border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200" },
-  degraded: { text: "কিছু সমস্যা আছে", cls: "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200" },
-  down: { text: "জরুরি সমস্যা আছে", cls: "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200" },
+const PUBLIC_SITE: Record<PublicSiteStatus, { status: HealthStatus; detail: string }> = {
+  ok: { status: "ok", detail: "খুলছে, তথ্যও আসছে" },
+  no_data: { status: "down", detail: "খুলছে, কিন্তু তথ্য আসছে না" },
+  unreachable: { status: "down", detail: "খুলছে না" },
+  not_set: { status: "unknown", detail: "দেখতে চাইলে PUBLIC_SITE_URL সেট করুন" },
 };
+
+const headClass = "text-sm font-semibold text-zinc-600 dark:text-zinc-400";
+const listClass =
+  "divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900";
+const rowClass =
+  "flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-sm text-zinc-800 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800/60";
+
+/** Labelled rows, each leading to the page where it can be changed. */
+function LinkList({ id, title, rows }: { id: string; title: string; rows: { label: string; href: string; value: ReactNode }[] }) {
+  return (
+    <section aria-labelledby={id} className="space-y-2">
+      <h2 id={id} className={headClass}>{title}</h2>
+      <ul className={listClass}>
+        {rows.map((r) => (
+          <li key={r.label}>
+            <Link href={r.href} className={rowClass}>
+              <span className="min-w-0 break-words">{r.label}</span>
+              <span className="shrink-0 font-semibold">{r.value}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 async function HealthContent() {
   const { supabase } = await requireAdmin();
-  const [healthRes, lastRunRes] = await Promise.all([
-    supabase.from("service_health").select("service,status,detail,latency_ms,checked_at"),
-    supabase.from("worker_runs").select("started_at").order("started_at", { ascending: false }).limit(1),
-  ]);
   const now = new Date();
-  const byService = new Map(((healthRes.data ?? []) as ServiceHealthRow[]).map((r) => [r.service, r]));
-  const lastStarted = (lastRunRes.data?.[0]?.started_at as string | undefined) ?? null;
+  const { system, queue } = await loadSystem(supabase, now);
+  const byService = new Map(system.health.map((r) => [r.service, r]));
+  const lastStarted = lastStartedAt(system.byAgent);
+  const agentsOn = AGENTS.filter((a) => system.enabled(a.key)).length;
+  const sourcesOn = system.sources.filter((s) => s.enabled).length;
+  const switches = [
+    { label: "এজেন্ট চালু", value: `${agentsOn}/${AGENTS.length}`, href: "/agents" },
+    { label: "সোর্স চালু", value: `${sourcesOn}/${system.sources.length}`, href: "/sources" },
+    ...offItems(system).map((o) => ({ ...o, value: <StatusPill status="off" /> })),
+  ];
+  const waiting = [
+    { label: "অনুমোদনের অপেক্ষায় পোস্ট", value: queue.pendingPosts, href: "/posts" },
+    { label: "রিভিউয়ের অপেক্ষায় পরিবর্তন", value: queue.pendingChanges, href: "/changes" },
+    { label: "পাঠানোর অপেক্ষায় পোস্ট", value: queue.scheduledPosts, href: "/posts?status=scheduled" },
+    { label: "রিভিউ দরকার এমন নোটিশ", value: queue.reviewDocuments, href: "/documents?status=needs_review" },
+    { label: "AI পড়ার অপেক্ষায় নোটিশ (পুরনোগুলো অল্প অল্প করে)", value: queue.unreadDocuments, href: "/documents?status=fetched" },
+    { label: "অ্যাপে এখন দেখাচ্ছে এমন নোটিশ ও বিজ্ঞাপন", value: queue.liveNotices, href: "/notices" },
+  ];
 
   const rowFor = (service: string): Row => {
+    if (service === "public-site") return { service, ...PUBLIC_SITE[system.publicSite], latency: null, checkedAt: null };
     if (service === "cron") {
       return {
         service,
@@ -56,8 +97,6 @@ async function HealthContent() {
   };
 
   const groups = SERVICE_GROUPS.map((g) => ({ ...g, rows: g.services.map(rowFor) }));
-  const overall = worstStatus(groups.flatMap((g) => g.rows.map((r) => r.status)));
-  const banner = BANNER[overall];
 
   return (
     <div className="space-y-5">
@@ -66,26 +105,24 @@ async function HealthContent() {
           লাইভ স্ট্যাটাস <span className="text-base font-normal text-zinc-500">(Live status)</span>
         </h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          প্রতি রানের শুরুতে স্বাস্থ্য পরীক্ষক এগুলো চেক করে। AI-এর কোটা খরচ হয় না।
+          কী চলছে, কী বন্ধ, কোথায় সমস্যা। কিছু বদলালে পেজ নিজে থেকেই আপডেট হয়।
         </p>
       </div>
 
-      <p role="status" className={`rounded-2xl border p-4 text-base font-semibold ${banner.cls}`}>
-        {banner.text}
-      </p>
+      <NowCard system={system} now={now} />
+      <IssuePanel issues={findIssues(system, now)} />
 
-      {healthRes.error && (
-        <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/50 dark:text-red-300">
-          ডেটা আনতে সমস্যা: {healthRes.error.message}
-        </p>
-      )}
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <LinkList id="switches" title="চালু ও বন্ধ" rows={switches} />
+        <LinkList id="waiting" title="জমে থাকা কাজ" rows={waiting} />
+      </div>
 
       {groups.map((g) => (
         <section key={g.titleBn} aria-labelledby={`g-${g.titleBn}`} className="space-y-2">
-          <h2 id={`g-${g.titleBn}`} className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">
+          <h2 id={`g-${g.titleBn}`} className={headClass}>
             {g.titleBn}
           </h2>
-          <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+          <ul className={listClass}>
             {g.rows.map((r) => (
               <li key={r.service} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 sm:flex-1">

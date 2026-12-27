@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { LiveBadge, NewItemsButton, useLiveRefresh } from "@/components/live-refresh";
 import {
   Activity,
   Bot,
@@ -60,6 +61,7 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const live = useLiveRefresh();
 
   const secondaryActive = MOBILE_SECONDARY.some((item) =>
     isActivePath(pathname, item.href),
@@ -76,6 +78,7 @@ export function DashboardShell({
           <p className="mt-0.5 text-base font-semibold text-zinc-950 dark:text-zinc-50">
             ভর্তি সংবাদ অ্যাডমিন
           </p>
+          <LiveBadge state={live.state} updating={live.updating} />
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="প্রধান নেভিগেশন">
@@ -138,6 +141,7 @@ export function DashboardShell({
             <p className="max-w-[200px] truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
               {email}
             </p>
+            <LiveBadge state={live.state} updating={live.updating} />
           </div>
           <form action="/auth/signout" method="post">
             <button
@@ -153,6 +157,8 @@ export function DashboardShell({
           {children}
         </main>
       </div>
+
+      <NewItemsButton hasNew={live.hasNew} refresh={live.refresh} />
 
       {/* Mobile "More" drawer */}
       {moreOpen && (

@@ -1,4 +1,4 @@
-const ALLOWED_SIMPLE_TAGS = new Set(["b", "i", "code"]);
+const ALLOWED_SIMPLE_TAGS = new Set(["b", "i", "code", "blockquote"]);
 
 function escapeHtmlText(text: string): string {
   // Preserve already-escaped basic HTML entities produced by Telegram HTML
@@ -48,8 +48,8 @@ function extractSafeHref(attrs: string): string | null {
 }
 
 /**
- * Sanitize Telegram HTML so ONLY `<b>`, `<i>`, `<a href="http(s)://...">`, and
- * `<code>` tags are rendered; every other tag, attribute, or unsafe link is
+ * Sanitize Telegram HTML so ONLY `<b>`, `<i>`, `<a href="http(s)://...">`,
+ * `<code>` and `<blockquote>` tags are rendered; every other tag, attribute, or unsafe link is
  * HTML-escaped as plain text. Unclosed tags are auto-closed at the end.
  */
 export function sanitizeTelegramHtml(raw: string): string {
@@ -86,10 +86,10 @@ export function sanitizeTelegramHtml(raw: string): string {
       continue;
     }
 
-    // Opening simple tag: <b>, <i>, <code> (no attributes allowed)
-    const simpleOpen = /^<\s*([a-zA-Z0-9]+)\s*>$/.exec(tagToken);
+    // Opening simple tag: <b>, <i>, <code>, <blockquote> (no attributes, except the bot's "expandable")
+    const simpleOpen = /^<\s*(?:([a-zA-Z0-9]+)|(blockquote) expandable)\s*>$/.exec(tagToken);
     if (simpleOpen) {
-      const name = simpleOpen[1].toLowerCase();
+      const name = (simpleOpen[1] ?? simpleOpen[2]).toLowerCase();
       if (ALLOWED_SIMPLE_TAGS.has(name)) {
         openStack.push(name);
         out.push(`<${name}>`);

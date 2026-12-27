@@ -156,7 +156,7 @@ export function PostCard({
 
       {/* Rendered Telegram-safe HTML */}
       <div
-        className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-zinc-50 p-3.5 text-sm leading-relaxed text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 [&_code]:rounded [&_code]:bg-zinc-200/80 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-zinc-800"
+        className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-zinc-50 p-3.5 text-sm leading-relaxed text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 [&_code]:rounded [&_code]:bg-zinc-200/80 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-zinc-800 [&_blockquote]:border-l-2 [&_blockquote]:border-sky-500 [&_blockquote]:pl-3"
         dangerouslySetInnerHTML={{ __html: safeHtml }}
       />
 
@@ -281,7 +281,10 @@ export function PostCard({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setEditing(true)}
+                onClick={() => {
+                  setDraftText(post.text); // a live update may have changed it
+                  setEditing(true);
+                }}
                 className="rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 transition hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 ✏️ সম্পাদনা ও অনুমোদন (Edit then approve)

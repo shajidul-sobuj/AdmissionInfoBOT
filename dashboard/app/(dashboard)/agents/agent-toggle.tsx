@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useServerState } from "@/lib/use-server-state";
 
 export function AgentToggle({
   settingKey,
@@ -16,7 +17,7 @@ export function AgentToggle({
   confirmOffBn?: string;
 }) {
   const router = useRouter();
-  const [enabled, setEnabled] = useState(initialEnabled);
+  const [enabled, setEnabled] = useServerState(initialEnabled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

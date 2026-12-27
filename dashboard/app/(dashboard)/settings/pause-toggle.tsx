@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useServerState } from "@/lib/use-server-state";
 
 export function PauseToggle({ initialPaused }: { initialPaused: boolean }) {
   const router = useRouter();
-  const [paused, setPaused] = useState(initialPaused);
+  const [paused, setPaused] = useServerState(initialPaused);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error";

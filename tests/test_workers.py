@@ -250,3 +250,11 @@ def test_failing_health_does_not_block_other_agents(tmp_path):
     runs = run_all(session_factory=factory, now=T0, worker_fns=_recording_fns(called, raise_for="health"))
     assert runs[0].status == "failed"
     assert called == list(WORKER_NAMES)
+
+
+def test_a_dry_run_is_marked_so_the_dashboard_can_tell(tmp_path):
+    session_factory = make_factory(tmp_path)
+    dry = run_worker("publisher", lambda: {"channel_sent": 0}, session_factory, dry_run=True)
+    real = run_worker("publisher", lambda: {"channel_sent": 0}, session_factory)
+    assert dry.stats == {"channel_sent": 0, "dry_run": True}
+    assert real.stats == {"channel_sent": 0}
