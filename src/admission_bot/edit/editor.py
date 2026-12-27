@@ -33,6 +33,7 @@ from admission_bot.edit.compose import (
     closing_day,
     post_link_lines,
     render_post,
+    story_line,
     unit_code,
     unit_details,
 )
@@ -829,6 +830,8 @@ def _edit_one(
             )
             prio = _priority_for_facts(result.facts, inst, today)
             link_text = post_link_lines(result.facts, post_links, inst, settings.public_site_url, today)
+            if asked and doc.tier != 1 and source is not None:  # the story is what the admin chose to share
+                link_text = "\n".join(x for x in (story_line(doc.url, source.name), link_text) if x)
             unit_blocks, checked = unit_details(
                 cycle,
                 result.facts,

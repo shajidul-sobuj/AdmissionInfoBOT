@@ -1238,3 +1238,28 @@ def test_a_requested_notice_without_an_ai_title_uses_its_own(world, settings):
     world.commit()
     edit(world, settings, NOW)
     assert "Class start notice" in world.scalars(select(Post)).one().text
+
+
+def test_a_requested_news_story_links_to_the_story_itself(world, settings):
+    paper = world.scalar(select(Source).where(Source.tier == 2))
+    paper.name = "আজকের পত্রিকা (RSS) — খবরের তালিকা"
+    res = make_result(
+        is_admission_notice=False, audience="other", facts=[], links=Links(), official_notice_url=None,
+        title_bn="ঢাবিতে ভর্তির প্রস্তুতি: শেষ সময়ে করণীয়", summary_bn="শেষ ১৫ দিন পুরোনো পড়া ঝালিয়ে নাও।",
+    )  # fmt: skip
+    inst = world.scalar(select(Institution).where(Institution.slug == "du"))
+    inst.aliases = ["ঢাবি"]
+    source_name = paper.name
+    world.commit()
+    doc, _ = _requested(world, res, source_name=source_name)
+    edit(world, settings, NOW)
+    text = world.scalars(select(Post)).one().text
+    assert f'📰 পুরো লেখা: <a href="{doc.url}">আজকের পত্রিকা</a>' in text
+    assert text.startswith("📌 <b>ঢাবিতে ভর্তির প্রস্তুতি")  # the name is in the title already
+
+
+def test_a_story_the_bot_picked_itself_does_not_link_to_the_paper(world, settings):
+    paper = world.scalar(select(Source).where(Source.tier == 2))
+    add_analyzed(world, make_result(), source_name=paper.name, publishable=False)
+    edit(world, settings, NOW)
+    assert "📰" not in world.scalars(select(Post)).one().text

@@ -44,7 +44,9 @@ Never infer a date from other dates, from today's date or from your own knowledg
 2025-26, never ২০২৫-২৬), if stated, else null.
 6. Output language: title_bn, summary_bn, display_bn, fee_bn, eligibility_bn and exam_pattern_bn are \
 written in natural Bangla. summary_bn is at most 400 characters, in your own words (do not copy the \
-notice). fee_bn, eligibility_bn, exam_pattern_bn are null unless the notice states them.
+notice). It must speak to the candidate ("তুমি"): give the useful points or steps directly, and never \
+describe the text itself (not "this is an article / not an official notice"). \
+fee_bn, eligibility_bn, exam_pattern_bn are null unless the notice states them.
 7. links is an object with the optional string fields apply, admit, result, official; fill only \
 URLs that appear in the notice and leave the others null. \
 official_notice_url is the URL of the notice itself if given, else null.

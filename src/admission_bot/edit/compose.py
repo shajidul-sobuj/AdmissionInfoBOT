@@ -20,7 +20,7 @@ from admission_bot.db.models import AdmissionCycle, Institution
 from admission_bot.edit.safety import _text_is_unsafe
 from admission_bot.registry.eligibility import RuleSet
 from admission_bot.registry.loader import OTHER_SLUG
-from admission_bot.text import bn_date, has_date, html_escape, to_bn_digits
+from admission_bot.text import bn_date, has_date, html_escape, normalize, to_bn_digits
 
 MAX_TELEGRAM_LEN = 4096
 MAX_DETAIL_LEN = 300
@@ -610,6 +610,12 @@ def link_lines(
     return "\n".join(line for line in (f"🔗 অফিসিয়াল: {first}" if first else "", site_line(page)) if line)
 
 
+def story_line(url: str, source_name: str) -> str:
+    """A newspaper story, named after the paper: "আজকের পত্রিকা (RSS) — খবরের তালিকা" is "আজকের পত্রিকা"."""
+    link = anchors([(re.split(r"\s+[—(]", source_name)[0].strip() or "খবর", url)])
+    return f"📰 পুরো লেখা: {link}" if link else ""
+
+
 def site_line(url: str | None, label: str = "বিস্তারিত দেখো") -> str:
     link = anchors([(label, url)])
     return f"🌐 ওয়েবসাইট: {link}" if link else ""
@@ -691,7 +697,10 @@ def render_post(
         phrase, warn, shows_date = _headline_phrase(shape, facts, today)
 
     if shape == "title" and kind != "date_change":
-        headline_text = _title_headline(institution, (title_bn or "").strip() or "ভর্তি বিজ্ঞপ্তি")
+        title = (title_bn or "").strip() or "ভর্তি বিজ্ঞপ্তি"
+        nick = nickname(institution)
+        named = own_title and nick and normalize(title).startswith(normalize(nick))
+        headline_text = _fit_escaped(title, 300) if named else _title_headline(institution, title)
     else:
         parts = [_subject(institution, possessive=True)]
         if session_bn:

@@ -890,3 +890,8 @@ def test_a_requested_good_notice_still_waits_for_approval(world, settings, stora
     doc = add_doc(world, requested_at=datetime.now(UTC))
     run(world, [result()], settings, storage, client)
     assert extraction_of(world, doc).publishable is False
+
+
+def test_the_prompt_asks_for_a_summary_that_speaks_to_the_candidate():
+    prompt = " ".join(EXTRACTION_PROMPT.split())
+    assert "speak to the candidate" in prompt and "never describe the text itself" in prompt
