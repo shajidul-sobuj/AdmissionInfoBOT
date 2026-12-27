@@ -72,6 +72,8 @@ def _headline(post: Post) -> str:
 
 def _site_error(error: str | None) -> str:
     e = error or ""
+    if e.startswith("ChallengePage"):
+        return "সাইট রোবট কিনা যাচাই করছে, এবার পড়তে দেয়নি"
     if m := re.search(r"HTTP (\d{3})", e):
         code = m[1]
         if code in ("401", "403", "429"):

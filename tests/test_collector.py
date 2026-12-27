@@ -1139,3 +1139,61 @@ def test_trouble_with_left_out_headings_never_costs_a_real_notice(db, client, st
     db.refresh(source)
     assert source.last_error is None
     assert [d.title for d in db.scalars(select(Document))] == ["admission notice for honours 2026"]
+
+
+# --- a site that answers with a "are you a robot" page instead of its own ---
+
+ROBOT_CHECK = "<html><body><p>Please wait while your request is being verified...</p></body></html>"
+
+
+def test_a_robot_check_page_does_not_wipe_what_a_watched_page_showed(db, client, storage, settings):
+    source = add_source(db, url=HOME, kind="page_watch", parser_config={})
+    lines = "".join(f"<p>Old admission notice number {'x' * n}</p>" for n in range(1, 21))
+    page = f"<body>{lines}</body>"
+    _collect_pages(db, client, storage, settings, page, ROBOT_CHECK)
+    db.refresh(source)
+    assert source.fail_count == 1 and source.last_error.startswith("ChallengePage")
+    assert len(db.get(AppSetting, f"page_watch:{source.id}").value) == 20
+    news = "<p>Admission test of the second unit is on 9 January 2027</p>"
+    _collect_pages(
+        db, client, storage, settings, page, ROBOT_CHECK, page.replace("</body>", news + "</body>")
+    )
+    [doc] = db.scalars(select(Document).where(Document.baseline.is_(False)))
+    assert "second unit" in doc.title  # still seen as the one new notice, not one of twenty-one
+    assert db.scalars(select(Post)).all() == []
+
+
+def test_a_watched_page_that_suddenly_goes_empty_is_a_failure(db, client, storage, settings):
+    source = add_source(db, url=HOME, kind="page_watch", parser_config={})
+    page = "".join(f"<p>Old admission notice number {'x' * n}</p>" for n in range(1, 21))
+    _collect_pages(db, client, storage, settings, page, "<p>Service is not available</p>")
+    db.refresh(source)
+    assert source.fail_count == 1 and len(db.get(AppSetting, f"page_watch:{source.id}").value) == 20
+
+
+def test_a_robot_check_page_is_never_taken_for_the_text_of_a_notice(db, client, storage, settings):
+    add_source(db, url=HOME, parser_config={})
+    with respx.mock(assert_all_called=False) as router:
+        router.get(HOME).respond(200, text=_home("Admission notice for honours 2026-27"))
+        router.get(url__regex=r".*/n/.*").respond(200, text=ROBOT_CHECK)
+        collect(db, client, storage, settings, NOW)
+    [doc] = db.scalars(select(Document))
+    assert doc.status == "error" and not doc.text
+
+
+def test_robot_checks_do_not_flood_the_admin_with_one_alert_per_site(db, client, storage, settings):
+    add_source(db, url=HOME, parser_config={})
+    _collect_pages(db, client, storage, settings, *[ROBOT_CHECK] * 4)
+    assert db.scalars(select(Post)).all() == []
+
+
+def test_a_real_page_that_mentions_verification_is_read(db, client, storage, settings):
+    source = add_source(db, url=HOME, parser_config={})
+    page = _home(
+        "Admission notice for honours 2026-27", *[f"Notice about the hall {'x' * n}" for n in range(9)]
+    )
+    _collect_pages(
+        db, client, storage, settings, page + "<p>Your request is being verified by the office</p>"
+    )
+    db.refresh(source)
+    assert source.last_error is None

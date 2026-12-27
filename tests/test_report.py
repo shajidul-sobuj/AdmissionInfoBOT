@@ -345,3 +345,9 @@ def test_an_unsafe_address_is_not_linked(db: Session):
 def test_a_request_that_keeps_waiting_is_said(db: Session, hours, said):
     _left(db, 1, status="error", requested_at=NOW - timedelta(hours=hours), attempts=0)
     assert ("আপনার চাওয়া পোস্ট" in report(db)[0]) is said
+
+
+def test_a_robot_check_is_said_in_plain_words():
+    from admission_bot.publish.report import _site_error
+
+    assert "রোবট" in _site_error("ChallengePage: robot check instead of the page: https://ku")

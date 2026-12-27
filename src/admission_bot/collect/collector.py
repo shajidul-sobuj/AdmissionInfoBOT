@@ -25,6 +25,7 @@ from admission_bot.collect.parsers import (
     WatchBlock,
     embedded_file,
     html_has_links,
+    page_lines,
     page_watch_diff,
     parse_html_links,
     parse_json_links,
@@ -61,6 +62,24 @@ COLLECT_DEADLINE_SECONDS = 8 * 60.0
 PAGE_WATCH_BURST_LIMIT = 15
 LEFT_OUT_BURST_LIMIT = 15  # more new headings at once is a new page layout, not news
 MAX_SEEN_HEADINGS = 1500
+
+
+class ChallengePage(Exception):
+    """The site answered with a robot check. We never try to pass it; a later run may be let in."""
+
+
+_CHALLENGE_RE = re.compile(
+    r"request is being verified|checking your browser|verify(ing)? (that )?you are (a )?human"
+    r"|just a moment\.\.\.|enable javascript and cookies to continue",
+    re.IGNORECASE,
+)
+
+
+def _is_challenge(content: bytes) -> bool:
+    if len(content) > 100_000 or content.startswith(b"%PDF-"):
+        return False
+    text = content.decode("utf-8", errors="replace")
+    return bool(_CHALLENGE_RE.search(text)) and len(page_lines(text)) <= 5
 
 
 class NoLinksError(Exception):
@@ -130,6 +149,8 @@ def _get_capped(
                 buf += chunk
                 if len(buf) > limit:
                     raise DownloadTooLarge(f"download exceeds {limit} bytes: {url}")
+            if _is_challenge(bytes(buf)):
+                raise ChallengePage(f"robot check instead of the page: {url}")
             return bytes(buf), resp
     raise RedirectBlocked(f"too many redirects (> {MAX_REDIRECTS})")
 
@@ -288,6 +309,8 @@ def _discover(
         new, current = page_watch_diff(html, list(state.value) if state else [], cfg)
         if not current:
             raise NoLinksError("page has no text")
+        if state and len(state.value) >= 10 and len(current) <= 2:  # an error page; keep what we know
+            raise NoLinksError("page is almost empty")
         if new and not source.baseline_done:  # the page as it stands is one text to read, not many news
             lines = [line for b in new for line in b.lines]
             new = [WatchBlock(source.name, "\n".join(b.text for b in new), lines)]
@@ -468,7 +491,9 @@ def _record_failure(session: Session, source_id: int, error: str, settings: Sett
     source = session.get(Source, source_id)
     source.fail_count += 1
     source.last_error, source.last_checked_at = clean_error, now
-    alerted = source.fail_count == settings.source_fail_alert_threshold
+    # A robot check hits many sites at once and passes by itself; the report after each run lists them.
+    is_check = clean_error.startswith(ChallengePage.__name__)
+    alerted = source.fail_count == settings.source_fail_alert_threshold and not is_check
     if alerted:
         session.add(
             Post(
