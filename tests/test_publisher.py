@@ -151,7 +151,7 @@ def test_pending_sent_to_admin_once(db: Session, settings: Settings):
     assert len(tg.admin_messages) == 1
     body, buttons = tg.admin_messages[0]
     assert "<b>ঢাবি ভর্তি</b>" in body
-    assert "unconfirmed_t2" in body and "&lt;bad&gt;" in body
+    assert "অফিসিয়াল সাইটে মেলেনি" in body and "&lt;bad&gt;" in body
     assert buttons == [
         ("✅ Approve", f"ap:{p.id}"),
         ("✏️ Edit", f"ed:{p.id}"),
@@ -297,7 +297,7 @@ def test_long_pending_post_trimmed_for_admin_within_4096(db: Session, settings: 
     assert len(tg.admin_messages) == 1
     body, _ = tg.admin_messages[0]
     assert len(body) <= 4096
-    assert "summary_unsafe" in body
+    assert "সন্দেহজনক লিংক" in body
 
 
 def test_send_error_redacts_bot_token(db: Session):

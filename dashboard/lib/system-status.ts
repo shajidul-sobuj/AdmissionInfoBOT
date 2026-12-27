@@ -205,12 +205,12 @@ export function currentCycle(byAgent: SystemData["byAgent"], enabled: SystemData
   return { steps, running };
 }
 
-/** The next time in .github/workflows/workers.yml ("7,37 * * * *"). GitHub may start later. */
+/** The next start by the Supabase timer (docs/sql/schedule.sql, "10,40 * * * *"). */
 export function nextRunAt(now: Date): Date {
   const next = new Date(now);
   next.setUTCSeconds(0, 0);
   const minute = now.getUTCMinutes();
-  next.setUTCMinutes(minute < 7 ? 7 : minute < 37 ? 37 : 67);
+  next.setUTCMinutes(minute < 10 ? 10 : minute < 40 ? 40 : 70);
   return next;
 }
 

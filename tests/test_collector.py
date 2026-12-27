@@ -422,8 +422,8 @@ def test_redirect_to_private_ip_blocked(db, client, storage, settings):
     url = "https://www.nu.ac.bd/uploads/notices/a.pdf"
     with respx.mock(assert_all_called=False) as router:
         router.get(NU_URL).respond(200, text=html_with_links(url))
-        router.get(url).respond(302, headers={"location": "http://169.254.169.254/latest/meta-data/"})
-        trap = router.get("http://169.254.169.254/latest/meta-data/").respond(200, text="secret")
+        router.get(url).respond(302, headers={"location": "https://169.254.169.254/latest/meta-data/"})
+        trap = router.get("https://169.254.169.254/latest/meta-data/").respond(200, text="secret")
         collect(db, client, storage, settings, NOW)
     assert trap.call_count == 0
     d = db.scalars(select(Document)).one()
@@ -528,6 +528,19 @@ def test_redirect_to_offsite_host_blocked(db, client, storage, settings):
     assert evil.call_count == 0
     d = db.scalars(select(Document)).one()
     assert d.status == "error" and "redirect to disallowed host" in d.error and d.storage_path is None
+
+
+def test_redirect_down_to_http_blocked(db, client, storage, settings):
+    add_source(db)
+    url = "https://www.nu.ac.bd/uploads/notices/a.pdf"
+    plain = url.replace("https://", "http://")
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NU_URL).respond(200, text=html_with_links(url))
+        router.get(url).respond(302, headers={"location": plain})
+        route = router.get(plain).respond(200, content=make_pdf("anyone"))
+        collect(db, client, storage, settings, NOW)
+    d = db.scalars(select(Document)).one()
+    assert route.call_count == 0 and d.status == "error" and "https to http" in d.error
 
 
 def test_redirect_within_allowed_host_followed_and_capped(db, client, storage, settings):

@@ -34,6 +34,11 @@ function Item({ item }: { item: UpdateItem }) {
       {item.kind === "post" && (
         <>
           <p className="max-w-prose whitespace-pre-line break-words">{postPlainText(item.text)}</p>
+          {item.links.map((l) => (
+            <Ext key={l.href} href={l.href}>
+              {l.label}
+            </Ext>
+          ))}
           <ChannelLink className="link link-row" label="View in channel" />
         </>
       )}

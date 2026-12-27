@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from admission_bot.analyze.evidence import check_evidence
 from admission_bot.analyze.llm import AllProvidersFailed, Deferred, LLMRouter, QuotaExhausted
-from admission_bot.analyze.schema import ExtractedFact, ExtractionResult
+from admission_bot.analyze.schema import ExtractedFact, ExtractionResult, is_session
 from admission_bot.analyze.validate import validate_extraction
 from admission_bot.collect.collector import (
     _get_capped,
@@ -54,7 +54,6 @@ from admission_bot.text import (
 
 log = logging.getLogger(__name__)
 
-SESSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}$")
 _EN_WEEKDAYS = {
     "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
     "sun", "mon", "tue", "tues", "wed", "weds", "thu", "thur", "thurs", "fri", "sat",
@@ -172,8 +171,6 @@ def _official_text(client: httpx.Client, url: str, settings: Settings) -> str | 
     """Text of the official page, or None on any failure (not confirmed; never an error)."""
     try:
         content, resp = _get_capped(client, url, settings, url, {})
-        if resp.url.scheme != "https":  # over http anyone on the way could have written the page
-            return None
         if _is_pdf(url, resp, content):
             return extract_pdf_text(content)
         return extract_html_text(content.decode(resp.charset_encoding or "utf-8", errors="replace"))
@@ -189,7 +186,9 @@ def _confirmed_by_official(
     """(confirmed, official page text). Strict: right institution's host, page names it, facts say more
     than a bare date and every fact's evidence is found in the official text."""
     url = _clean_url(result.official_notice_url)
-    if not url or not result.facts or not is_official_host(url, institution):
+    if not url or not url.startswith("https://"):  # over http anyone could have written the page
+        return False, None
+    if not result.facts or not is_official_host(url, institution):
         return False, None
     if not all(has_non_date_words(f.evidence) for f in result.facts):
         return False, None
@@ -247,7 +246,7 @@ def _find_cycle(
         for c in cycles:
             if c.session == result.session:
                 return c
-        if may_propose and SESSION_RE.match(result.session):
+        if may_propose and is_session(result.session):
             cycle = AdmissionCycle(institution_id=inst.id, session=result.session, active=False)
             session.add(cycle)
             session.flush()

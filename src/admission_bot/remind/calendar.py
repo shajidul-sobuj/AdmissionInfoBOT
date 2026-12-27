@@ -5,6 +5,7 @@
 - exam eve: the evening before each exam, with its time and rules.
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
@@ -23,6 +24,7 @@ from admission_bot.edit.compose import (
     channel_footer,
     details_button,
     genitive,
+    plain_name,
 )
 from admission_bot.edit.editor import _trusted_url
 from admission_bot.text import BN_MONTHS, html_escape, to_bn_digits
@@ -64,7 +66,7 @@ class Entry:
         return ", ".join([*names, *([f"{', '.join(codes)} ইউনিট"] if codes else [])])
 
     def line(self) -> str:
-        parts = [self.institution.name_bn.strip(), self.unit_text, _safe_time(self.event.time_text)]
+        parts = [plain_name(self.institution), self.unit_text, _safe_time(self.event.time_text)]
         if self.event.end_date and self.event.end_date != self.day:
             parts.append(f"চলবে {day_bn(self.event.end_date)} পর্যন্ত")
         return html_escape(", ".join(p for p in parts if p))
@@ -137,12 +139,12 @@ def render_daily(entries: list[Entry], today: date, footer: str = "") -> str:
     return _join([*blocks, footer])
 
 
-NO_NEGATIVE = ("নেই", "প্রযোজ্য নয়")
+NO_NEGATIVE = re.compile(r"(নেই|প্রযোজ্য নয়)(\s|\(|।|$)")
 
 
 def render_exam_eve(entry: Entry, footer: str = "") -> str:
     cycle, inst = entry.cycle, entry.institution
-    subject = genitive(inst.name_bn.strip())
+    subject = genitive(plain_name(inst))
     if entry.unit_text:
         subject = f"{subject} {genitive(entry.unit_text)}"
     when = [WEEKDAYS_BN[entry.day.weekday()], day_bn(entry.day), _safe_time(entry.event.time_text)]
@@ -153,9 +155,8 @@ def render_exam_eve(entry: Entry, footer: str = "") -> str:
     if pattern := (cycle.exam_pattern_bn or "").split("•")[0].strip():
         facts.append(f"✍️ {_fit_escaped(pattern, 300)}")
     if negative := (cycle.negative_marking_bn or "").strip():
-        facts.append(
-            "➖ নেগেটিভ মার্কিং নেই" if negative in NO_NEGATIVE else f"➖ {_fit_escaped(negative, 200)}"
-        )
+        none = NO_NEGATIVE.match(negative)
+        facts.append("➖ নেগেটিভ মার্কিং" + (" নেই" if none else f": {_fit_escaped(negative, 200)}"))
     return _join(
         [
             f"📝 <b>আগামীকাল {html_escape(subject)} ভর্তি পরীক্ষা</b>",

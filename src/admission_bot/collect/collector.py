@@ -105,6 +105,8 @@ def _get_capped(
         with client.stream("GET", url, follow_redirects=False) as resp:
             if resp.is_redirect and resp.headers.get("location"):
                 url = urljoin(str(resp.url), resp.headers["location"])
+                if resp.url.scheme == "https" and not url.startswith("https://"):
+                    raise RedirectBlocked("redirect from https to http")  # anyone could answer there
                 if not host_allowed(url, source_url, cfg):
                     raise RedirectBlocked(f"redirect to disallowed host: {urlsplit(url).hostname}")
                 continue
@@ -159,6 +161,8 @@ def _fetch_body(doc: Document, client: httpx.Client, storage: Storage, settings:
         raise ValueError("Google Drive returned a page instead of the file")
     if cfg.get("page_file") and "html" in ctype:  # the page is only a frame around the notice's PDF
         file_url = embedded_file(_decode(content, resp), str(resp.url), cfg["page_file"])
+        if file_url and resp.url.scheme == "https":
+            file_url = re.sub(r"^http://", "https://", file_url)
         if file_url and host_allowed(file_url, doc.source.url, cfg):
             content, resp = _get_capped(client, file_url, settings, doc.source.url, cfg)
             ctype = resp.headers.get("content-type", "").lower()

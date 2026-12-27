@@ -10,6 +10,12 @@ from admission_bot.db.models import EVENT_TYPES
 from admission_bot.text import has_mixed_letters, to_ascii_digits
 
 
+def is_session(label: str) -> bool:
+    """'2026-27': two years, the second right after the first."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})", label, re.ASCII)
+    return m is not None and (int(m[1]) + 1) % 100 == int(m[2])
+
+
 class ExtractedFact(BaseModel):
     event_type: Literal[EVENT_TYPES]  # type: ignore[valid-type]
     unit: str = ""  # faculty/unit/programme the date applies to, if any
@@ -57,11 +63,13 @@ class ExtractionResult(BaseModel):
     @field_validator("session", mode="after")
     @classmethod
     def _short_session(cls, value: str | None) -> str | None:
-        """'2026-2027' and '২০২৬–২৭' are both the "2026-27" the database uses."""
+        """'2026-2027' and '২০২৬–২৭' are both the "2026-27" the database uses.
+
+        Anything else is kept as written, so it matches no known session and the notice is held back.
+        """
         m = re.fullmatch(r"\s*(20\d{2})\s*[-–—/]\s*(?:20)?(\d{2})\s*", to_ascii_digits(value or ""))
-        if m is None:
-            return value
-        return f"{m[1]}-{m[2]}" if (int(m[1]) + 1) % 100 == int(m[2]) else None
+        short = f"{m[1]}-{m[2]}" if m else ""
+        return short if is_session(short) else value
 
     def has_mixed_letters(self) -> bool:
         """Any text written by the AI (not copied evidence) with foreign letters inside Bangla words."""

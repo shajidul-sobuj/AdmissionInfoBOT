@@ -360,7 +360,8 @@ def test_migration_0009_the_public_function_returns_buttons_and_goes_back(monkey
     mig._replace_function(mig.PUBLIC_RECENT_POSTS)
     sig = "public.public_recent_posts()"
     assert sql[0] == f"drop function if exists {sig}"
-    assert "posted_at timestamptz, buttons jsonb)" in sql[1] and "select p.text, p.posted_at, p.buttons" in sql[1]
+    assert "posted_at timestamptz, buttons jsonb)" in sql[1]
+    assert "select p.text, p.posted_at, p.buttons" in sql[1]
     assert "p.status = 'posted'" in sql[1] and "security definer" in sql[1]
     assert sql[2:] == [
         f"revoke execute on function {sig} from public",

@@ -139,6 +139,17 @@ def test_exam_eve_has_time_rules_and_admit_button(db: Session):
     assert run(db, at(20)) == []
 
 
+def test_exam_eve_wording(db: Session):
+    cycle = uni(db, "agri", "কৃষি গুচ্ছ ভর্তি", negative_marking_bn="নেই (লিখিত প্রধান)")
+    event(db, cycle, "exam", 1)
+    other = uni(db, "kuet", "কুয়েট", negative_marking_bn="প্রতি ভুলে ০.২৫ কর্তন")
+    event(db, other, "exam", 1)
+    first, second = run(db, at(19))
+    assert "আগামীকাল কৃষি গুচ্ছের ভর্তি পরীক্ষা</b>" in first.text
+    assert "➖ নেগেটিভ মার্কিং নেই\n" in first.text + "\n"
+    assert "➖ নেগেটিভ মার্কিং: প্রতি ভুলে ০.২৫ কর্তন" in second.text
+
+
 @pytest.mark.parametrize("why", ["unverified", "old cycle", "date change waiting"])
 def test_doubtful_dates_are_left_out(db: Session, why):
     cycle = uni(db, "ru", "রাবি", active=why != "old cycle")

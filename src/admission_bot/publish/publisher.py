@@ -50,10 +50,40 @@ def _approval_buttons(post_id: int) -> ButtonRow:
     ]
 
 
+# The same words are in dashboard/lib/format.ts (REASON_LABELS).
+REASON_LABELS = {
+    "unknown_institution": "প্রতিষ্ঠান চেনা যায়নি",
+    "institution_mismatch": "নোটিশ অন্য প্রতিষ্ঠানের",
+    "session_not_active": "অন্য শিক্ষাবর্ষের নোটিশ",
+    "cycle_unknown": "এই শিক্ষাবর্ষের তথ্য এখনো নেই",
+    "mixed_letters": "বাংলার ভেতরে অন্য অক্ষর",
+    "stale_date": "তারিখ অনেক পুরোনো",
+    "date_too_far": "তারিখ অনেক দূরের",
+    "baseline": "পুরোনো নোটিশ",
+    "link_unverified": "লিংক অফিসিয়াল সাইটের না",
+    "link_conflict": "আগের লিংকের সাথে মেলে না",
+    "unverified_site": "সাইটের নিরাপত্তা সনদ যাচাই হয়নি",
+    "scanned_pdf": "স্ক্যান করা কাগজ, তারিখ মিলিয়ে দেখুন",
+    "unconfirmed_t2": "শুধু পত্রিকার খবর, অফিসিয়াল সাইটে মেলেনি",
+    "low_confidence": "AI নিশ্চিত না",
+    "admin_approved_conflict": "আপনার অনুমোদিত তারিখের সাথে মেলে না",
+    "date_change_review": "তারিখ বদল, দেখে নিন",
+    "summary_unsafe": "লেখায় সন্দেহজনক লিংক বা নম্বর",
+    "profile_change_pending": "ফি বা যোগ্যতার বদল অপেক্ষায়",
+    "no_facts": "কোনো তারিখ পাওয়া যায়নি",
+    "paused": "বট থামানো ছিল",
+    "needs_review": "দেখে নিন",
+}
+
+
+def _reason_text(reason: str) -> str:
+    return ", ".join(REASON_LABELS.get(code, code) for code in reason.split(", "))
+
+
 def _format_admin_approval(post: Post) -> str:
     header = f"🕵️ <b>অনুমোদন প্রয়োজন</b> (#{post.id})"
     if post.reason:
-        header += f"\nকারণ: <code>{_fit_escaped(post.reason, 400)}</code>"
+        header += f"\nকারণ: {_fit_escaped(_reason_text(post.reason), 600)}"
     suffix = f"\n\n{header}"
     if len(post.text) + len(suffix) <= MAX_TELEGRAM_LEN:
         return f"{post.text}{suffix}"

@@ -7,6 +7,7 @@ import {
   DOC_STATUS_LABELS,
   formatDateTimeBn,
   safeExternalUrl,
+  dropReasonText,
 } from "@/lib/format";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { RetryDocumentButton } from "./retry-button";
@@ -140,7 +141,13 @@ async function DocumentDetailContent({ params }: DocumentDetailProps) {
           </p>
         )}
 
-        {doc.error && (
+        {doc.status === "irrelevant" && (
+          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+            <strong className="font-medium">কেন বাদ পড়ল (Why it was left out):</strong> {dropReasonText(doc.error)}
+          </p>
+        )}
+
+        {doc.error && doc.status !== "irrelevant" && (
           <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 font-mono text-xs text-red-900 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200">
             এরর: {doc.error}
           </div>

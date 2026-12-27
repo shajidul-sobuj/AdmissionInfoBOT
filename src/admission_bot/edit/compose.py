@@ -214,8 +214,13 @@ def _when(start: date | None, end: date | None, time_raw: str | None) -> str:
     return ", ".join(parts)
 
 
+def plain_name(inst: Institution) -> str:
+    """The name without the "ভর্তি" some carry: 'কৃষি গুচ্ছ ভর্তি' -> 'কৃষি গুচ্ছ'."""
+    return re.sub(r"\s+ভর্তি(?=\s*\(|$)", "", (inst.name_bn or "").strip())
+
+
 def _subject(inst: Institution, *, possessive: bool) -> str:
-    name = (inst.name_bn or "").strip()
+    name = plain_name(inst)
     nick = nickname(inst)
     base = genitive(name) if possessive else name
     return html_escape(f"{base} ({nick})" if nick else base)
@@ -472,7 +477,8 @@ def render_post(
         shape = "title"  # the standard headline would hide which programme this is
     if kind == "date_change":
         label = EVENT_LABELS_BN.get(facts[0].event_type, "ভর্তি কার্যক্রম") if facts else "ভর্তি কার্যক্রম"
-        phrase = f"{genitive(label)} তারিখ পরিবর্তন করা হয়েছে।"
+        what = label if label.endswith("তারিখ") else f"{genitive(label)} তারিখ"
+        phrase = f"{what} পরিবর্তন করা হয়েছে।"
     elif shape == "title":
         phrase = ""
     else:
@@ -517,7 +523,7 @@ def render_digest(items: list[tuple[Institution, str]], today: date, *, footer: 
     used = 0
     for idx, (inst, raw_summary) in enumerate(items):
         summary = " ".join((raw_summary or "").split())
-        name = f"📌 <b>{html_escape(inst.name_bn.strip())}</b>"
+        name = f"📌 <b>{html_escape(plain_name(inst))}</b>"
         line = f"{name} — {_fit_escaped(summary, 300)}" if summary else name
         more = f"\n… আরও {to_bn_digits(len(items) - idx)}টি বিজ্ঞপ্তি"
         reserve = len(more) if idx < len(items) - 1 else 0

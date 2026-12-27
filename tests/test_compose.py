@@ -222,6 +222,11 @@ def test_date_change_shows_before_and_after():
     assert "<blockquote>আগে: ৫ জানুয়ারি ২০২৭\nএখন: ১০ জানুয়ারি ২০২৭</blockquote>" in out
 
 
+def test_a_moved_deadline_does_not_say_date_twice():
+    out = post([make_fact()], kind="date_change", old_new=("৫ জানুয়ারি ২০২৭", "১০ জানুয়ারি ২০২৭"))
+    assert "শিক্ষাবর্ষের আবেদনের শেষ তারিখ পরিবর্তন করা হয়েছে।" in out
+
+
 def test_deadline_today_is_flagged():
     out = post([make_fact(event_type="application_deadline", date=TODAY)])
     assert out.startswith("⚠️ <b>")
@@ -356,6 +361,14 @@ def test_unresolved_institution_uses_title_only():
         title_bn="নতুন ভর্তি বিজ্ঞপ্তি",
     )
     assert out.startswith("📌 <b>নতুন ভর্তি বিজ্ঞপ্তি</b>") and "অন্যান্য" not in out
+
+
+def test_a_name_ending_in_admission_is_not_said_twice():
+    for name, expected in (
+        ("মেডিকেল ও ডেন্টাল ভর্তি", "মেডিকেল ও ডেন্টালের ২০২৬-২৭"),
+        ("নার্সিং ভর্তি (বিএনএমসি)", "নার্সিং (বিএনএমসি)-এর ২০২৬-২৭"),
+    ):
+        assert expected in post([make_fact()], institution=make_inst(name_bn=name, aliases=[]))
 
 
 def test_private_university_has_no_nickname():
