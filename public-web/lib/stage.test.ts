@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { eventStatus } from "./dates";
-import { localLogo } from "./logos";
+import { localLogo, logoFor } from "./logos";
 import { stageOf } from "./stage";
 import type { TimelineRow } from "./timeline";
 
@@ -67,5 +68,12 @@ describe("localLogo", () => {
     expect(localLogo("/logos/ku.png")).toBe("/logos/ku.png");
     expect(localLogo("https://x.test/a.png")).toBeNull();
     expect(localLogo(null)).toBeNull();
+  });
+});
+
+describe("logoFor", () => {
+  it("points only to files that exist", () => {
+    for (const slug of ["aaub", "agri", "aiub", "aust", "bmu", "bou", "ckruet", "college", "dcu", "diu", "ewu", "gst", "iut", "jkkniu", "mist", "pust", "sau", "ulab"])
+      expect(existsSync(`public${logoFor({ slug, logo_url: null })}`), slug).toBe(true);
   });
 });

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <circle cx="60" cy="60" r="54" fill="#ffffff" stroke="#0f766e" stroke-width="6"/>
+  <circle cx="60" cy="60" r="44" fill="none" stroke="#99f6e4" stroke-width="2"/>
+  <path d="M60 34c-8-6-18-7-28-5v28c10-2 20-1 28 5 8-6 18-7 28-5V29c-10-2-20-1-28 5Z" fill="#0d9488"/>
+  <path d="M60 34v28" stroke="#ffffff" stroke-width="3"/>
+  <text x="60" y="88" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="22" fill="#134e4a">XI</text>
+</svg>

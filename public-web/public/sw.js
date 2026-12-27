@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION to invalidate old caches on the next activate.
-const VERSION = "v2";
+const VERSION = "v3";
 const PAGES = `pages-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 const KEEP = [PAGES, ASSETS];
