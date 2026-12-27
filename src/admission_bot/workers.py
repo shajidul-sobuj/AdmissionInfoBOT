@@ -23,7 +23,8 @@ from admission_bot.edit.editor import edit
 from admission_bot.maintain.cleanup import cleanup
 from admission_bot.maintain.health import run_health_checks
 from admission_bot.publish.publisher import publish
-from admission_bot.publish.telegram import FakeTelegram, TelegramClient
+from admission_bot.publish.report import build_report
+from admission_bot.publish.telegram import FakeTelegram, Telegram, TelegramClient
 from admission_bot.remind.reminder import remind
 from admission_bot.storage import Storage
 from admission_bot.text import html_escape, strip_nul
@@ -334,6 +335,23 @@ def _fail_stale_runs(session: Session, now_utc: datetime) -> int:
     return marked
 
 
+def _send_report(
+    tg: Telegram,
+    runs: list[WorkerRun],
+    factory: Callable[[], Session],
+    settings: Settings,
+    started: datetime,
+    killed: bool,
+) -> None:
+    """Tell the admin how this cycle went. The work is done by now, so a failure is only logged."""
+    try:
+        with factory() as s:
+            text, silent = build_report(s, runs, settings, started, killed)
+        tg.send_admin(text, silent=silent)
+    except Exception as e:  # noqa: BLE001
+        log.warning("cycle report not sent: %s", _safe_error(e, settings))
+
+
 def run_all(
     dry_run: bool = False,
     *,
@@ -341,16 +359,20 @@ def run_all(
     session_factory: Callable[[], Session] | None = None,
     now: datetime | None = None,
     worker_fns: dict[str, Callable[[], dict[str, Any]]] | None = None,
+    tg: Telegram | None = None,
 ) -> list[WorkerRun]:
-    """Run every agent in WORKER_NAMES order (health first); agents switched off are recorded as skipped."""
+    """Run every agent in WORKER_NAMES order (health first); agents switched off are recorded as skipped.
+
+    Ends with a report to the admin, through `tg` or, in a real cycle, the configured bot.
+    """
     cfg = settings or Settings()
     owned_engine = make_engine(cfg.database_url) if session_factory is None else None
     factory = session_factory or sessionmaker(bind=owned_engine, expire_on_commit=False)
     try:
         run_now = _to_utc(now or datetime.now(UTC))
         with factory() as s:
-            if _fail_stale_runs(s, run_now):
-                s.commit()
+            killed = _fail_stale_runs(s, run_now) > 0
+            s.commit()
         fns = worker_fns or build_worker_fns(cfg, factory, now=run_now, dry_run=dry_run, fake=_is_fake_mode())
         runs: list[WorkerRun] = []
         for name in WORKER_NAMES:
@@ -360,6 +382,10 @@ def run_all(
                 runs.append(run_worker(name, fns[name], factory, dry_run=dry_run, now=now, settings=cfg))
             else:
                 runs.append(_record_skipped(name, factory, run_now))
+        if tg is None and worker_fns is None and cfg.telegram_enabled and not _is_fake_mode():
+            tg = TelegramClient(cfg)
+        if tg is not None and not dry_run:
+            _send_report(tg, runs, factory, cfg, run_now, killed)
         return runs
     finally:
         if owned_engine is not None:
