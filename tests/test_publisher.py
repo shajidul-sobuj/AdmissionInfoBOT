@@ -764,6 +764,8 @@ def test_the_storage_key_never_reaches_the_log(db: Session, caplog):
         ([CIRCULAR] * 5 + ["Names on a page the bot never read"], None, 0),
         ([CIRCULAR, ROLLS], None, 0),
         ([""], None, 0),  # no text and never read as a scan
+        ([CIRCULAR, ""], None, 0),  # the second page is a picture nobody has read
+        ([CIRCULAR, ROLLS], "ভর্তি বিজ্ঞপ্তি", 0),  # the AI left the list out of its transcript
         ([""] * 7, "ভর্তি বিজ্ঞপ্তি", 1),  # a scan is read by the AI as a whole
         ([""], "রোল: " + ROLLS, 0),
         ([""] * 6 + [CIRCULAR], "ভর্তি বিজ্ঞপ্তি", 1),
