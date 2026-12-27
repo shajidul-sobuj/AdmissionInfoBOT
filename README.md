@@ -81,7 +81,7 @@ uv run admission-bot cycle add medical 2026-27 --activate
 uv run admission-bot run-all --dry-run
 ```
 
-### ৫. Render-এ হোস্টিং (প্রতি ৩০ মিনিটে অটো রান, ফ্রি)
+### ৫. Render-এ হোস্টিং (বিকল্প)
 বট একটি ফ্রি Render web service হিসেবে চলে (`render.yaml`)। Render-এর ডিস্কে কিছু রাখা হয় না, সব ডেটা Supabase-এ। বাইরের ফ্রি শিডিউলার **cron-job.org** দুটি কাজ করে:
 - প্রতি ১০ মিনিটে `GET https://<service>.onrender.com/healthz`: ফ্রি সার্ভিস ঘুমিয়ে পড়ে না (১৫ মিনিট কোনো রিকোয়েস্ট না এলে Render সেটি বন্ধ করে দেয়)।
 - প্রতি ৩০ মিনিটে `POST https://<service>.onrender.com/run`, হেডার `Authorization: Bearer <RUN_SECRET>`: একটি পূর্ণ ওয়ার্কার সাইকেল ব্যাকগ্রাউন্ডে শুরু হয় (`202`)। আগেরটা চলতে থাকলে `409`।
@@ -96,8 +96,8 @@ uv run admission-bot run-all --dry-run
 
 ডাটাবেসের `settings` টেবিলে একটি লিজ (৪৫ মিনিটে নিজে থেকে মেয়াদ শেষ) থাকায় একসাথে দুটি সাইকেল চলে না: Render-এর রান আর হাতে চালানো `run-all`/`loop` বা GitHub রান কখনো ওভারল্যাপ করে না। কোনো সাইকেল ৪০ মিনিটের বেশি আটকে থাকলে `/healthz` `503` দেয়, তখন Render সার্ভিস রিস্টার্ট করে। cron-job.org-এ জব ফেল করলে ইমেইল নোটিফিকেশন চালু রাখুন। Cleanup প্রতিদিন পুরোনো `worker_runs` লগ মুছে দেয় (সফল রান ৩০ দিন পর, ব্যর্থ রান ৯০ দিন পর)।
 
-#### GitHub Actions (হাতে চালানোর ব্যাকআপ)
-`.github/workflows/workers.yml` এখন শুধু হাতে চালানো যায় (**Actions → Admission Bot Workers → Run workflow**), কোনো cron নেই।
+#### GitHub Actions (বট এখন এখানেই চলে)
+`.github/workflows/workers.yml` প্রতি ৩০ মিনিটে বট চালায়; হাতে চালাতে **Actions → Admission Bot Workers → Run workflow**। রিপো পাবলিক বলে মিনিটের সীমা নেই।
 
 GitHub রিপোজিটরির **Settings → Environments**-এ `production` নামে একটি Environment বানান, **Deployment branches**-এ শুধু ডিফল্ট ব্রাঞ্চ (`master`) রাখুন, তারপর সেই Environment-এর **Environment secrets**-এ নিচের সিক্রেটগুলো যোগ করুন (রিপোজিটরি-লেভেল Secrets-এ নয়):
 - `DATABASE_URL`

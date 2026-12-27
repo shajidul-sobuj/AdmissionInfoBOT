@@ -1,4 +1,4 @@
-# Render Blueprint: the bot as one free web service. An outside scheduler (cron-job.org) calls
+# Render Blueprint (alternative; the bot runs on GitHub Actions): one free web service. An outside scheduler (cron-job.org) calls
 # GET /healthz every 10 min (keeps the free instance awake) and POST /run every 30 min (one cycle).
 # Nothing is stored on the instance; all state is in Supabase.
 services:

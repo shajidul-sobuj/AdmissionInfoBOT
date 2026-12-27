@@ -1,8 +1,11 @@
-# Manual backup for the worker cycle. The regular 30-minute cycle runs on Render (render.yaml),
-# started by cron-job.org; a database lock stops this run and Render's from overlapping.
+# The bot's worker cycle, every 30 minutes. Free without a minute limit because the repository is public.
+# A database lock stops this run and one started elsewhere (Render, a laptop) from overlapping.
 name: Admission Bot Workers
 
 on:
+  schedule:
+    # Not on the hour or half hour, when GitHub delays or drops scheduled runs.
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

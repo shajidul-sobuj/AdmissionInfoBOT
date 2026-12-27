@@ -6,7 +6,7 @@
 |---|---|---|
 | পাবলিক অ্যাপ | Vercel | `public-web` |
 | অ্যাডমিন ড্যাশবোর্ড | Vercel (আলাদা প্রজেক্ট) | `dashboard` |
-| বট | Render + cron-job.org | রিপোর মূল ফোল্ডার |
+| বট | GitHub Actions | লাগে না |
 
 মানগুলো আপনার কম্পিউটারের `.env`, `dashboard/.env.local` আর `public-web/.env.local` ফাইলে আছে। এগুলো কাউকে পাঠাবেন না, Git-এও দেবেন না।
 
@@ -31,24 +31,21 @@
 
 ## ৩. বট
 
-1. Render → **New → Blueprint** → এই রিপো। `render.yaml` থেকে `admission-bot` সার্ভিস তৈরি হবে।
-2. আটটি মান দিন: `DATABASE_URL` (Session pooler, পোর্ট 5432), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID`, `TELEGRAM_ADMIN_USER_ID`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`।
-3. প্রথমে `TELEGRAM_CHANNEL_ID`-তে টেস্ট চ্যানেলই রাখুন।
-4. ডেপ্লয় শেষে `https://<service>.onrender.com/healthz` খুলে দেখুন সাড়া দেয় কি না।
-5. Render-এর **Environment** পাতা থেকে `RUN_SECRET` কপি করুন।
-6. cron-job.org-এ দুটি জব বানান:
+বট GitHub Actions-এ প্রতি ৩০ মিনিটে নিজে চলে (`.github/workflows/workers.yml`)। রিপো পাবলিক বলে মিনিটের কোনো সীমা নেই।
 
-| জব | ঠিকানা | কতক্ষণ পরপর | Method |
-|---|---|---|---|
-| জাগিয়ে রাখা | `https://<service>.onrender.com/healthz` | ১০ মিনিট | GET |
-| বট চালানো | `https://<service>.onrender.com/run` | ৩০ মিনিট | POST, হেডার `Authorization: Bearer <RUN_SECRET>` |
+- **সিক্রেট:** রিপোর **Settings → Environments → production**-এ আটটি মান থাকে। শুধু `master` ব্রাঞ্চ এগুলো ব্যবহার করতে পারে।
+- **হাতে চালানো:** **Actions → Admission Bot Workers → Run workflow**।
+- **বন্ধ করা:** একই পাতার `···` মেনু থেকে **Disable workflow**, অথবা ড্যাশবোর্ডের সেটিংস থেকে অটো-পোস্ট থামান।
+- **৬০ দিন রিপোতে কোনো কাজ না হলে** GitHub শিডিউল বন্ধ করে দেয়। তখন ওই পাতা থেকেই **Enable workflow** দিন।
+
+Render-এ চালাতে চাইলে [README, ধাপ ৫](../README.md) দেখুন। Render ফ্রি-তে মাসে ৭৫০ ঘণ্টা আর ৫ GB ব্যান্ডউইথ; যেকোনো একটি শেষ হলে সার্ভিস বন্ধ হয়ে যায়।
 
 ## ৪. আসল চ্যানেলে যাওয়া
 
-টেস্ট চ্যানেলে ২-৩ দিন ঠিকমতো চললে: বটকে আসল চ্যানেলের Admin করুন (Post Messages অনুমতিসহ), তারপর Render-এ `TELEGRAM_CHANNEL_ID` বদলান।
+টেস্ট চ্যানেলে ২-৩ দিন ঠিকমতো চললে: বটকে আসল চ্যানেলের Admin করুন (Post Messages অনুমতিসহ), তারপর GitHub-এর `production` environment-এ `TELEGRAM_CHANNEL_ID` বদলান।
 
 ## মনে রাখার বিষয়
 
 - **বিজ্ঞাপন থেকে আয়:** Vercel-এর ফ্রি (Hobby) প্ল্যান শুধু অ-বাণিজ্যিক কাজের জন্য। টাকার বিনিময়ে বিজ্ঞাপন দেখানোর আগে [Fair Use Guidelines](https://vercel.com/docs/limits/fair-use-guidelines) দেখুন।
-- **Render ফ্রি:** মাসে ৭৫০ ঘণ্টা, একটি সার্ভিসেই প্রায় সবটা লাগে। একই workspace-এ আর কোনো ফ্রি সার্ভিস রাখবেন না।
-- **পরের আপডেট:** `master`-এ push করলে তিনটিই নিজে থেকে নতুন করে ডেপ্লয় হয়।
+- **রিপো পাবলিক:** কোড আর রান লগ সবাই দেখতে পায়। কোনো কী বা `.env` ফাইল কখনো কমিট করবেন না।
+- **পরের আপডেট:** `master`-এ push করলে Vercel-এর দুটি নিজে থেকে নতুন করে ডেপ্লয় হয়, আর বট পরের রানেই নতুন কোড নেয়।
