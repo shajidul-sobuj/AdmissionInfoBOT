@@ -18,7 +18,7 @@ class Telegram(Protocol):
 
     def send_channel_file(self, data: bytes, filename: str, caption: str, reply_to: int) -> int: ...
 
-    def send_admin(self, text: str, buttons: ButtonRow | None = None) -> int: ...
+    def send_admin(self, text: str, buttons: ButtonRow | None = None, *, silent: bool = False) -> int: ...
 
 
 class TelegramClient:
@@ -41,6 +41,7 @@ class TelegramClient:
         chat_id: int | str,
         text: str,
         buttons: ButtonRow | None = None,
+        silent: bool = False,
     ) -> int:
         markup = self._markup(buttons)
         link_preview = LinkPreviewOptions(is_disabled=True)
@@ -53,6 +54,7 @@ class TelegramClient:
                     parse_mode=ParseMode.HTML,
                     link_preview_options=link_preview,
                     reply_markup=markup,
+                    disable_notification=silent,
                 )
                 return int(msg.message_id)
             if not self._settings.telegram_bot_token:
@@ -65,6 +67,7 @@ class TelegramClient:
                     parse_mode=ParseMode.HTML,
                     link_preview_options=link_preview,
                     reply_markup=markup,
+                    disable_notification=silent,
                 )
                 return int(msg.message_id)
 
@@ -104,10 +107,10 @@ class TelegramClient:
 
         return asyncio.run(_call())
 
-    def send_admin(self, text: str, buttons: ButtonRow | None = None) -> int:
+    def send_admin(self, text: str, buttons: ButtonRow | None = None, *, silent: bool = False) -> int:
         if self._settings.telegram_admin_user_id is None:
             raise RuntimeError("TELEGRAM_ADMIN_USER_ID is not configured")
-        return self._send(self._settings.telegram_admin_user_id, text, buttons=buttons)
+        return self._send(self._settings.telegram_admin_user_id, text, buttons=buttons, silent=silent)
 
 
 class FakeTelegram:
@@ -117,6 +120,7 @@ class FakeTelegram:
         self.channel_messages: list[str] = []
         self.channel_files: list[tuple[bytes, str, str, int]] = []
         self.admin_messages: list[tuple[str, ButtonRow | None]] = []
+        self.silent_admin: list[bool] = []
         self._next_id = 0
 
     def _alloc_id(self) -> int:
@@ -131,6 +135,7 @@ class FakeTelegram:
         self.channel_files.append((data, filename, caption, reply_to))
         return self._alloc_id()
 
-    def send_admin(self, text: str, buttons: ButtonRow | None = None) -> int:
+    def send_admin(self, text: str, buttons: ButtonRow | None = None, *, silent: bool = False) -> int:
+        self.silent_admin.append(silent)
         self.admin_messages.append((text, list(buttons) if buttons is not None else None))
         return self._alloc_id()
