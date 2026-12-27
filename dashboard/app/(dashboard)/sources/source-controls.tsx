@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useServerState } from "@/lib/use-server-state";
 
 export function SourceControls({
   sourceId,
@@ -14,8 +15,8 @@ export function SourceControls({
   initialTier: number;
 }) {
   const router = useRouter();
-  const [enabled, setEnabled] = useState(initialEnabled);
-  const [tier, setTier] = useState(initialTier);
+  const [enabled, setEnabled] = useServerState(initialEnabled);
+  const [tier, setTier] = useServerState(initialTier);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 

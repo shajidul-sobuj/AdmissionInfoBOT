@@ -2,21 +2,15 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { StatusPill } from "@/components/status-pill";
+import { IssuePanel, NowCard } from "@/components/system-status";
 import { activityHref } from "@/lib/activity";
-import { loadAgentOverview } from "@/lib/agent-data";
-import {
-  AGENTS,
-  SERVICE_GROUPS,
-  agentStatus,
-  cronStatus,
-  healthFreshness,
-  worstStatus,
-  type HealthStatus,
-} from "@/lib/agents";
-import type { ActivityRow, ServiceHealthRow } from "@/lib/db-types";
+import { AGENTS, agentStatus } from "@/lib/agents";
+import type { ActivityRow } from "@/lib/db-types";
 import { formatTimeAgoBn, getDhakaTodayStartIso } from "@/lib/format";
 import { runNowConfigured } from "@/lib/run-now-config";
 import { requireAdmin } from "@/lib/supabase/require-admin";
+import { loadSystem } from "@/lib/system-data";
+import { findIssues, offItems } from "@/lib/system-status";
 import { RunNowButton } from "./agents/run-now-button";
 
 function Kpi({ label, value, href, alert }: { label: string; value: number; href: string; alert?: boolean }) {
@@ -43,10 +37,9 @@ async function OverviewContent() {
   const todayStart = getDhakaTodayStartIso(now);
   const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
 
-  const [pendingPosts, pendingChanges, sentToday, newToday, failedRuns, paused, health, activity, overview] =
+  const [{ system, queue }, sentToday, newToday, failedRuns, activity] =
     await Promise.all([
-      supabase.from("posts").select("id", { count: "exact", head: true }).eq("status", "pending_approval"),
-      supabase.from("changes").select("id", { count: "exact", head: true }).eq("status", "pending"),
+      loadSystem(supabase, now),
       supabase
         .from("posts")
         .select("id", { count: "exact", head: true })
@@ -59,22 +52,10 @@ async function OverviewContent() {
         .select("id", { count: "exact", head: true })
         .eq("status", "failed")
         .gte("started_at", dayAgo),
-      supabase.from("settings").select("value").eq("key", "paused").maybeSingle(),
-      supabase.from("service_health").select("service,status,detail,latency_ms,checked_at"),
       supabase.rpc("admin_activity_feed", { p_limit: 10 }),
-      loadAgentOverview(supabase),
     ]);
 
-  const healthRows = new Map(((health.data ?? []) as ServiceHealthRow[]).map((r) => [r.service, r]));
-  const lastStarted = AGENTS.flatMap((a) => overview.byAgent.get(a.key) ?? [])
-    .map((r) => r.started_at)
-    .sort()
-    .at(-1) ?? null;
-  const serviceStatus = (s: string): HealthStatus => {
-    if (s === "cron") return cronStatus(lastStarted, now);
-    const r = healthRows.get(s);
-    return r ? healthFreshness(r.status, r.checked_at, now) : "unknown";
-  };
+  const off = offItems(system).filter((o) => o.href !== "/sources"); // sources are listed on /health
   const activityRows = (activity.data ?? []) as ActivityRow[];
   const agentName = Object.fromEntries(AGENTS.map((a) => [a.key, a.nameBn] as const)) as Record<string, string>;
 
@@ -85,45 +66,33 @@ async function OverviewContent() {
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
             ওভারভিউ <span className="text-base font-normal text-zinc-500">(Overview)</span>
           </h1>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            শেষ রান: {formatTimeAgoBn(lastStarted, now)}
-          </p>
         </div>
         {runNowConfigured() && <RunNowButton />}
       </div>
 
-      {paused.data?.value === true && (
-        <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-          অটো-পোস্ট পজ করা আছে। <Link href="/settings" className="underline">সেটিংসে চালু করুন</Link>
-        </p>
+      {off.length > 0 && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+          <p className="font-semibold">বন্ধ করা আছে</p>
+          <ul className="mt-1 space-y-1">
+            {off.map((o) => (
+              <li key={o.label}>
+                <Link href={o.href} className="underline underline-offset-2">{o.label}</Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
+      <NowCard system={system} now={now} />
+      <IssuePanel issues={findIssues(system, now)} limit={4} />
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi label="অনুমোদনের অপেক্ষায়" value={pendingPosts.count ?? 0} href="/posts" alert />
-        <Kpi label="পরিবর্তন রিভিউ" value={pendingChanges.count ?? 0} href="/changes" alert />
+        <Kpi label="অনুমোদনের অপেক্ষায়" value={queue.pendingPosts} href="/posts" alert />
+        <Kpi label="পরিবর্তন রিভিউ" value={queue.pendingChanges} href="/changes" alert />
         <Kpi label="আজ চ্যানেলে পোস্ট" value={sentToday.count ?? 0} href="/posts" />
         <Kpi label="আজ নতুন নোটিশ" value={Number(newToday.data ?? 0)} href="/documents" />
         <Kpi label="ব্যর্থ রান (২৪ ঘণ্টা)" value={failedRuns.count ?? 0} href="/activity?level=error" alert />
       </div>
-
-      <section aria-labelledby="health-title" className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 id="health-title" className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">লাইভ স্ট্যাটাস</h2>
-          <Link href="/health" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">বিস্তারিত →</Link>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {SERVICE_GROUPS.map((g) => (
-            <Link
-              key={g.titleBn}
-              href="/health"
-              className="flex items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
-            >
-              <span className="font-medium text-zinc-900 dark:text-zinc-100">{g.titleBn}</span>
-              <StatusPill status={worstStatus(g.services.map(serviceStatus))} />
-            </Link>
-          ))}
-        </div>
-      </section>
 
       <section aria-labelledby="agents-title" className="space-y-2">
         <div className="flex items-center justify-between">
@@ -132,8 +101,8 @@ async function OverviewContent() {
         </div>
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {AGENTS.map((a) => {
-            const runs = overview.byAgent.get(a.key) ?? [];
-            const st = agentStatus(runs, overview.enabled(a.key));
+            const runs = system.byAgent.get(a.key) ?? [];
+            const st = agentStatus(runs, system.enabled(a.key));
             const Icon = a.icon;
             return (
               <li key={a.key}>

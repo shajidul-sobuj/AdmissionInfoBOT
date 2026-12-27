@@ -43,7 +43,7 @@ function CyclePanel({
     null,
   );
 
-  const [form, setForm] = useState({
+  const fromCycle = () => ({
     active: cycle.active,
     status: cycle.status ?? "",
     apply_url: cycle.apply_url ?? "",
@@ -56,6 +56,7 @@ function CyclePanel({
     second_time_bn: cycle.second_time_bn ?? "",
     exam_centers_bn: cycle.exam_centers_bn ?? "",
   });
+  const [form, setForm] = useState(fromCycle);
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
@@ -126,7 +127,10 @@ function CyclePanel({
           </button>
           <button
             type="button"
-            onClick={() => setEditing((v) => !v)}
+            onClick={() => {
+              if (!editing) setForm(fromCycle()); // a live update may have changed it
+              setEditing((v) => !v);
+            }}
             className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             {editing ? "সম্পাদনা বন্ধ" : "প্রোফাইল সম্পাদনা"}

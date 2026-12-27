@@ -12,6 +12,13 @@ describe("sanitizeTelegramHtml", () => {
     expect(out).toContain('href="https://du.ac.bd/a?x=1&amp;y=2"');
   });
 
+  it("shows the bot's quote blocks, without any other attribute", () => {
+    expect(sanitizeTelegramHtml("<blockquote expandable>ক</blockquote><blockquote>খ</blockquote>")).toBe(
+      "<blockquote>ক</blockquote><blockquote>খ</blockquote>",
+    );
+    expect(sanitizeTelegramHtml("<blockquote onclick=x>")).toBe("&lt;blockquote onclick=x&gt;");
+  });
+
   it("escapes disallowed tags and unsafe href protocols", () => {
     expect(sanitizeTelegramHtml("<script>alert(1)</script>")).toBe(
       "&lt;script&gt;alert(1)&lt;/script&gt;",

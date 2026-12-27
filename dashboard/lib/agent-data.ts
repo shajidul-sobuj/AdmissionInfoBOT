@@ -5,9 +5,9 @@ import type { WorkerRunRow } from "./db-types";
 export const RUN_COLUMNS = "id,worker,started_at,finished_at,status,stats,errors";
 
 /** Recent runs grouped by agent (newest first) and each agent's on/off flag. */
-export async function loadAgentOverview(supabase: SupabaseClient) {
+export async function loadAgentOverview(supabase: SupabaseClient, maxRuns = 500) {
   const [runsRes, settingsRes] = await Promise.all([
-    supabase.from("worker_runs").select(RUN_COLUMNS).order("started_at", { ascending: false }).limit(500),
+    supabase.from("worker_runs").select(RUN_COLUMNS).order("started_at", { ascending: false }).limit(maxRuns),
     supabase.from("settings").select("key,value").like("key", "agent:%"),
   ]);
   const runs = (runsRes.data ?? []) as WorkerRunRow[];

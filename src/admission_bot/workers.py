@@ -174,6 +174,8 @@ def run_worker(
     errors: list[str] = []
     try:
         stats = fn() or {}
+        if dry_run:
+            stats = {**stats, "dry_run": True}
         if _is_partial(stats):
             status = "partial"
     except Exception as e:  # noqa: BLE001 - never re-raise; isolate worker failures

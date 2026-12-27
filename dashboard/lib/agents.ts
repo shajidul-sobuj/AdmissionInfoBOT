@@ -164,13 +164,6 @@ export function healthFreshness(status: HealthStatus, checkedAt: string, now: Da
   return age > STALE_MIN ? "unknown" : status;
 }
 
-const SEVERITY: Record<HealthStatus, number> = { ok: 0, unknown: 1, degraded: 2, down: 3 };
-
-export function worstStatus(statuses: HealthStatus[]): HealthStatus {
-  if (statuses.length === 0) return "unknown";
-  return statuses.reduce((a, b) => (SEVERITY[b] > SEVERITY[a] ? b : a));
-}
-
 export const SERVICE_LABELS: Record<string, string> = {
   gemini: "Gemini (প্রধান AI)",
   "gemini-lite": "Gemini Lite (ব্যাকআপ AI)",
@@ -180,12 +173,13 @@ export const SERVICE_LABELS: Record<string, string> = {
   database: "ডাটাবেস",
   storage: "ফাইল স্টোরেজ",
   cron: "স্বয়ংক্রিয় চালনা (cron)",
+  "public-site": "পাবলিক ওয়েবসাইট",
 };
 
 export const SERVICE_GROUPS: { titleBn: string; services: string[] }[] = [
   { titleBn: "AI", services: ["gemini", "gemini-lite", "groq"] },
   { titleBn: "টেলিগ্রাম", services: ["telegram", "channel"] },
-  { titleBn: "ইনফ্রাস্ট্রাকচার", services: ["database", "storage", "cron"] },
+  { titleBn: "ইনফ্রাস্ট্রাকচার", services: ["database", "storage", "cron", "public-site"] },
 ];
 
 /** Share of a free-plan limit from a health detail like "48 MB / 1024 MB (5%) · 77 ফাইল". */
