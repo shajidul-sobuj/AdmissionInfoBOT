@@ -3,12 +3,15 @@
 import logging
 import re
 from datetime import UTC, date, datetime, timedelta
+from io import BytesIO
 from typing import Any
 
+from pypdf import PdfReader
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session
 from telegram.error import BadRequest, Forbidden, TimedOut
 
+from admission_bot.collect.collector import PDF_PAGES
 from admission_bot.config import QUIET_FROM, QUIET_UNTIL, Settings
 from admission_bot.db.models import Document, EventDocument, Extraction, ExtraPost, Post, TimelineEvent
 from admission_bot.edit.compose import LAST_DAY_PHRASE, MAX_TELEGRAM_LEN, _fit_escaped
@@ -131,6 +134,10 @@ _PEOPLE_LIST_RE = re.compile(
 )
 
 
+_LONG_NUMBER_RE = re.compile(r"(?<!\d)\d{4,}(?!\d)")
+MAX_LONG_NUMBERS = 20  # a circular has a few years, fees and phone numbers; a list has one per person
+
+
 def _official_file(session: Session, post: Post) -> Document | None:
     """The official notice's PDF, when it may go under the post: never one that could name people."""
     doc = session.get(Document, post.document_id) if post.document_id else None
@@ -159,6 +166,19 @@ def _official_file(session: Session, post: Post) -> Document | None:
     return doc
 
 
+def _may_list_people(data: bytes, scan_text: str | None) -> bool:
+    """True for a PDF with roll or phone numbers in bulk, or with pages nobody has read.
+
+    `scan_text` is what the AI read from a scan (it gets the whole file); None for a PDF with text,
+    of which only the first pages are read.
+    """
+    pages = PdfReader(BytesIO(data)).pages
+    if scan_text is None and len(pages) > PDF_PAGES:
+        return True
+    text = scan_text if scan_text is not None else " ".join(page.extract_text() or "" for page in pages)
+    return not text.strip() or len(set(_LONG_NUMBER_RE.findall(text))) > MAX_LONG_NUMBERS
+
+
 def _send_file(
     session: Session, tg: Telegram, storage: Storage, settings: Settings, post_id: int
 ) -> str | None:
@@ -169,10 +189,17 @@ def _send_file(
         if doc is None:
             return None
         title, path, reply_to = doc.title, doc.storage_path, post.telegram_message_id
+        extraction = session.scalar(
+            select(Extraction).where(Extraction.document_id == doc.id).order_by(Extraction.id.desc())
+        )
+        scan_text = (extraction.raw.get("transcript") or "") if extraction.scanned else None
         session.commit()  # no open transaction while the file travels
         data = storage.get(path)
         if not data.startswith(b"%PDF"):
             raise ValueError("the stored file is not a PDF")
+        if _may_list_people(data, scan_text):
+            log.info("file for post %s kept back: it may list people", post_id)
+            return "files_kept_back"
         title = re.sub(r"\s+", " ", re.sub(r'[\\:*?"<>|]', "", title.replace("/", "-"))).strip(" .›")
         name = title[:60].strip() or "notice"
         tg.send_channel_file(data, f"{name}.pdf", "📎 মূল বিজ্ঞপ্তি (PDF)", reply_to)
