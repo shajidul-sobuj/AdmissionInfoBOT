@@ -15,7 +15,7 @@ import {
   safeExternalUrl,
 } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
-import { localLogo } from "@/lib/logos";
+import { logoFor } from "@/lib/logos";
 import { EventEditor } from "./event-editor";
 import { UnitEditor } from "./unit-editor";
 
@@ -352,9 +352,9 @@ export function InstitutionCard({
     <article className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
-          {localLogo(institution.logo_url) && (
+          {logoFor(institution) && (
             <Image
-              src={localLogo(institution.logo_url)!}
+              src={logoFor(institution)!}
               alt=""
               width={40}
               height={40}

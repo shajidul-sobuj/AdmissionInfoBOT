@@ -7,12 +7,22 @@ export function localLogo(url: string | null | undefined): string | null {
 const BY_SLUG: Record<string, string> = {
   aaub: "/logos/aaub.png",
   agri: "/logos/agri_gst.svg",
+  aiub: "/logos/aiub.png",
+  aust: "/logos/aust.png",
   bmu: "/logos/bmu.png",
   bou: "/logos/bou.png",
+  ckruet: "/logos/ckruet.svg",
+  college: "/logos/college.svg",
   dcu: "/logos/dcu.png",
+  diu: "/logos/diu.png",
+  ewu: "/logos/ewu.png",
   gst: "/logos/gst.svg",
   iut: "/logos/iut.png",
+  jkkniu: "/logos/jkkniu.png",
   mist: "/logos/mist.png",
+  pust: "/logos/pust.png",
+  sau: "/logos/sau.png",
+  ulab: "/logos/ulab.png",
 };
 
 export function logoFor(inst: { slug: string; logo_url: string | null }): string | null {
