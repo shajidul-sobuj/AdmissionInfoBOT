@@ -13,6 +13,7 @@ from admission_bot.edit.compose import (
     post_link_lines,
     render_digest,
     render_post,
+    unit_details,
 )
 from admission_bot.text import bn_date
 
@@ -503,3 +504,179 @@ def test_a_date_is_not_written_twice_on_one_line():
     out = post([make_fact(), exam])
     assert out.count("২৯ মার্চ ২০২৭") == 1
     assert "ভর্তি পরীক্ষা: ২৯ মার্চ ২০২৭, বেলা ১১টা" in out
+
+
+# --- information split by unit --------------------------------------------------------------------
+
+
+def rule(label, codes, total, **kw) -> dict:
+    return {"label": label, "unit_codes": codes, "groups": [], "total": total, **kw}
+
+
+def unit_cycle(rules, **kw) -> AdmissionCycle:
+    base = dict(
+        eligibility_bn="ইউনিটভেদে আলাদা",
+        eligibility_rules={"version": 1, "source_text": "ইউনিটভেদে আলাদা", "units": rules},
+        exam_pattern_bn="MCQ ১০০",
+    )
+    base.update(kw)
+    return AdmissionCycle(**base)
+
+
+UNITS = {"A": "বিজ্ঞান", "B": "মানবিক", "C": "C"}
+RULES = [rule("বিজ্ঞান (A)", ["A"], 8.0, each=3.5), rule("B ও C ইউনিট", ["B", "C"], 6.5, total_hi=7.0)]
+
+
+def test_each_unit_gets_its_own_block():
+    exams = {"A": ["১ জানুয়ারি ২০২৭, সকাল ১০টা"]}
+    cycle = unit_cycle(RULES, application_fee_bn="A,B - ১০০০ টাকা; C - ১২০০ টাকা")
+    blocks, shared = unit_details(cycle, [make_fact()], UNITS, exams)
+    assert blocks == [
+        "🔹 <b>A ইউনিট (বিজ্ঞান)</b>\n✅ যোগ্যতা: মোট GPA ৮.০০, SSC ও HSC আলাদাভাবে ৩.৫০\n"
+        "💳 ফি: ১০০০ টাকা\n🗓 পরীক্ষা: ১ জানুয়ারি ২০২৭, সকাল ১০টা",
+        "🔹 <b>B ইউনিট (মানবিক)</b>\n✅ যোগ্যতা: মোট GPA ৬.৫০ থেকে ৭.০০\n💳 ফি: ১০০০ টাকা",
+        "🔹 <b>C ইউনিট</b>\n✅ যোগ্যতা: মোট GPA ৬.৫০ থেকে ৭.০০\n💳 ফি: ১২০০ টাকা",
+    ]
+    assert shared == [("📝 পরীক্ষা", "MCQ ১০০")]
+    out = post([make_fact()], unit_blocks=blocks, details=shared)
+    assert "</b>\n✅" in out and "<b>সব ইউনিটের জন্য</b>\n📝 পরীক্ষা: MCQ ১০০" in out
+
+
+def test_a_post_about_one_unit_shows_only_that_unit():
+    for unit in ("B", "Unit B", "বি ইউনিট"):
+        blocks, _ = unit_details(unit_cycle(RULES), [make_fact(unit=unit)], UNITS, {})
+        assert len(blocks) == 1 and "B ইউনিট" in blocks[0]
+    blocks, shared = unit_details(unit_cycle(RULES), [make_fact(unit="FBS")], UNITS, {})
+    assert blocks == [] and ("✅ যোগ্যতা", "ইউনিটভেদে আলাদা") in shared  # unknown unit: the checked text
+
+
+def test_a_fee_that_does_not_split_cleanly_stays_whole():
+    fee = "A,B - ১০০০ টাকা; অন্য সব - ১২০০ টাকা"
+    blocks, shared = unit_details(unit_cycle(RULES, application_fee_bn=fee), [make_fact()], UNITS, {})
+    assert "ফি" not in "".join(blocks) and ("💳 ফি", fee) in shared
+    fee = "A - ১০০০ টাকা"  # B and C are missing: hiding that would mislead
+    blocks, shared = unit_details(unit_cycle(RULES, application_fee_bn=fee), [make_fact()], UNITS, {})
+    assert "ফি" not in "".join(blocks) and ("💳 ফি", fee) in shared
+
+
+def test_rules_by_group_are_split_by_group():
+    abc = ["A", "B", "C"]
+    rules = [rule("মানবিক শাখা", abc, 6.5), rule("বিজ্ঞান শাখা", abc, 7.5)]
+    blocks, _ = unit_details(unit_cycle(rules), [make_fact()], UNITS, {"A": ["x"]})
+    assert blocks == [
+        "🔹 <b>মানবিক শাখা</b>\n✅ যোগ্যতা: মোট GPA ৬.৫০",
+        "🔹 <b>বিজ্ঞান শাখা</b>\n✅ যোগ্যতা: মোট GPA ৭.৫০",
+    ]
+
+
+def test_no_split_without_current_rules_for_several_units():
+    facts = [make_fact()]
+    whole = ("✅ যোগ্যতা", "ইউনিটভেদে আলাদা")
+    changed = unit_cycle(RULES)
+    changed.eligibility_rules["source_text"] = "পুরোনো লেখা"
+    for cycle in (changed, unit_cycle(RULES[:1]), unit_cycle([]), unit_cycle(RULES, eligibility_rules=None)):
+        blocks, shared = unit_details(cycle, facts, UNITS, {})
+        assert blocks == [] and whole in shared
+    assert unit_details(unit_cycle(RULES), [make_fact(event_type="result")], UNITS, {}) == ([], [])
+    assert unit_details(None, facts, {}, {}) == ([], [])
+
+
+def test_exam_dates_in_the_notice_itself_are_not_repeated():
+    facts = [make_fact(), make_fact(event_type="exam", date=date(2027, 2, 1))]
+    blocks, _ = unit_details(unit_cycle(RULES), facts, UNITS, {"A": ["x"]})
+    assert blocks and "পরীক্ষা" not in "".join(blocks)
+
+
+def test_headline_names_the_units():
+    def head(units, title="ফলাফল", event_type="result"):
+        facts = [make_fact(event_type=event_type, unit=u, date=TODAY) for u in units]
+        return post(facts, unit=units[0] if len(units) == 1 else "", title_bn=title).split("\n")[0]
+
+    assert "শিক্ষাবর্ষের C ইউনিটের ভর্তি পরীক্ষার ফলাফল" in head(["C"])
+    assert "শিক্ষাবর্ষের A ও C ইউনিটের ভর্তি পরীক্ষার ফলাফল" in head(["A", "C"])
+    assert "শিক্ষাবর্ষের A, B ও C ইউনিটের" in head(["A", "B", "C"])
+    assert "শিক্ষাবর্ষের সি ইউনিটের ভর্তি" in head([""], "জাবির সি ইউনিটের ফলাফল প্রকাশ")
+    assert "ইউনিট" not in head([""], "এই ইউনিটের ফলাফল প্রকাশ")
+    assert "ইউনিট" not in head(["A", ""])  # one part is for everybody
+    assert "ইউনিট" not in head(["A", "B"], event_type="exam")  # the schedule lists them below
+
+
+def test_undated_units_named_in_the_headline_are_not_listed_again():
+    facts = [make_fact(event_type="result", unit=u, date=None) for u in ("A", "C")]
+    assert "blockquote" not in post(facts)
+    facts[1].date = TODAY
+    assert "blockquote" in post(facts)
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "C ইউনিট ছাড়া সব ইউনিটের ফলাফল",
+        "A, B, C ইউনিট ব্যতীত অন্য ফলাফল",
+        "A থেকে D ইউনিটের ফল",
+        "A & C ইউনিটের ফল",
+        "A + C ইউনিটের ফল",
+        "A আর C ইউনিটের ফল",
+        "A – D ইউনিটের ফল",
+        "ক ও C ইউনিটের ফল",
+        "A, B ইউনিট এবং C",
+        "A ইউনিটের ফল, B ইউনিটের আসনবিন্যাস",
+    ],
+)
+def test_a_title_that_is_not_plainly_about_its_units_names_none(title):
+    out = post([make_fact(event_type="result", date=TODAY)], title_bn=title)
+    assert "ইউনিট" not in out.split("\n")[0]
+
+
+def test_headline_names_several_units_only_when_the_news_is_the_same_for_all():
+    def head(*facts):
+        return post(list(facts)).split("\n")[0]
+
+    a = make_fact(event_type="result", unit="A", date=TODAY)
+    c = make_fact(event_type="result", unit="C", date=date(2027, 3, 5))
+    assert "ইউনিট" not in head(a, c)
+    a = make_fact(event_type="application_start", unit="A", date=TODAY)
+    assert "ইউনিট" not in head(a, make_fact(unit="C"))
+
+
+def test_a_fact_for_everybody_keeps_every_unit():
+    facts = [make_fact(), make_fact(event_type="exam", unit="A", date=date(2027, 2, 1))]
+    blocks, _ = unit_details(unit_cycle(RULES), facts, UNITS, {})
+    assert len(blocks) == 3
+
+
+def test_blocks_follow_the_unit_in_the_title():
+    title = "সি ইউনিটের আবেদন শুরু"
+    blocks, _ = unit_details(unit_cycle(RULES), [make_fact()], UNITS, {}, title)
+    assert len(blocks) == 1 and "C ইউনিট" in blocks[0]
+
+
+@pytest.mark.parametrize(
+    "fee",
+    [
+        "A,B,C - ১০০০ টাকা; D - ১২০০ টাকা",
+        "A - ১০০০ টাকা; A - ৫০০ টাকা; B,C - ১২০০ টাকা",
+    ],
+)
+def test_no_fee_is_lost_or_overwritten(fee):
+    blocks, shared = unit_details(unit_cycle(RULES, application_fee_bn=fee), [make_fact()], UNITS, {})
+    assert "ফি" not in "".join(blocks) and ("💳 ফি", fee) in shared
+
+
+def test_shared_rows_are_not_called_for_all_units_when_there_are_none():
+    rules = [rule("BSc নার্সিং", [], 7.0), rule("ডিপ্লোমা নার্সিং", [], 6.0)]
+    blocks, shared = unit_details(unit_cycle(rules), [make_fact()], {}, {})
+    out = post([make_fact()], unit_blocks=blocks, details=shared)
+    assert "সব ইউনিটের জন্য" not in out and "<b>অন্যান্য তথ্য</b>\n📝" in out
+
+
+def test_broken_rules_fall_back_to_the_checked_text():
+    for bad in ([rule("A", ["A"], "x"), RULES[1]], [None, RULES[0]], [{"total": 7.0}, RULES[0]]):
+        blocks, shared = unit_details(unit_cycle(bad), [make_fact()], UNITS, {})
+        assert blocks == [] and ("✅ যোগ্যতা", "ইউনিটভেদে আলাদা") in shared
+
+
+def test_units_are_in_order_even_when_rules_group_them():
+    rules = [rule("A, C", ["A", "C"], 8.0), rule("B", ["B"], 7.0)]
+    blocks, _ = unit_details(unit_cycle(rules), [make_fact()], UNITS, {})
+    assert [b.split("<b>")[1][0] for b in blocks] == ["A", "B", "C"]
