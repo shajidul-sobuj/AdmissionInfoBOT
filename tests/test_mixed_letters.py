@@ -85,3 +85,26 @@ def test_not_an_admission_notice_costs_no_second_call():
     b = FakeProvider([], name="b")
     LLMRouter([a, b], max_calls=10).extract("text", None)
     assert b.calls == 0
+
+
+def test_accented_latin_is_caught_but_math_signs_are_not():
+    assert has_mixed_letters("ভর্তিé চলছে")
+    assert not has_mixed_letters("গুণ×ভাগ÷")
+
+
+def test_mixed_notice_is_kept_when_the_next_model_calls_it_irrelevant():
+    a = FakeProvider([make_result(summary_bn=BAD)], name="a")
+    b = FakeProvider([make_result(is_admission_notice=False)], name="b")
+    router = LLMRouter([a, b], max_calls=10)
+    assert router.extract("text", None).summary_bn == BAD  # goes to review instead of being dropped
+    assert router.last_provider is a
+
+
+def test_a_rewrite_waits_only_once_and_does_not_block_later_documents():
+    now = [0.0]
+    a = FakeProvider([make_result(summary_bn=BAD)], name="a")
+    b = FakeProvider([QuotaExhausted("rate", retry_after=50) for _ in range(9)], name="b")
+    router = LLMRouter([a, b], 10, clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+    assert router.extract("text", None).summary_bn == BAD
+    assert b.calls == 2 and now[0] < 60
+    assert "b" not in router.exhausted_providers

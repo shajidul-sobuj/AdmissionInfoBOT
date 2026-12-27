@@ -868,3 +868,16 @@ def test_page_file_on_another_host_is_ignored(db, client, storage, settings):
     collect(db, client, storage, settings, NOW)
     doc = db.scalars(select(Document)).one()
     assert doc.status == "fetched" and not doc.storage_path and "ভর্তি চলছে" in doc.text
+
+
+@respx.mock
+def test_accepted_error_status_becomes_the_baseline(db, client, storage, settings):
+    """IUT serves "will be published soon" with a 503; the real opening must then count as news."""
+    url = "https://admission.iut.test/"
+    add_source(db, name="IUT", url=url, kind="page_watch", parser_config={"accept_statuses": [503]})
+    respx.get(url).respond(503, html="<p>Information for upcoming Admission will be published soon.</p>")
+    assert collect(db, client, storage, settings, NOW)["sources_failed"] == 0
+    respx.get(url).respond(html="<p>Admission application is open until 20 January 2027</p>")
+    collect(db, client, storage, settings, NOW)
+    doc = db.scalars(select(Document).where(Document.title.contains("20 January"))).one()
+    assert doc.baseline is False

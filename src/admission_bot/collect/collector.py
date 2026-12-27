@@ -106,7 +106,8 @@ def _get_capped(
                 if not host_allowed(url, source_url, cfg):
                     raise RedirectBlocked(f"redirect to disallowed host: {urlsplit(url).hostname}")
                 continue
-            resp.raise_for_status()
+            if resp.status_code not in cfg.get("accept_statuses", ()):
+                resp.raise_for_status()
             buf = bytearray()
             for chunk in resp.iter_bytes():
                 buf += chunk
@@ -220,7 +221,9 @@ def _discover(
 ) -> tuple[list[FoundLink], list[str] | None]:
     """Candidate links of a source; for page_watch also the full current lines to persist after success."""
     cfg = source.parser_config or {}
-    content, resp = _get_capped(client, source.url, settings, source.url, {})
+    content, resp = _get_capped(
+        client, source.url, settings, source.url, {"accept_statuses": cfg.get("accept_statuses", ())}
+    )
     if source.kind == "rss":
         if not rss_has_entries(content):
             raise NoLinksError("feed has no entries")

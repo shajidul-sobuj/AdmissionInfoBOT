@@ -75,7 +75,7 @@ def looks_admission_related(text: str) -> bool:
 # Or any letter of a script our notices never use: Greek to Arabic, the other Indic scripts (not the
 # shared danda), Thai to Tibetan, Kana, CJK, Hangul; and the "unreadable character" mark.
 _MIXED_RE = re.compile(
-    r"[\u0980-\u09e3][A-Za-z]"
+    r"[\u0980-\u09e3][A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]"
     r"|[\u0370-\u06ff\u0900-\u0963\u0966-\u097f\u0a00-\u0fff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\ufffd]"
 )
 
