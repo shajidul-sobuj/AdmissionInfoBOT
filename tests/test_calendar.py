@@ -242,3 +242,17 @@ def test_a_date_read_from_a_notice_needs_no_other_check(db):
     db.flush()
     event(db, cycle, "exam", 1, document_id=doc.id)
     assert len(upcoming(db, DAY, DAY + timedelta(days=3))) == 1
+
+
+def test_the_eve_post_leaves_out_exam_rules_without_an_official_notice(db):
+    from admission_bot.remind.calendar import Entry, render_exam_eve
+
+    cycle = uni(
+        db, "iu", "ইসলামী বিশ্ববিদ্যালয়", facts_url=None, exam_pattern_bn="MCQ ৮০", negative_marking_bn="নেই"
+    )
+    ev = event(db, cycle, "exam", 1)
+    text = render_exam_eve(Entry(ev, cycle, db.get(Institution, cycle.institution_id)))
+    assert "MCQ ৮০" not in text and "নেগেটিভ" not in text
+    cycle.facts_url = "https://iu.ac.bd/n.pdf"
+    text = render_exam_eve(Entry(ev, cycle, db.get(Institution, cycle.institution_id)))
+    assert "MCQ ৮০" in text and "নেগেটিভ মার্কিং নেই" in text

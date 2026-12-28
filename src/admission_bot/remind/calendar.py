@@ -206,9 +206,11 @@ def render_exam_eve(entry: Entry, footer: str = "") -> str:
     if entry.event.end_date and entry.event.end_date != entry.day:
         facts.append(f"📆 চলবে {day_bn(entry.event.end_date)} পর্যন্ত")
     # The merit formula after the bullet does not help the night before.
-    if pattern := (cycle.exam_pattern_bn or "").split("•")[0].strip():
+    # The date may come from a notice while these rules were typed in and never checked.
+    checked = cycle.facts_url is not None
+    if checked and (pattern := (cycle.exam_pattern_bn or "").split("•")[0].strip()):
         facts.append(f"✍️ {_fit_escaped(pattern, 300)}")
-    if negative := (cycle.negative_marking_bn or "").strip():
+    if checked and (negative := (cycle.negative_marking_bn or "").strip()):
         none = NO_NEGATIVE.match(negative)
         facts.append("➖ নেগেটিভ মার্কিং" + (" নেই" if none else f": {_fit_escaped(negative, 200)}"))
     return _join(
