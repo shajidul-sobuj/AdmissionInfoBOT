@@ -1119,6 +1119,7 @@ def test_trusted_url_keeps_official_and_portal_links_only():
 def test_post_splits_checked_information_by_unit(world, settings):
     du = world.scalar(select(Institution).where(Institution.slug == "du"))
     cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+    cycle.facts_url = "https://du.ac.bd/circular.pdf"
     cycle.eligibility_bn = "বিজ্ঞান (A): ৮.০০; মানবিক (B): ৭.৫০"
     cycle.eligibility_rules = {
         "version": 1,
@@ -1263,3 +1264,14 @@ def test_a_story_the_bot_picked_itself_does_not_link_to_the_paper(world, setting
     add_analyzed(world, make_result(), source_name=paper.name, publishable=False)
     edit(world, settings, NOW)
     assert "📰" not in world.scalars(select(Post)).one().text
+
+
+def test_stored_facts_without_an_official_notice_behind_them_stay_out_of_posts(world, settings):
+    du = world.scalar(select(Institution).where(Institution.slug == "du"))
+    cycle = world.scalar(select(AdmissionCycle).where(AdmissionCycle.institution_id == du.id))
+    cycle.negative_marking_bn, cycle.exam_pattern_bn = "নেই (লিখিত প্রধান)", "MCQ ২৪ + লিখিত ৪৮"
+    exam = make_result().facts[0].model_copy(update={"event_type": "exam", "unit": ""})
+    add_analyzed(world, make_result(facts=[exam]))
+    edit(world, settings, NOW)
+    text = world.scalars(select(Post)).one().text
+    assert "নেগেটিভ" not in text and "লিখিত ৪৮" not in text

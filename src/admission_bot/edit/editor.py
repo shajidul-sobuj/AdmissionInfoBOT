@@ -833,7 +833,7 @@ def _edit_one(
             if asked and doc.tier != 1 and source is not None:  # the story is what the admin chose to share
                 link_text = "\n".join(x for x in (story_line(doc.url, source.name), link_text) if x)
             unit_blocks, checked = unit_details(
-                cycle,
+                cycle if cycle is not None and cycle.facts_url else None,
                 result.facts,
                 _unit_names(session, cycle),
                 _unit_exams(session, cycle, today),

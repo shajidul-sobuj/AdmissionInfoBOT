@@ -298,3 +298,11 @@ def test_a_feed_with_entity_definitions_is_refused(encoding):
     ):
         assert parse_rss(bomb.encode(encoding), {}) == []
     parse.assert_not_called()
+
+
+def test_when_only_the_end_of_a_period_is_new_the_start_is_kept():
+    page = "<p>Admit Card Download (A-Unit)</p><p>18-12-2026 <span>to</span> {}</p>"
+    _, before = page_watch_diff(page.format("28-12-2026"), [])
+    [block], _ = page_watch_diff(page.format("31-12-2026"), before)
+    assert "18-12-2026" in block.text and "31-12-2026" in block.text
+    assert block.title == "Admit Card Download (A-Unit): 31-12-2026"

@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import case, exists, func, select
+from sqlalchemy import case, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from admission_bot.config import QUIET_FROM, Settings
@@ -118,6 +118,8 @@ def upcoming(session: Session, first: date, last: date, skip: set[int] = frozens
             TimelineEvent.event_type.in_(SECTIONS),
             day.between(first, last),
             AdmissionCycle.active.is_(True),
+            # Typed in from another site and never compared with the official notice: not for the channel.
+            or_(TimelineEvent.document_id.is_not(None), AdmissionCycle.facts_url.is_not(None)),
             ~waiting,
         )
         .order_by(day, Institution.popularity_tier, Institution.id, TimelineEvent.id)

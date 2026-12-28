@@ -8,7 +8,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from admission_bot.config import Settings
-from admission_bot.db.models import AdmissionCycle, Change, Institution, Post, TimelineEvent, Unit
+from admission_bot.db.models import (
+    AdmissionCycle,
+    Change,
+    Document,
+    Institution,
+    Post,
+    Source,
+    TimelineEvent,
+    Unit,
+)
+from admission_bot.remind.calendar import upcoming
 from admission_bot.remind.reminder import remind
 
 DHAKA = ZoneInfo("Asia/Dhaka")
@@ -26,7 +36,15 @@ def uni(db: Session, slug: str, name: str, **cycle) -> AdmissionCycle:
     )
     db.add(inst)
     db.flush()
-    row = AdmissionCycle(**{"institution_id": inst.id, "session": "2026-27", "active": True, **cycle})
+    row = AdmissionCycle(
+        **{
+            "institution_id": inst.id,
+            "session": "2026-27",
+            "active": True,
+            "facts_url": "https://x.ac.bd/n.pdf",
+            **cycle,
+        }
+    )
     db.add(row)
     db.flush()
     return row
@@ -204,3 +222,23 @@ def test_a_very_full_week_still_fits_one_message(db: Session):
     daily, weekly = run(db, at(9, saturday))
     for post in (daily, weekly):
         assert len(post.text) <= 4096 and "… আরও " in post.text
+
+
+def test_dates_nobody_compared_with_an_official_notice_stay_out_of_the_channel(db):
+    typed_in = uni(db, "bnmc", "নার্সিং", facts_url=None)
+    event(db, typed_in, "exam", 1)
+    assert upcoming(db, DAY, DAY + timedelta(days=3)) == []
+
+
+def test_a_date_read_from_a_notice_needs_no_other_check(db):
+    cycle = uni(db, "iu", "ইসলামী বিশ্ববিদ্যালয়", facts_url=None)
+    source = Source(
+        institution_id=cycle.institution_id, name="s", url="https://iu.ac.bd", kind="html", tier=1
+    )
+    db.add(source)
+    db.flush()
+    doc = Document(source_id=source.id, url="https://iu.ac.bd/1", title="t", content_hash="h", tier=1)
+    db.add(doc)
+    db.flush()
+    event(db, cycle, "exam", 1, document_id=doc.id)
+    assert len(upcoming(db, DAY, DAY + timedelta(days=3))) == 1

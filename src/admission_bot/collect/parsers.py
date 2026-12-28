@@ -374,13 +374,15 @@ def page_watch_diff(
             label_used = last_at = i
         elif label_at >= 0 and i - label_at <= _LABEL_REACH and has_date(line):
             label = current[label_at]
+            if label_used != label_at:  # "18-12-2026 to 31-12-2026" with only the end new: keep the start
+                label = "\n".join([label, *(x for x in current[label_at + 1 : i] if has_date(x))])
             if label_used == label_at and blocks:
                 blocks[-1].text += f"\n{line}"
                 blocks[-1].lines.append(line)
-            elif near and len(label) < _SHORT_LINE:
+            elif near and len(current[label_at]) < _SHORT_LINE:
                 blocks[-1].text += f"\n{label}\n{line}"
                 blocks[-1].lines.append(line)
             else:
-                blocks.append(WatchBlock(f"{label}: {line}", f"{label}\n{line}", [line]))
+                blocks.append(WatchBlock(f"{current[label_at]}: {line}", f"{label}\n{line}", [line]))
             label_used, last_at = label_at, i
     return [b for b in blocks if _passes_keywords(b.text, cfg or {})], current

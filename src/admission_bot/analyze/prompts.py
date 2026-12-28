@@ -26,7 +26,9 @@ waiting lists. \
 "current_students": people already enrolled (semester or final exam seat plans and routines, course \
 registration, form fill-up, convocation, hall seats). "other": school or college class admission, \
 short courses, training, jobs. A notice covering bachelor's and master's together is "undergraduate". \
-Only an *admission* test counts as an exam: a seat plan of term finals is not an admission notice.
+Only an *admission* test counts as an exam: a seat plan of term finals is not an admission notice. \
+A viva, interview or document check for applicants already selected is "other", never "exam", and the \
+text must say it is only for them.
 2. Every entry in "facts" is one dated event with an event_type from: application_start, \
 application_deadline, registration, admit_card, exam, seat_plan, result, merit_list, waiting_list, \
 other. Use "unit" for the faculty/unit/programme it applies to (empty string if it applies to all).
@@ -39,7 +41,8 @@ Numeric dates are \
 day-month-year, never month-day-year: 24-01-27 means 24 January 2027. \
 On a scan read every digit of the year again (২০২৫ and ২০২৬ look alike) and compare it with the academic \
 session. If the printed weekday does not fit the printed date, keep the printed date. \
-Never infer a date from other dates, from today's date or from your own knowledge.
+Never infer a date from other dates, from today's date or from your own knowledge. \
+Two dates under one label are a period: the first is "date", the second "end_date".
 5. session is the academic session in the form YYYY-YY written in Western digits (for example \
 2025-26, never ২০২৫-২৬), if stated, else null.
 6. Output language: title_bn, summary_bn, display_bn, fee_bn, eligibility_bn and exam_pattern_bn are \

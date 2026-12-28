@@ -124,6 +124,8 @@ class AdmissionCycle(TimestampMixin, Base):
     exam_centers_bn: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str | None] = mapped_column(String(32))
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The official notice these facts were checked against; without it they stay out of the channel.
+    facts_url: Mapped[str | None] = mapped_column(Text)
 
     institution: Mapped[Institution] = relationship()
 
