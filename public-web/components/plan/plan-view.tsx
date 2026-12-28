@@ -12,7 +12,7 @@ import { findClashes, parseFeeTaka } from "@/lib/plan";
 import { drawShareCard } from "@/lib/share-card";
 import { useSaved } from "@/lib/use-saved";
 import { SaveFile } from "../save-file";
-import { Loading, Section } from "../bits";
+import { Loading, Section, Unchecked } from "../bits";
 import { ChannelLink, EmailLink } from "../app-context";
 import { MyUniCard } from "../my-uni";
 import { ProfileForm } from "../profile-form";
@@ -36,6 +36,7 @@ function Fees({ unis }: { unis: Uni[] }) {
               </Link>
               <span className="text-right">
                 {taka === null ? u.fee?.trim() || "ফি জানা যায়নি" : `${bnDigits(taka.toLocaleString("en-US"))} টাকা`}
+                {u.unchecked && u.fee?.trim() && <Unchecked />}
               </span>
             </li>
           ))}

@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { Loading, PageHead } from "@/components/bits";
+import { Loading, PageHead, Unchecked } from "@/components/bits";
 import { LoadError } from "@/components/empty-state";
 import { PageGate } from "@/components/page-gate";
 import { isBucket } from "@/lib/catalog";
 import { compareRows } from "@/lib/compare";
 import { getInstitution, getSeason } from "@/lib/data";
 import { dhakaToday } from "@/lib/dates";
+import { isUnchecked } from "@/lib/facts";
+import { newestActiveCycles } from "@/lib/timeline";
 
 export const metadata: Metadata = {
   title: "Compare",
@@ -43,13 +45,17 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
           <thead>
             <tr>
               <td className="corner" />
-              {[da.data.inst, db.data.inst].map((i) => (
-                <th key={i.slug} scope="col">
-                  <Link href={`/u/${i.slug}`} className="link">
-                    {i.name_bn}
-                  </Link>
-                </th>
-              ))}
+              {[da.data, db.data].map(({ inst, cycles }) => {
+                const cycle = newestActiveCycles(cycles).get(inst.id);
+                return (
+                  <th key={inst.slug} scope="col">
+                    <Link href={`/u/${inst.slug}`} className="link">
+                      {inst.name_bn}
+                    </Link>
+                    {cycle && isUnchecked(cycle) && <Unchecked />}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>

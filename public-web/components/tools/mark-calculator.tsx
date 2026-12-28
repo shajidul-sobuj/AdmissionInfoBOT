@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { bnDigits } from "@/lib/dates";
 import { markAfterCuts } from "@/lib/merit";
+import { Unchecked } from "../bits";
 import { Field } from "./field";
 import { parseNonNegative } from "./number";
 
@@ -12,7 +13,7 @@ const count = (text: string) => {
 };
 const mark = (text: string) => (parseNonNegative(text) == null ? "০ বা তার বেশি একটা সংখ্যা লেখো" : null);
 
-export function MarkCalculator({ rules }: { rules: { slug: string; name: string; text: string }[] }) {
+export function MarkCalculator({ rules }: { rules: { slug: string; name: string; text: string; unchecked: boolean }[] }) {
   const [right, setRight] = useState("");
   const [wrong, setWrong] = useState("");
   const [each, setEach] = useState("১");
@@ -40,7 +41,8 @@ export function MarkCalculator({ rules }: { rules: { slug: string; name: string;
             ))}
           </select>
           <p role="status" className="muted">
-            {rule ? `বিজ্ঞপ্তিতে লেখা: ${rule.text}। নিচের ঘরে সেই মতো বসাও।` : ""}
+            {rule && `${rule.unchecked ? "নিয়ম" : "বিজ্ঞপ্তিতে লেখা"}: ${rule.text}। নিচের ঘরে সেই মতো বসাও।`}
+            {rule?.unchecked && <Unchecked />}
           </p>
         </div>
       )}

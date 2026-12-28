@@ -5,11 +5,11 @@ import { bnDigits } from "@/lib/dates";
 import { officialMerit, type Merit } from "@/lib/eligibility";
 import { parseGpa, toAscii } from "@/lib/plan";
 import { useSaved } from "@/lib/use-saved";
-import { Ext } from "../bits";
+import { Ext, Unchecked } from "../bits";
 import { GPA_ERROR, gpaText } from "../profile-form";
 import { Field } from "./field";
 
-type Item = { slug: string; name: string; merit: Merit; secondTime: string | null; site: string | null };
+type Item = { slug: string; name: string; merit: Merit; secondTime: string | null; unchecked: boolean; site: string | null };
 
 function Form({ items, initialSsc, initialHsc }: { items: Item[]; initialSsc: string; initialHsc: string }) {
   const [slug, setSlug] = useState(items[0].slug);
@@ -50,6 +50,7 @@ function Form({ items, initialSsc, initialHsc }: { items: Item[]; initialSsc: st
       <p className="muted mt-3">
         Formula: SSC × {bnDigits(merit.ssc)} + HSC × {bnDigits(merit.hsc)} + test mark
       </p>
+      {item.unchecked && <Unchecked />}
       <div role="status" className="score-out mt-2">
         {out && (
           <>

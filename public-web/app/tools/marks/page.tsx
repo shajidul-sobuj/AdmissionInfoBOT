@@ -5,6 +5,7 @@ import { Loading } from "@/components/bits";
 import { ToolPage } from "@/components/tools/tool-page";
 import { MarkCalculator } from "@/components/tools/mark-calculator";
 import { getSeason } from "@/lib/data";
+import { isUnchecked } from "@/lib/facts";
 import { newestActiveCycles } from "@/lib/timeline";
 
 const TITLE = "Negative marking";
@@ -19,8 +20,9 @@ async function Calculator() {
   const cycles = season.ok ? newestActiveCycles(season.data.cycles) : null;
   const rules = season.ok
     ? season.data.institutions.flatMap((i) => {
-        const text = cycles?.get(i.id)?.negative_marking_bn?.trim();
-        return text ? [{ slug: i.slug, name: i.name_bn, text }] : [];
+        const cycle = cycles?.get(i.id);
+        const text = cycle?.negative_marking_bn?.trim();
+        return cycle && text ? [{ slug: i.slug, name: i.name_bn, text, unchecked: isUnchecked(cycle) }] : [];
       })
     : [];
   return <MarkCalculator rules={rules} />;

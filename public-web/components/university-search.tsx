@@ -10,7 +10,7 @@ import { CATEGORY_LABELS } from "@/lib/labels";
 import { profileOf } from "@/lib/plan";
 import { matchUni } from "@/lib/search";
 import { useSaved } from "@/lib/use-saved";
-import { Bubble, Logo } from "./bits";
+import { Bubble, Logo, Unchecked } from "./bits";
 import { DropMenu } from "./drop-menu";
 import { SaveButton } from "./save-button";
 
@@ -127,6 +127,7 @@ export function UniversitySearch({ unis, today }: { unis: Uni[]; today: string }
                     </span>
                   )}
                 </div>
+                {result && result !== "unknown" && u.unchecked && <Unchecked />}
                 {next && (
                   <p className="uni-next">
                     <span>

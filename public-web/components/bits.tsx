@@ -15,6 +15,9 @@ export function Bubble({ result, small, label = true }: { result: Result; small?
   );
 }
 
+/** Stands next to a fee, rule or result that no official notice backs yet. */
+export const Unchecked = () => <span className="block text-sm font-semibold text-warn">অফিসিয়াল বিজ্ঞপ্তির সাথে মেলানো হয়নি</span>;
+
 /** The first two written characters; older browsers without Segmenter get two code points. */
 const initials = (name: string) =>
   ("Segmenter" in Intl ? [...new Intl.Segmenter("bn").segment(name)].map((s) => s.segment) : [...name]).slice(0, 2).join("");

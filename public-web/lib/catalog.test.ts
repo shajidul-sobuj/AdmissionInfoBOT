@@ -47,6 +47,12 @@ describe("buildUnis", () => {
     ]);
   });
 
+  it("marks facts no official notice backs", () => {
+    const one = (facts_url: string | null) =>
+      buildUnis({ institutions: [inst(1, "ku")], cycles: [{ ...cycle(1), facts_url }], units: [], events: [], changes: [] }, today)[0];
+    expect([one(null).unchecked, one("https://a.bd/n.pdf").unchecked, unis[1].unchecked]).toEqual([true, false, false]);
+  });
+
   it("an institution without a cycle is still listed", () => {
     expect(unis[1]).toMatchObject({ slug: "du", rules: null, exams: [] });
   });
@@ -60,7 +66,7 @@ const rules = (over: Partial<Rules["units"][number]> = {}): Rules => ({
 });
 const uni = (slug: string, over: Partial<Uni> = {}): Uni => ({
   slug, name: slug, short: null, nameEn: null, category: null, aliases: [], logo: null, rules: rules(),
-  secondTimeText: null, unitCodes: ["A", "B", "C"], stage: { label: "", tone: "muted" }, open: null, admit: null, fee: null, exams: [], dates: [], ...over,
+  secondTimeText: null, unchecked: false, unitCodes: ["A", "B", "C"], stage: { label: "", tone: "muted" }, open: null, admit: null, fee: null, exams: [], dates: [], ...over,
 });
 const me: Profile = { group: "science", ssc: 4, hsc: 4, secondTime: false };
 

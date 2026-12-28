@@ -23,7 +23,7 @@ async function Official() {
   const sites = new Map(season.data.institutions.map((i) => [i.slug, safeExternalUrl(i.official_url)]));
   const items = buildUnis(season.data, dhakaToday(new Date())).flatMap((u) =>
     u.rules?.merit
-      ? [{ slug: u.slug, name: u.name, merit: u.rules.merit, secondTime: u.secondTimeText, site: sites.get(u.slug) ?? null }]
+      ? [{ slug: u.slug, name: u.name, merit: u.rules.merit, secondTime: u.secondTimeText, unchecked: u.unchecked, site: sites.get(u.slug) ?? null }]
       : [],
   );
   return items.length ? <OfficialMerit items={items} /> : null;

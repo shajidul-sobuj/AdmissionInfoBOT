@@ -1,4 +1,5 @@
 import { bnDigits, daysUntil, dhakaDateOf, formatDayBn } from "./dates";
+import { isUnchecked } from "./facts";
 import { evaluateCycle, parseRules, resultForCode, type Profile, type Result, type Rules, type UnitResult } from "./eligibility";
 import { selectApplying } from "./home";
 import { eventLabel } from "./labels";
@@ -34,6 +35,8 @@ export type Uni = {
   logo: string | null;
   rules: Rules | null;
   secondTimeText: string | null;
+  /** No official notice backs the fee and rules yet. */
+  unchecked: boolean;
   /** Unit codes of the current cycle. */
   unitCodes: string[];
   stage: Stage;
@@ -83,6 +86,7 @@ export function buildUnis(season: Season, today: string): Uni[] {
         logo: logoFor(inst),
         rules: cycle && parseRules(cycle),
         secondTimeText: cycle?.second_time_bn ?? null,
+        unchecked: cycle !== null && isUnchecked(cycle),
         unitCodes: cycle ? season.units.filter((x) => x.cycle_id === cycle.id).map((x) => x.code) : [],
         stage: stageOf(rows, today),
         open: ends.length ? { end: ends[0].end, applyUrl: safeExternalUrl(cycle?.apply_url), ends } : null,

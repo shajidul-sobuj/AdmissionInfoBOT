@@ -2,7 +2,7 @@ import Link from "next/link";
 import { daysLeft, examDates, type Uni } from "@/lib/catalog";
 import { formatDayBn } from "@/lib/dates";
 import type { Result } from "@/lib/eligibility";
-import { Bubble, Ext, Logo } from "./bits";
+import { Bubble, Ext, Logo, Unchecked } from "./bits";
 import { SaveButton } from "./save-button";
 
 /** `at` is the place in the list: bubbles fill one after another. Bubble, logo, name and note, and what to do now on the right. */
@@ -17,6 +17,7 @@ export function UniRow({ uni, result, note, today, at = 0 }: { uni: Uni; result?
           {uni.name}
         </Link>
         <p className="list-sub">{note}</p>
+        {uni.unchecked && <Unchecked />}
         {(exams || uni.open) && <p className="exam-dates">{exams ? `Exam: ${exams}` : "পরীক্ষার তারিখ জানা যায়নি"}</p>}
       </div>
       <div className="side">
