@@ -13,6 +13,7 @@ import { UnitList } from "@/components/uni/unit-list";
 import { TimelineRowItem } from "@/components/timeline-list";
 import { buildUnis } from "@/lib/catalog";
 import { getInstitution, type InstitutionDetail } from "@/lib/data";
+import { isUnchecked } from "@/lib/facts";
 import { bnDigits, dhakaDateOf, dhakaToday, formatDayBn, rangeBn } from "@/lib/dates";
 import { CATEGORY_LABELS, eventLabel } from "@/lib/labels";
 import { buildSteps, type Step } from "@/lib/steps";
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { inst } = res.data;
   return {
     title: `${inst.short ? `${inst.name_bn} (${inst.short})` : inst.name_bn} ভর্তি তথ্য`,
-    description: `${inst.name_bn}-এর ভর্তির যাচাই করা তারিখ, আবেদনের যোগ্যতা, ফি, পরীক্ষার নিয়ম ও অফিসিয়াল লিংক।`,
+    description: `${inst.name_bn}-এর ভর্তির তারিখ, আবেদনের যোগ্যতা, ফি, পরীক্ষার নিয়ম ও অফিসিয়াল লিংক।`,
   };
 }
 
@@ -97,10 +98,20 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
     .filter((c) => c.entity === "timeline_event" && (c.field === "date" || c.field === "end_date") && eventById.has(c.entity_id))
     .slice(0, 8);
   const verified = cycle && dhakaDateOf(cycle.verified_at);
+  const unchecked = cycle !== null && isUnchecked(cycle);
+  const notice = safeExternalUrl(cycle?.facts_url);
   const source = (
     <div className="mt-3 flex flex-wrap items-center gap-x-5">
-      <span className="muted">{verified ? `যাচাই করা হয়েছে ${formatDayBn(verified).full}` : "যাচাইয়ের তারিখ জানা নেই"}</span>
-      {official && <Ext href={official}>Source: official site</Ext>}
+      <span className="muted">
+        {unchecked
+          ? "অফিসিয়াল বিজ্ঞপ্তির সাথে মেলানো হয়নি"
+          : notice
+            ? "অফিসিয়াল বিজ্ঞপ্তির সাথে মেলানো হয়েছে"
+            : verified
+              ? `যাচাই করা হয়েছে ${formatDayBn(verified).full}`
+              : "যাচাইয়ের তারিখ জানা নেই"}
+      </span>
+      {notice ? <Ext href={notice}>Official notice</Ext> : official && <Ext href={official}>Official site</Ext>}
     </div>
   );
 
@@ -128,6 +139,15 @@ function Page({ data, today }: { data: InstitutionDetail; today: string }) {
         </div>
         <HeaderActions uni={uni} today={today} />
       </header>
+
+      {unchecked && (
+        <div role="note" className="clash warn mt-4">
+          <div>
+            <b>এই তথ্য এখনো অফিসিয়াল বিজ্ঞপ্তির সাথে মেলানো হয়নি</b>
+            <p>তারিখ, ফি, যোগ্যতা বা পরীক্ষার নিয়মে ভুল থাকতে পারে। আবেদনের আগে অফিসিয়াল সাইটে মিলিয়ে নাও।</p>
+          </div>
+        </div>
+      )}
 
       {!cycle ? (
         <p className="empty mt-4">

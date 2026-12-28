@@ -46,7 +46,7 @@ export async function settle<T>(
 const INSTITUTION_COLS =
   "id,slug,name_bn,name_en,short,category,aliases,official_url,logo_url";
 const CYCLE_COLS =
-  "id,institution_id,session,active,apply_url,admit_url,result_url,application_fee_bn,eligibility_bn,eligibility_rules,exam_pattern_bn,negative_marking_bn,second_time_bn,exam_centers_bn,verified_at";
+  "id,institution_id,session,active,apply_url,admit_url,result_url,application_fee_bn,eligibility_bn,eligibility_rules,exam_pattern_bn,negative_marking_bn,second_time_bn,exam_centers_bn,verified_at,facts_url";
 const UNIT_COLS = "id,cycle_id,code,name_bn";
 const EVENT_COLS =
   "id,cycle_id,unit_id,event_type,date,end_date,time_text,display_bn,verification,document:documents!document_id(url,title)";

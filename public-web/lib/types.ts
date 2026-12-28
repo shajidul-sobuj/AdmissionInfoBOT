@@ -26,6 +26,8 @@ export type PublicCycle = {
   second_time_bn: string | null;
   exam_centers_bn: string | null;
   verified_at: string | null;
+  /** The official notice the stored facts were compared with; null when nobody has done so. */
+  facts_url: string | null;
 };
 
 export type PublicUnit = {

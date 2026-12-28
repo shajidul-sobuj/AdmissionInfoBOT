@@ -16,7 +16,7 @@ const cycle = (id: number, institution_id: number, session: string, extra: Parti
   id, institution_id, session, active: true, apply_url: null, admit_url: null,
   result_url: null, application_fee_bn: null, eligibility_bn: null, eligibility_rules: null,
   exam_pattern_bn: null, negative_marking_bn: null, second_time_bn: null,
-  exam_centers_bn: null, verified_at: null, ...extra,
+  exam_centers_bn: null, verified_at: null, facts_url: null, ...extra,
 });
 const ev = (id: number, cycle_id: number, event_type: string, date: string | null, extra: Partial<PublicEvent> = {}): PublicEvent => ({
   id, cycle_id, unit_id: null, event_type, date, end_date: null, time_text: null,
