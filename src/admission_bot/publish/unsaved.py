@@ -11,18 +11,35 @@ from admission_bot.db.models import AdmissionCycle, Document, Extraction, Instit
 from admission_bot.edit.compose import EVENT_LABELS_BN, _date_text, _fit_escaped, plain_name
 from admission_bot.edit.editor import _find_cycle, _resolve_unit
 
+APPLICATION = ("application_start", "application_deadline")
+
 
 def _stored(session: Session, cycle: AdmissionCycle, fact: ExtractedFact) -> list[TimelineEvent]:
     """The dates held for this kind of event, of the fact's unit and of the whole admission."""
+    types = APPLICATION if fact.event_type in APPLICATION else (fact.event_type,)
     query = select(TimelineEvent).where(
         TimelineEvent.cycle_id == cycle.id,
-        TimelineEvent.event_type == fact.event_type,
+        TimelineEvent.event_type.in_(types),
         TimelineEvent.date.is_not(None),
     )
     _, unit_key = _resolve_unit(session, cycle, fact.unit, create=False)
-    if unit_key is not None:  # a unit we do not know ("Group A and B") may be stored under any
+    if unit_key:  # no unit, or one we do not know ("Group A and B"), may be stored under any
         query = query.where(TimelineEvent.unit_key.in_((0, unit_key)))
     return list(session.scalars(query.order_by(TimelineEvent.date)))
+
+
+def _is_stored(fact: ExtractedFact, stored: list[TimelineEvent]) -> bool:
+    if any(
+        e.event_type == fact.event_type and e.date == fact.date and fact.end_date in (None, e.end_date)
+        for e in stored
+    ):
+        return True
+    if fact.event_type not in APPLICATION or fact.end_date is None:
+        return False
+    # An application period is often stored as two events: its first day and its last.
+    return any(e.event_type == "application_start" and e.date == fact.date for e in stored) and any(
+        e.event_type == "application_deadline" and fact.end_date in (e.date, e.end_date) for e in stored
+    )
 
 
 def unsaved_dates(session: Session, post: Post, today: date) -> str | None:
@@ -51,8 +68,9 @@ def unsaved_dates(session: Session, post: Post, today: date) -> str | None:
         if fact.date is None or (fact.end_date or fact.date) < today:
             continue
         stored = _stored(session, cycle, fact)
-        if any(e.date == fact.date and fact.end_date in (None, e.end_date) for e in stored):
+        if _is_stored(fact, stored):
             continue
+        stored = [e for e in stored if e.event_type == fact.event_type]
         label = "অন্য তারিখ" if fact.event_type == "other" else EVENT_LABELS_BN[fact.event_type]
         line = f"• {label}"
         if fact.unit.strip():

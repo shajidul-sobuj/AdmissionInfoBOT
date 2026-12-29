@@ -219,6 +219,27 @@ def _send_file(
     return "files_sent"
 
 
+def _tell_unsaved_dates(session: Session, settings: Settings, post_id: int, now_utc: datetime) -> None:
+    """Queue one admin alert per notice whose dates went out but were not stored. Never stops the run."""
+    try:
+        post = session.get(Post, post_id)
+        text = unsaved_dates(session, post, now_utc.astimezone(settings.tz).date())
+        # Not `document_id`: the dashboard links a left-out notice to the newest post that has it.
+        reason = f"dates_not_saved:{post.document_id}"
+        if text is None or session.scalar(select(Post.id).where(Post.reason == reason).limit(1)):
+            return
+        session.add(
+            Post(
+                kind="alert", text=text, status="scheduled", priority_level="normal", reason=reason,
+                scheduled_for=now_utc, decided_by="auto",
+            )
+        )  # fmt: skip
+        session.commit()
+    except Exception as e:  # noqa: BLE001 - only a hint for the admin; the post itself is out
+        session.rollback()
+        log.warning("could not check the dates of post %s: %s", post_id, _safe_error(e, settings))
+
+
 def _is_last_day(session: Session, post: Post, today: date) -> bool:
     if LAST_DAY_PHRASE in post.text:
         return True
@@ -397,15 +418,9 @@ def publish(
         session.commit()
         stats["channel_sent"] += 1
         sent_ids.append(post_id)
-        if text := unsaved_dates(session, post, today):  # goes out with the alerts below
-            session.add(
-                Post(
-                    kind="alert", text=text, status="scheduled", priority_level="normal",
-                    reason="dates_not_saved", document_id=post.document_id, scheduled_for=now_utc,
-                    decided_by="auto",
-                )
-            )  # fmt: skip
-            session.commit()
+
+    for post_id in sent_ids:
+        _tell_unsaved_dates(session, settings, post_id, now_utc)
 
     # 2. Due admin alerts (kind="alert").
     alert_ids = session.scalars(

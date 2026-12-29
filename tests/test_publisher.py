@@ -23,6 +23,7 @@ from admission_bot.db.models import (
     Post,
     Source,
     TimelineEvent,
+    Unit,
 )
 from admission_bot.edit.compose import LAST_DAY_PHRASE
 from admission_bot.publish.publisher import publish
@@ -871,6 +872,64 @@ def test_no_word_to_the_admin_when_no_date_is_missing(db: Session, settings: Set
     publish(db, tg, settings, NOW)
     db.refresh(post)
     assert post.status == "posted" and tg.admin_messages == []
+
+
+def test_an_application_window_stored_as_two_dates_is_not_missing(db: Session, settings: Settings):
+    window = {"date": "2027-01-01", "end_date": "2027-01-13"}
+    dated_post(
+        db,
+        [{"event_type": "application_start", **window}, {"event_type": "application_deadline", **window}],
+        stored=[("application_start", date(2027, 1, 1)), ("application_deadline", date(2027, 1, 13))],
+    )
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    assert tg.admin_messages == []
+
+
+@pytest.mark.parametrize("unit, told", [("", False), ("Unit A", False), ("বি ইউনিট", True)])
+def test_a_date_stored_for_one_unit(db: Session, settings: Settings, unit: str, told: bool):
+    dated_post(db, [{"event_type": "exam", "date": "2027-01-23", "unit": unit}])
+    cycle = db.scalar(select(AdmissionCycle))
+    units = [Unit(cycle_id=cycle.id, code=c, name_bn=c) for c in "AB"]
+    db.add_all(units)
+    db.flush()
+    db.add(
+        TimelineEvent(
+            cycle_id=cycle.id, unit_id=units[0].id, event_type="exam", date=date(2027, 1, 23),
+            verification="official",
+        )
+    )  # fmt: skip
+    db.commit()
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    assert bool(tg.admin_messages) is told
+
+
+def test_missing_dates_of_one_notice_are_told_once(db: Session, settings: Settings):
+    first = dated_post(db, [{"event_type": "result", "date": "2027-02-04", "unit": "<A&B>"}])
+    second = add_post(db, text="again")
+    second.document_id = first.document_id
+    db.commit()
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    publish(db, tg, settings, NOW + timedelta(minutes=30))
+    assert len(tg.channel_messages) == 2 and len(tg.admin_messages) == 1
+    assert "<A&B>" not in tg.admin_messages[0][0]
+
+
+def test_a_failing_date_check_holds_nothing_up(db: Session, settings: Settings, monkeypatch):
+    first, second = add_post(db, text="one"), add_post(db, text="two")
+    add_post(db, kind="alert", text="alert")
+
+    def broken(*_):
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr("admission_bot.publish.publisher.unsaved_dates", broken)
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    db.refresh(first), db.refresh(second)
+    assert first.status == second.status == "posted"
+    assert [m[0] for m in tg.admin_messages] == ["alert"]
 
 
 def test_a_longer_period_than_the_stored_one_counts_as_missing(db: Session, settings: Settings):
