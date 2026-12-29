@@ -17,6 +17,7 @@ from admission_bot.db.models import Document, EventDocument, Extraction, ExtraPo
 from admission_bot.edit.compose import LAST_DAY_PHRASE, MAX_TELEGRAM_LEN, _fit_escaped
 from admission_bot.edit.editor import _is_paused
 from admission_bot.publish.telegram import ButtonRow, Telegram
+from admission_bot.publish.unsaved import unsaved_dates
 from admission_bot.storage import Storage
 from admission_bot.text import strip_nul
 
@@ -396,6 +397,15 @@ def publish(
         session.commit()
         stats["channel_sent"] += 1
         sent_ids.append(post_id)
+        if text := unsaved_dates(session, post, today):  # goes out with the alerts below
+            session.add(
+                Post(
+                    kind="alert", text=text, status="scheduled", priority_level="normal",
+                    reason="dates_not_saved", document_id=post.document_id, scheduled_for=now_utc,
+                    decided_by="auto",
+                )
+            )  # fmt: skip
+            session.commit()
 
     # 2. Due admin alerts (kind="alert").
     alert_ids = session.scalars(

@@ -805,3 +805,80 @@ def test_every_left_out_reason_has_the_same_words_in_the_bot_and_the_dashboard()
     source = (Path(__file__).parents[1] / "dashboard/lib/format.ts").read_text()
     block = source.split("const DROP_LABELS")[1].split("};")[0]
     assert dict(re.findall(r'"([^"]+)": "([^"]+)"', block)) == DROP_LABELS
+
+
+def dated_post(db: Session, dated: list[dict], *, stored: list[tuple[str, date]] = (), **raw):
+    """A post whose notice said `dated`, in a database that holds only the `stored` dates."""
+    post = pdf_post(db, path=None, read_as=None)
+    doc = db.get(Document, post.document_id)
+    event = db.get(TimelineEvent, post.timeline_event_id)
+    cycle_id = event.cycle_id
+    post.timeline_event_id = None
+    db.flush()
+    db.delete(event)
+    db.add_all(
+        TimelineEvent(cycle_id=cycle_id, event_type=t, date=d, verification="official") for t, d in stored
+    )
+    body = {
+        "is_admission_notice": True,
+        "audience": "undergraduate",
+        "session": "2026-27",
+        "title_bn": "ভর্তি বিজ্ঞপ্তি",
+        "summary_bn": "",
+        "confidence": 0.95,
+        "facts": [{"evidence": "", "display_bn": "", **f} for f in dated],
+    }
+    db.add(Extraction(document_id=doc.id, provider="fake", model="fake", raw=body | raw, scanned=True))
+    db.commit()
+    return post
+
+
+def test_dates_a_post_gave_but_the_database_lacks_are_told_to_the_admin(db: Session, settings: Settings):
+    post = dated_post(
+        db,
+        [
+            {"event_type": "application_deadline", "date": "2027-01-13"},
+            {"event_type": "exam", "date": "2027-01-23", "unit": "গ্রুপ ‘ক’ ও ‘খ’"},
+            {"event_type": "result", "date": "2027-02-04"},
+        ],
+        stored=[("application_deadline", date(2027, 1, 8)), ("exam", date(2027, 1, 23))],
+    )
+    tg = FakeTelegram()
+    stats = publish(db, tg, settings, NOW)
+    db.refresh(post)
+    assert post.status == "posted" and stats["alerts_sent"] == 1
+    [(text, buttons)] = tg.admin_messages
+    assert f"#{post.id}" in text and buttons is None
+    assert "আবেদনের শেষ" in text and "১৩ জানুয়ারি ২০২৭ (এখন আছে ৮ জানুয়ারি ২০২৭)" in text
+    assert "৪ ফেব্রুয়ারি ২০২৭" in text
+    assert "২৩ জানুয়ারি" not in text  # that one is stored
+
+
+@pytest.mark.parametrize(
+    "facts, raw",
+    [
+        ([{"event_type": "exam", "date": "2027-01-23"}], {}),  # stored
+        ([{"event_type": "result", "date": "2026-12-01"}], {}),  # already over
+        ([{"event_type": "result", "date": None}], {}),  # no date to store
+        ([{"event_type": "result", "date": "2027-02-04"}], {"audience": "postgraduate"}),  # left out
+        ([{"event_type": "result", "date": "2027-02-04"}], {"session": "2025-26"}),  # no such session here
+        ([], {"facts": "unreadable"}),
+    ],
+)
+def test_no_word_to_the_admin_when_no_date_is_missing(db: Session, settings: Settings, facts, raw):
+    post = dated_post(db, facts, stored=[("exam", date(2027, 1, 23))], **raw)
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    db.refresh(post)
+    assert post.status == "posted" and tg.admin_messages == []
+
+
+def test_a_longer_period_than_the_stored_one_counts_as_missing(db: Session, settings: Settings):
+    dated_post(
+        db,
+        [{"event_type": "exam", "date": "2027-01-23", "end_date": "2027-01-25"}],
+        stored=[("exam", date(2027, 1, 23))],
+    )
+    tg = FakeTelegram()
+    publish(db, tg, settings, NOW)
+    assert len(tg.admin_messages) == 1 and "২৫ জানুয়ারি" in tg.admin_messages[0][0]
