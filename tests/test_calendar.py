@@ -24,6 +24,7 @@ from admission_bot.remind.reminder import remind
 DHAKA = ZoneInfo("Asia/Dhaka")
 SETTINGS = Settings(_env_file=None, channel_name="", public_site_url="https://site.test")
 DAY = date(2027, 1, 4)  # a Monday
+HEAD = "🔔 <b>রিমাইন্ডার</b> ⚠️\n﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏\n\n"
 
 
 def at(hour: int, day: date = DAY, minute: int = 10) -> datetime:
@@ -89,10 +90,11 @@ def test_one_morning_post_for_today_tomorrow_and_three_days_away(db: Session):
     assert run(db, at(7)) == []
     (post,) = run(db, at(8))
     assert post.text == (
-        '<b>🪪 আজ থেকে প্রবেশপত্র</b>\n• <a href="https://bup.ac.bd">বিইউপি</a>\n\n'
-        '<b>⏰ আগামীকাল আবেদনের শেষ দিন</b>\n• <a href="https://ru.ac.bd">রাবি</a>\n'
-        '• <a href="https://bup.ac.bd">বিইউপি</a>, রাত ১১:৫৯টা\n\n'
-        '<b>⏳ আর ৩ দিন: আবেদনের শেষ দিন ৭ জানুয়ারি</b>\n• <a href="https://buet.ac.bd">বুয়েট</a>\n\n'
+        f"{HEAD}<b>🪪 আজ থেকে প্রবেশপত্র</b>\n"
+        '• <a href="https://bup.ac.bd">বিইউপি</a>\n\n'
+        "<b>⏰ আগামীকাল আবেদনের শেষ দিন</b>\n• রাবি\n⿻ আবেদন লিংকঃ https://ru.ac.bd\n\n"
+        "• বিইউপি, রাত ১১:৫৯টা\n⿻ আবেদন লিংকঃ https://bup.ac.bd\n\n"
+        "<b>⏳ আর ৩ দিন: আবেদনের শেষ দিন ৭ জানুয়ারি</b>\n• বুয়েট\n⿻ আবেদন লিংকঃ https://buet.ac.bd\n\n"
         '🌐 ওয়েবসাইট: <a href="https://site.test/timeline">পুরো রুটিন দেখো</a>'
     )
     assert post.status == "scheduled" and post.buttons is None
@@ -114,10 +116,23 @@ def test_one_institution_gets_its_own_links(db: Session):
     event(db, cycle, "application_deadline", 0)
     (post,) = run(db, at(8))
     assert post.text == (
-        "<b>⏰ আজ আবেদনের শেষ দিন</b>\n• রাবি\n\n"
-        '🔗 অফিসিয়াল: <a href="https://apply.ru.ac.bd/">আবেদন করো</a>\n'
+        f"{HEAD}<b>রাবির আবেদন\nশেষ হচ্ছে আজ।</b>\n\n⿻ আবেদন লিংকঃ\nhttps://apply.ru.ac.bd/\n\n"
         '🌐 ওয়েবসাইট: <a href="https://site.test/u/ru">বিস্তারিত দেখো</a>'
     )
+
+
+@pytest.mark.parametrize(
+    ("days", "time_text", "ending"),
+    [
+        (0, "11:59 pm", "আজ রাত ১১:৫৯টায়।"),
+        (1, "05:00 pm", "আগামীকাল বিকাল ৫টায়।"),
+        (3, None, "৭ জানুয়ারি, আর ৩ দিন বাকি।"),
+    ],
+)
+def test_a_single_deadline_is_one_sentence_with_its_closing_time(db: Session, days, time_text, ending):
+    event(db, uni(db, "ru", "রাবি"), "application_deadline", days, time_text=time_text)
+    (post,) = run(db, at(8))
+    assert f"<b>রাবির আবেদন\nশেষ হচ্ছে {ending}</b>" in post.text
 
 
 def test_units_on_the_same_day_share_a_line(db: Session):
@@ -153,13 +168,32 @@ def test_exam_eve_has_time_rules_and_admit_link(db: Session):
     assert run(db, at(18)) == []
     (post,) = run(db, at(19))
     assert post.text == (
-        "📝 <b>আগামীকাল কৃষি গুচ্ছের ভর্তি পরীক্ষা</b>\n\n"
-        "🗓 মঙ্গলবার, ৫ জানুয়ারি, সকাল ১১টা\n✍️ MCQ ১০০ নম্বর (১ ঘণ্টা)\n➖ নেগেটিভ মার্কিং নেই\n\n"
+        f"{HEAD}📝 <b>আগামীকাল কৃষি গুচ্ছের ভর্তি পরীক্ষা</b>\n\n"
+        "🗓 মঙ্গলবার, ৫ জানুয়ারি\n⏰ সকাল ১১টা\n\n"
+        "✍️ <b>মানবণ্টন</b>\n• MCQ ১০০ নম্বর (১ ঘণ্টা)\n\n➖ নেগেটিভ মার্কিং নেই\n\n"
         "🎒 সাথে নাও প্রবেশপত্র আর কলম। কেন্দ্রে একটু আগেই পৌঁছে যেও।\n\n"
         '🔗 অফিসিয়াল: <a href="https://agri.ac.bd/admit">প্রবেশপত্র নামাও</a>\n'
         '🌐 ওয়েবসাইট: <a href="https://site.test/u/agri">বিস্তারিত দেখো</a>'
     )
     assert run(db, at(20)) == []
+
+
+def test_exam_eve_lists_the_subjects_one_per_line(db: Session):
+    pattern = "MCQ ৫০০ নম্বর (৩ ঘণ্টা): গণিত ১৫০, রসায়ন ১৫০, ইংরেজি ৫০। একই প্রশ্ন।"
+    event(db, uni(db, "kuet", "কুয়েট", exam_pattern_bn=pattern), "exam", 1)
+    (post,) = run(db, at(19))
+    subjects = "   ◦ গণিত ১৫০\n   ◦ রসায়ন ১৫০\n   ◦ ইংরেজি ৫০\n"
+    assert f"• MCQ ৫০০ নম্বর (৩ ঘণ্টা)\n{subjects}• একই প্রশ্ন" in post.text
+
+
+@pytest.mark.parametrize(
+    ("unit", "shown", "hidden"), [("A", "MCQ ৭২", "ব্যবহারিক"), ("E", "ব্যবহারিক ৪৫", "MCQ ৭২")]
+)
+def test_exam_eve_leaves_out_the_rules_of_other_units(db: Session, unit, shown, hidden):
+    pattern = "A, B, C, D ইউনিট: MCQ ৭২ নম্বর, সময় ১ ঘণ্টা। E ইউনিট: ব্যবহারিক ৪৫ + MCQ ২৭। সাথে SSC ১০ + HSC ১৮।"
+    event(db, uni(db, "jnu", "জবি", exam_pattern_bn=pattern), "exam", 1, unit)
+    (post,) = run(db, at(19))
+    assert shown in post.text and hidden not in post.text and "সাথে SSC ১০" in post.text
 
 
 def test_exam_eve_wording(db: Session):
@@ -200,7 +234,7 @@ def test_a_deadline_with_a_range_closes_on_its_last_day(db: Session):
     event(db, uni(db, "du", "ঢাবি"), "application_deadline", 0, end_date=DAY + timedelta(days=15))
     assert run(db, at(8)) == []
     (post,) = run(db, at(8, DAY + timedelta(days=15)))
-    assert "আজ আবেদনের শেষ দিন</b>\n• ঢাবি" in post.text and "চলবে" not in post.text
+    assert "ঢাবির আবেদন\nশেষ হচ্ছে আজ।" in post.text and "চলবে" not in post.text
 
 
 def test_exam_eve_is_not_repeated_when_the_group_changes(db: Session):

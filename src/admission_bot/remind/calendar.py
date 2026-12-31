@@ -15,9 +15,11 @@ from sqlalchemy.orm import Session
 from admission_bot.config import QUIET_FROM, Settings
 from admission_bot.db.models import AdmissionCycle, AppSetting, Change, Institution, Post, TimelineEvent, Unit
 from admission_bot.edit.compose import (
+    APPLICATION_TYPES,
     MAX_TELEGRAM_LEN,
     _fit_escaped,
     _join,
+    _safe_http_href,
     _safe_time,
     _safe_unit,
     _unit_phrase,
@@ -46,6 +48,8 @@ SECTIONS = {
     "result": ("📊 ফলাফল", "📊 {when} ফল প্রকাশের কথা"),
     "application_start": ("🖇 আবেদন শুরু", "🖇 {when} থেকে আবেদন শুরু"),
 }
+REMINDER_HEADER = "🔔 <b>রিমাইন্ডার</b> ⚠️\n" + "﹏" * 12
+APPLY_LINK = "⿻ আবেদন লিংকঃ"
 
 
 @dataclass
@@ -81,6 +85,11 @@ class Entry:
         name = plain_name(self.institution)
         first = anchors([(name, self.official_url)]) if linked else ""
         return ", ".join([first or html_escape(name), *(html_escape(p) for p in parts if p)])
+
+    def apply_row(self) -> str:
+        """The line with the address written out below it, for the application lists."""
+        link = _safe_http_href(self.official_url)
+        return f"{self.line()}\n{APPLY_LINK} {link}" if link else self.line()
 
     @property
     def official_url(self) -> str | None:
@@ -174,26 +183,80 @@ def render_weekly(entries: list[Entry], footer: str = "") -> str:
     return _fit(blocks, header=header, footer=footer)
 
 
+def _render_deadline(entry: Entry, today: date, footer: str) -> str:
+    """The only news of the day: one sentence, then the address."""
+    days = (entry.day - today).days
+    at = _safe_time(entry.event.time_text)
+    at = f" {html_escape(at)}" + ("য়" if at.endswith("টা") else "") if at else ""
+    if days == DEADLINE_WARNING_DAYS:
+        when = f"{day_bn(entry.day)}{at}, আর {to_bn_digits(days)} দিন বাকি"
+    else:
+        when = ("আজ" if days == 0 else "আগামীকাল") + at
+    subject = genitive(plain_name(entry.institution))
+    if entry.unit_text:
+        subject = f"{subject} {genitive(entry.unit_text)}"
+    link = _safe_http_href(entry.official_url)
+    return _join(
+        [
+            REMINDER_HEADER,
+            f"<b>{html_escape(subject)} আবেদন\nশেষ হচ্ছে {when}।</b>",
+            f"{APPLY_LINK}\n{link}" if link else "",
+            footer,
+        ]
+    )
+
+
 def render_daily(entries: list[Entry], today: date, footer: str = "") -> str:
+    if len(entries) == 1 and entries[0].closes:
+        return _render_deadline(entries[0], today, footer)
     several = len({e.institution.id for e in entries}) > 1  # one institution: its links are below the list
     blocks = []
     for offset, when in ((0, "আজ"), (1, "আগামীকাল"), (DEADLINE_WARNING_DAYS, "")):
         for kind, (_, heading) in SECTIONS.items():
             day = today + timedelta(days=offset)
-            rows = [
-                f"• {e.line(linked=several)}" for e in entries if e.day == day and e.event.event_type == kind
-            ]
-            if not rows:
+            found = [e for e in entries if e.day == day and e.event.event_type == kind]
+            if not found:
                 continue
+            if several and kind in APPLICATION_TYPES:
+                rows = [f"• {e.apply_row()}" for e in found]
+                rows = [f"{row}\n" for row in rows[:-1]] + rows[-1:]  # an empty line between two addresses
+            else:
+                rows = [f"• {e.line(linked=several)}" for e in found]
             if when:
                 title = heading.format(when=when)
             else:
                 title = f"⏳ আর {to_bn_digits(offset)} দিন: আবেদনের শেষ দিন {day_bn(day)}"
             blocks.append((title, rows))
-    return _fit(blocks, footer=footer)
+    return _fit(blocks, header=REMINDER_HEADER, footer=footer)
 
 
 NO_NEGATIVE = re.compile(r"(নেই|প্রযোজ্য নয়)(\s|\(|।|$)")
+
+
+MAX_PATTERN_LEN = 300
+UNIT_RULE = re.compile(r"^([A-Z]\d?(?:\s*(?:,|ও)\s*[A-Z]\d?)*) ইউনিট:\s*", re.ASCII)
+SUBJECT = re.compile(r"\S.*\s[০-৯]+$")  # "গণিত ২০"
+
+
+def _pattern_lines(pattern: str, units: list[str]) -> str:
+    """The exam rules, one per line, without those of units that do not sit this exam."""
+    lines: list[str] = []
+    for sentence in filter(None, (part.strip() for part in _fit_raw(pattern).split("।"))):
+        if (rule := UNIT_RULE.match(sentence)) and units:
+            if not set(re.findall(r"[A-Z]\d?", rule[1])) & set(units):
+                continue
+            sentence = sentence[rule.end() :]
+        head, _, tail = sentence.partition(": ")
+        subjects = tail.split(", ")
+        if len(subjects) > 2 and all(SUBJECT.match(s) for s in subjects):
+            lines += [f"• {html_escape(head)}", *(f"   ◦ {html_escape(s)}" for s in subjects)]
+        else:
+            lines.append(f"• {html_escape(sentence)}")
+    return "\n".join(lines)
+
+
+def _fit_raw(text: str) -> str:
+    return text if len(text) <= MAX_PATTERN_LEN else text[: MAX_PATTERN_LEN - 1].rstrip() + "…"
 
 
 def render_exam_eve(entry: Entry, footer: str = "") -> str:
@@ -201,22 +264,29 @@ def render_exam_eve(entry: Entry, footer: str = "") -> str:
     subject = genitive(plain_name(inst))
     if entry.unit_text:
         subject = f"{subject} {genitive(entry.unit_text)}"
-    when = [WEEKDAYS_BN[entry.day.weekday()], day_bn(entry.day), _safe_time(entry.event.time_text)]
-    facts = [f"🗓 {html_escape(', '.join(w for w in when if w))}"]
+    at = _safe_time(entry.event.time_text)
+    day = [f"🗓 {WEEKDAYS_BN[entry.day.weekday()]}, {day_bn(entry.day)}"]
+    if at:
+        day.append(f"⏰ {html_escape(at)}")
     if entry.event.end_date and entry.event.end_date != entry.day:
-        facts.append(f"📆 চলবে {day_bn(entry.event.end_date)} পর্যন্ত")
+        day.append(f"📆 চলবে {day_bn(entry.event.end_date)} পর্যন্ত")
     # The merit formula after the bullet does not help the night before.
     # The date may come from a notice while these rules were typed in and never checked.
     checked = cycle.facts_url is not None
-    if checked and (pattern := (cycle.exam_pattern_bn or "").split("•")[0].strip()):
-        facts.append(f"✍️ {_fit_escaped(pattern, 300)}")
-    if checked and (negative := (cycle.negative_marking_bn or "").strip()):
-        none = NO_NEGATIVE.match(negative)
-        facts.append("➖ নেগেটিভ মার্কিং" + (" নেই" if none else f": {_fit_escaped(negative, 200)}"))
+    rules = negative = ""
+    pattern = (cycle.exam_pattern_bn or "").split("•")[0].strip()
+    if checked and (lines := _pattern_lines(pattern, entry.units)):
+        rules = f"✍️ <b>মানবণ্টন</b>\n{lines}"
+    if checked and (raw := (cycle.negative_marking_bn or "").strip()):
+        none = NO_NEGATIVE.match(raw)
+        negative = "➖ নেগেটিভ মার্কিং" + (" নেই" if none else f": {_fit_escaped(raw, 200)}")
     return _join(
         [
+            REMINDER_HEADER,
             f"📝 <b>আগামীকাল {html_escape(subject)} ভর্তি পরীক্ষা</b>",
-            "\n".join(facts),
+            "\n".join(day),
+            rules,
+            negative,
             "🎒 সাথে নাও প্রবেশপত্র আর কলম। কেন্দ্রে একটু আগেই পৌঁছে যেও।",
             footer,
         ]
@@ -228,6 +298,8 @@ def _calendar_links(entries: list[Entry], site: str | None) -> str:
     if len({e.institution.id for e in entries}) != 1:
         return site_line(f"{site.rstrip('/')}/timeline" if site else None, "পুরো রুটিন দেখো")
     kinds = {e.event.event_type for e in entries}
+    if len(entries) == 1 and entries[0].closes:  # its address is written out in the post itself
+        return site_line(f"{site.rstrip('/')}/u/{entries[0].institution.slug}" if site else None)
     cycle, inst = entries[0].cycle, entries[0].institution
     items: list[tuple[str, str | None]] = []
     if kinds & {"application_deadline", "application_start"}:
